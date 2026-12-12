@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.30.2 — Unreleased
+## 1.30.2 — 2026-12-12
 
 This collects the local 1.30.0, 1.30.1 and 1.30.2 changes since 1.29.4. Those local
 versions were not separate GitHub releases.

@@ -6,9 +6,6 @@ folder measurements over time, and explore what recognized folders may contain.
 
 **[Download for Windows x64 → Releases](https://github.com/Cosmosprey/YerelDisk/releases/latest)**
 
-> **1.30.2 is in preparation** (move to .NET 11, mouse-wheel step, small-window and
-> Subst-drive fixes). Until it is published, the latest release is 1.29.4 with .NET 10.0.15.
-
 Source changes do not automatically update an already downloaded app.
 Download a new portable package to update it.
 

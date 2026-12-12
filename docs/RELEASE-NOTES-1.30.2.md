@@ -49,14 +49,21 @@ independent scenarios or a real-world accuracy percentage. One interface check t
 waits for the mouse-wheel scroll position failed once under load and was made to wait for
 the expected position; the same code then passed.
 
+GitHub Windows CI for commit 12c982f succeeded: SDK 11.0.100 setup, self-contained ZIP
+publication, and 1,609 Normal assertions (36 suites) against the published DLLs. The
+195 Native assertions ran on the source locally, not in CI. The downloaded package was
+checked before this release: the ZIP matches SHA256SUMS.txt, all 417 file hashes in the
+package match, the source manifest equals the repository's 80 production sources, and
+YerelDisk.exe started from the extracted folder with the bundled .NET 11.0.0 runtime,
+showed the 1.30.2 window and closed normally. The checking machine also has .NET installed.
+
 Earlier source audits reviewed 1.29.x. The 1.30.x changes were reviewed by one AI-assisted
 audit with generated-fixture probes and mutation tests; this is not independent
 validation of every change.
 
-Not checked: the first GitHub CI run on .NET 11 (see the Windows CI page for this
-commit), a clean Windows machine without .NET, a hands-on scan of a real system drive,
-physical-monitor DPI scaling, keyboard-only use and touchpad feel. The offscreen WPF
-tests do not replace those environment checks.
+Not checked: a clean Windows machine without .NET, a hands-on scan of a real system drive
+with the extracted executable, physical-monitor DPI scaling, keyboard-only use and touchpad
+feel. The offscreen WPF tests do not replace those environment checks.
 
 Release assets are only the final ZIP and SHA256SUMS.txt. Do not upload SDKs, caches,
 developer package.json, raw local logs, preferences, saved references or private audit
