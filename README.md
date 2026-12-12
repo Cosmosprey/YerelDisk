@@ -104,9 +104,9 @@ band) and the WindowsDesktop references. The ready-to-run package needs no SDK.
 
 Normal builds/tests disable external package sources. The explicit publish
 command downloads Microsoft's runtime packs from nuget.org when missing.
-Development downloads are separate from app activity. The published application
-DLLs passed 1,609 Normal and 195 Native checks across 47 suites. Counts describe
-checks, not independent use cases or real-world accuracy.
+Development downloads are separate from app activity. Local source runs passed 1,609 Normal and
+195 Native checks (1,804 across 47 suites); CI runs the 1,609 Normal checks against the
+published DLLs. Counts describe checks, not independent use cases or real-world accuracy.
 [Coverage and limits](Dogrulama/Guncel/README.md).
 
 [Build and packaging](docs/DEVELOPMENT.md) · [Changelog](CHANGELOG.md)
