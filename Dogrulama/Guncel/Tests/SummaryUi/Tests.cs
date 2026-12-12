@@ -54,9 +54,12 @@ internal static class UiTests
                         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); window.UpdateLayout();
                         string label = $"{size.Item1}x{size.Item2}-{(dark ? "dark" : "light")}";
                         Check(window.ResultsGrid.RowHeight == 38 && window.ResultsGrid.ColumnHeaderHeight == 40
-                            && window.ResultsGrid.ActualHeight >= window.ResultsGrid.ColumnHeaderHeight + 24,
+                            && window.ResultsGrid.ActualHeight >= window.ResultsGrid.ColumnHeaderHeight + 3 * window.ResultsGrid.RowHeight,
                             $"Usable table: {label} (table {window.ResultsGrid.ActualHeight:N0}, window {window.ActualHeight:N0}, metrics {window.Metrics.ActualHeight:N0}, warning {window.ScopeNoticeCard.ActualHeight:N0}, visible {window.ResultsGrid.IsVisible})");
                         Check(window.ScopeNoticeCard.IsVisible, "Scope warnings stay visible: " + label);
+                        // Claude 1.30.2: the version card yields below 790 DIP instead of being cut off by the bottom panel.
+                        Check(window.VersionCard.Visibility == (window.ActualHeight < 790 ? Visibility.Collapsed : Visibility.Visible),
+                            "Sidebar version card is shown only when it fits: " + label + $" (height {window.ActualHeight:N0})");
                         Check(window.Metrics.IsVisible, "Existing metrics stay visible: " + label);
                         Check(VirtualizingPanel.GetIsVirtualizing(window.ResultsGrid)
                             && VirtualizingPanel.GetScrollUnit(window.ResultsGrid) == ScrollUnit.Pixel, "Virtualized pixel scrolling: " + label);
@@ -83,10 +86,16 @@ internal static class UiTests
                 for (int i = 0; i < 4; i++)
                     window.ResultsGrid.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -30) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                // Claude 1.21.1: the step follows Windows' lines-per-notch setting (3 lines = 24 px).
-                double notch = SystemParameters.WheelScrollLines < 0 ? viewer.ViewportHeight : 8d * SystemParameters.WheelScrollLines;
+                // Claude 1.21.1: the step follows Windows' lines-per-notch setting; 1.30.1: 12 px per line (3 lines = 36 px).
+                double notch = SystemParameters.WheelScrollLines < 0 ? viewer.ViewportHeight : 12d * SystemParameters.WheelScrollLines;
+                // Claude 1.30.2: the offset is applied by a Background-priority callback and a layout pass; under load a single
+                // idle yield was occasionally too early (one flaky failure). Wait a bounded time for the expected offset.
+                for (int attempt = 0; attempt < 40 && Math.Abs(viewer.VerticalOffset - Math.Min(notch, viewer.ScrollableHeight)) >= 1; attempt++)
+                { await Task.Delay(25); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); }
                 Check(Math.Abs(viewer.VerticalOffset - Math.Min(notch, viewer.ScrollableHeight)) < 1,
-                    $"Four small wheel events accumulate to one notch ({notch:N0} px for {SystemParameters.WheelScrollLines} lines)");
+                    $"Four small wheel events accumulate to one notch ({notch:N0} px for {SystemParameters.WheelScrollLines} lines; offset {viewer.VerticalOffset:N1}, scrollable {viewer.ScrollableHeight:N1})");
+                Check(System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute>(typeof(MainWindow).Assembly)?.Paths == System.Runtime.InteropServices.DllImportSearchPath.System32,
+                    "The UI assembly loads native libraries from System32 only");
                 await window.NavigateAsync(WorkspaceView.Settings); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(!window.ScopeNoticeCard.IsVisible, "Scope warning stays out of settings");
                 await window.NavigateAsync(WorkspaceView.Issues); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);

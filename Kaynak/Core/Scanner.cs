@@ -28,7 +28,6 @@ internal sealed record FileEntry(string Path, long Size, long? Allocated, DateTi
     int ExtraStreams = 0, long ExtraStreamBytes = 0, bool Unverified = false)
 {
     public string Name => System.IO.Path.GetFileName(Path);
-    public string Extension => System.IO.Path.GetExtension(Path).ToLowerInvariant();
 }
 
 internal sealed record ScanIssue(string Path, string Reason);

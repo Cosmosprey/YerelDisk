@@ -1,4 +1,6 @@
 # Dot-source from the developer runner. Never imported by the application.
+# Claude 1.30.0: see Run.ps1; keeps Export-Csv quiet on PowerShell 7 and type-free on 5.1.
+$CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }
 function Get-ValidationFixtureDirectory {
     param([string]$RunDirectory, [string]$Suite)
     $parents = if ($Suite -eq 'Capabilities') { @($RunDirectory) }
@@ -43,7 +45,7 @@ function Move-ValidationFixturesToRecycleBin {
                 $row.Status = 'RETAINED_OR_UNCONFIRMED'; $row.Reason = $_.Exception.Message
                 Write-Warning "Fixture cleanup was not confirmed; no permanent-delete retry: $path. $($row.Reason)"
             }
-            $row | Export-Csv -LiteralPath (Join-Path $RunDirectory 'fixture-cleanup.csv') -NoTypeInformation -Encoding UTF8 -Append
+            $row | Export-Csv -LiteralPath (Join-Path $RunDirectory 'fixture-cleanup.csv') @CsvOptions -Encoding UTF8 -Append
         }
     } catch { Write-Warning "Fixture cleanup skipped: $($_.Exception.Message)" }
 }

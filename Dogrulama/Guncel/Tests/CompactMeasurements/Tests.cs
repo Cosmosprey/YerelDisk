@@ -87,6 +87,24 @@ try
         writer.Write(0L);
         writer.Write((byte)2);
     }), "Invalid measurement state rejected");
+    // Claude 1.30.x (mutations C22, C24): the reader itself enforces path and size sanity.
+    RejectBytes(Envelope(writer =>
+    {
+        WritePrefix(writer);
+        writer.Write7BitEncodedInt(1);
+        writer.Write7BitEncodedInt(1);
+        writer.Write((byte)'C'); writer.Write((byte)0);
+        writer.Write(0L);
+        writer.Write((byte)1);
+    }), "One-character path rejected even with a valid checksum");
+    RejectBytes(Envelope(writer =>
+    {
+        WritePrefix(writer);
+        writer.Write7BitEncodedInt(1);
+        WritePath(writer, root);
+        writer.Write(-1L);
+        writer.Write((byte)1);
+    }), "Negative folder size rejected even with a valid checksum");
     RejectBytes(Envelope(writer => writer.Write(raw[..^1])), "Truncated record rejected even with a valid checksum");
     RejectBytes(Envelope(writer => { writer.Write(raw); writer.Write((byte)0); }), "Trailing expanded payload rejected");
 

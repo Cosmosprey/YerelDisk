@@ -1,6 +1,8 @@
 ﻿[CmdletBinding()]
 param([switch]$Native, [switch]$All, [switch]$List, [switch]$KeepFixtures, [string]$PublishedProductDirectory)
 $ErrorActionPreference = 'Stop'
+# Claude 1.30.0: Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
+$CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }
 $catalog = @((Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Suites.psd1')).Suites | ForEach-Object { [pscustomobject]$_ })
 if ($Native -and $All) { throw '-Native ve -All birlikte kullanılmaz.' }
 $selected = @($catalog | Where-Object { $All -or ($Native -and $_.Group -eq 'Native') -or (!$Native -and !$All -and $_.Group -eq 'Normal') })
@@ -59,13 +61,13 @@ try {
     . (Join-Path $PSScriptRoot 'Mutasyon/Evidence.ps1')
     & (Join-Path $PSScriptRoot 'Mutasyon/Test-Altyapi.ps1')
     $testSourceBefore = Get-ValidationHarnessHashes $PSScriptRoot
-    $testSourceBefore | Export-Csv -LiteralPath (Join-Path $runDir 'test-source-SHA256SUMS.csv') -NoTypeInformation -Encoding UTF8
-    if (!(Get-Command dotnet -ErrorAction SilentlyContinue)) { throw '.NET 10 SDK gerekli; çalışma zamanı tek başına testleri derleyemez.' }
+    $testSourceBefore | Export-Csv -LiteralPath (Join-Path $runDir 'test-source-SHA256SUMS.csv') @CsvOptions -Encoding UTF8
+    if (!(Get-Command dotnet -ErrorAction SilentlyContinue)) { throw '.NET 11 SDK gerekli; çalışma zamanı tek başına testleri derleyemez.' }
     $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'; $env:DOTNET_NOLOGO='1'; $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1'
     $env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH='false'; $env:MSBuildEnableWorkloadResolver='false'
     $env:DOTNET_CLI_HOME=Join-Path $runDir 'build-home'; $env:NUGET_PACKAGES=Join-Path $runDir 'packages'
     $sourceBefore = Source-Hashes
-    $sourceBefore | Export-Csv -LiteralPath (Join-Path $runDir 'source-SHA256SUMS.csv') -NoTypeInformation -Encoding UTF8
+    $sourceBefore | Export-Csv -LiteralPath (Join-Path $runDir 'source-SHA256SUMS.csv') @CsvOptions -Encoding UTF8
     Write-Output "Doğrulama: $runDir"
     if ($PublishedProductDirectory) {
         $publishedSources = @(Import-Csv -LiteralPath (Join-Path $productDir 'SOURCE-SHA256SUMS.csv'))
@@ -79,7 +81,7 @@ try {
         if ($buildExit -ne 0) { throw "Product build failed: $(Join-Path $runDir 'build-product.txt')" }
     }
     $hashes = foreach ($name in $productFiles) { [pscustomobject]@{Path=$name; SHA256=(Get-FileHash -LiteralPath (Join-Path $productDir $name)).Hash} }
-    $hashes | Export-Csv -LiteralPath (Join-Path $runDir 'product-SHA256SUMS.csv') -NoTypeInformation -Encoding UTF8
+    $hashes | Export-Csv -LiteralPath (Join-Path $runDir 'product-SHA256SUMS.csv') @CsvOptions -Encoding UTF8
     $installedMatch = @($hashes | Where-Object { !(Test-Path -LiteralPath (Join-Path $diskDir $_.Path)) -or (Get-FileHash -LiteralPath (Join-Path $diskDir $_.Path)).Hash -ne $_.SHA256 }).Count -eq 0
     if (!$installedMatch) { Write-Output 'NOT: Test edilen kaynak derlemesi kurulu paketle aynı değil; sonuç kurulu EXE için sayılmaz.' }
     if (@($selected | Where-Object Group -eq 'Native').Count -gt 0) {
@@ -151,7 +153,7 @@ try {
         Results=$rows.ToArray()
     }
     $summary | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $runDir 'summary.json') -Encoding UTF8
-    $rows | Export-Csv -LiteralPath (Join-Path $runDir 'summary.csv') -NoTypeInformation -Encoding UTF8
+    $rows | Export-Csv -LiteralPath (Join-Path $runDir 'summary.csv') @CsvOptions -Encoding UTF8
     $runId | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'SON-KOSU.txt') -Encoding UTF8
     Write-Output "Bitti: $($summary.PassedAssertions) geçen kontrol; çıkış=$exitCode. Özet: $(Join-Path $runDir 'summary.json')"
     if (!$Native -and !$All) { Write-Output 'Native paket seçilmedi. Ek izin gerektiren kontroller için -Native veya -All kullanın.' }

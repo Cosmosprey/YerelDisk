@@ -192,10 +192,11 @@ public partial class MainWindow : Window
             return;
 
         // Keep fractional touchpad deltas and combine bursts before applying the offset.
-        // Claude 1.21.1: follow Windows' "lines per notch" setting (Settings > Mouse). The default
-        // three lines keeps the tuned 24 px step; page mode (-1) moves one viewport per notch.
+        // Claude 1.21.1: follow Windows' "lines per notch" setting (Settings > Mouse). Page mode (-1)
+        // moves one viewport per notch. Claude 1.30.1: 12 px per line (36 px at the default three lines,
+        // about one row per notch); it was 8 px (24 px, 0.6 row), which felt slow on long lists.
         int lines = SystemParameters.WheelScrollLines;
-        double perNotch = lines < 0 ? viewer.ViewportHeight : 8d * lines;
+        double perNotch = lines < 0 ? viewer.ViewportHeight : 12d * lines;
         pendingWheelDistance -= e.Delta * (perNotch / Mouse.MouseWheelDeltaForOneLine);
         e.Handled = true;
         if (wheelQueued) return;
@@ -319,6 +320,8 @@ public partial class MainWindow : Window
         Workspace.ColumnDefinitions[1].Width = new GridLength(side ? 12 : 0);
         Workspace.ColumnDefinitions[2].Width = new GridLength(side ? 310 : 0);
         bool compact = ActualHeight < 790;
+        // Claude 1.30.2: at the smallest heights the version card was cut off by the bottom sidebar panel; the version is in the title bar.
+        VersionCard.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         bool compactReview = compact && Model.IsReview;
         ResultsPathRow.Visibility = compactReview ? Visibility.Collapsed : Visibility.Visible;
         ScopeNoticeCard.Tag = compact && (Model.IsReview || Model.HasMixedMeasurements);

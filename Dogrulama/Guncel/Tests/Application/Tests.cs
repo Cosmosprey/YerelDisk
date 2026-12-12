@@ -23,6 +23,10 @@ internal static class ApplicationTests
             await UserFlow();
             await Lifetime();
             await Native(output);
+            // Claude 1.30.2 (CA5392): native libraries are loaded from System32 only.
+            Check(typeof(DiskScanner).Assembly.GetCustomAttribute<System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute>()?.Paths == System.Runtime.InteropServices.DllImportSearchPath.System32
+                && typeof(WorkspaceViewModel).Assembly.GetCustomAttribute<System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute>()?.Paths == System.Runtime.InteropServices.DllImportSearchPath.System32,
+                "Core and Application load native libraries from System32 only");
             log.Add($"ALL CHECKS PASSED ({log.Count})");
             File.WriteAllLines(Path.Combine(output, "results.txt"), log);
             Console.WriteLine(log[^1]); return 0;

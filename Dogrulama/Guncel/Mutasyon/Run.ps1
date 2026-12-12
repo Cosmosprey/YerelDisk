@@ -2,6 +2,8 @@
 [CmdletBinding()]
 param([string[]]$Only, [switch]$KeepWork, [ValidateRange(10,600)][int]$TimeoutSeconds=120)
 $ErrorActionPreference='Stop'
+# Claude 1.30.0: Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
+$CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }
 . (Join-Path $PSScriptRoot 'Evidence.ps1')
 . (Join-Path $PSScriptRoot '../FixtureCleanup.ps1')
 $validation=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -26,12 +28,12 @@ function Get-ProductionHashes {
 }
 $source=Get-ProductionHashes
 $installed=@('YerelDisk.exe','YerelDisk.dll','YerelDisk.deps.json','YerelDisk.runtimeconfig.json','YerelDisk.Core.dll','YerelDisk.Core.deps.json','YerelDisk.Application.dll','YerelDisk.Application.deps.json') | Where-Object { Test-Path -LiteralPath (Join-Path $disk $_) } | ForEach-Object { [pscustomobject]@{Path=$_;SHA256=(Get-FileHash -LiteralPath (Join-Path $disk $_)).Hash} }
-$source | Export-Csv (Join-Path $run 'source-SHA256.csv') -NoTypeInformation -Encoding UTF8
+$source | Export-Csv (Join-Path $run 'source-SHA256.csv') @CsvOptions -Encoding UTF8
 $installed = @($installed | Where-Object { $null -ne $_ })
-$installed | Export-Csv (Join-Path $run 'installed-SHA256.csv') -NoTypeInformation -Encoding UTF8
+$installed | Export-Csv (Join-Path $run 'installed-SHA256.csv') @CsvOptions -Encoding UTF8
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Catalog.psd1') -Destination (Join-Path $run 'catalog-snapshot.psd1')
 $harness=Get-ValidationHarnessHashes $validation
-$harness | Export-Csv (Join-Path $run 'harness-SHA256.csv') -NoTypeInformation -Encoding UTF8
+$harness | Export-Csv (Join-Path $run 'harness-SHA256.csv') @CsvOptions -Encoding UTF8
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1';$env:DOTNET_CLI_USE_MSBUILD_SERVER='0';$env:MSBuildEnableWorkloadResolver='false'
 $env:DOTNET_NOLOGO='1';$env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1';$env:DOTNET_GENERATE_ASPNET_CERTIFICATE='false'
 $env:DOTNET_CLI_HOME=Join-Path $work 'build-home';$env:NUGET_PACKAGES=Join-Path $work 'packages'
@@ -115,7 +117,7 @@ finally {
     foreach($item in @($source)+@($installed)) {if((Get-FileHash -LiteralPath (Join-Path $disk $item.Path)).Hash -ne $item.SHA256){$exitCode=1;$rows.Add([pscustomobject]@{Id='Integrity';Verdict='ERROR';Description='Original source/installed product changed'})}}
     if(Compare-Object ($source|ForEach-Object{$_.Path+':'+$_.SHA256}) (Get-ProductionHashes|ForEach-Object{$_.Path+':'+$_.SHA256})){$exitCode=1;$rows.Add([pscustomobject]@{Id='Integrity';Verdict='ERROR';Description='Production source set changed during mutation run'})}
     if(Compare-Object ($harness|ForEach-Object{$_.Path+':'+$_.SHA256}) (Get-ValidationHarnessHashes $validation|ForEach-Object{$_.Path+':'+$_.SHA256})){$exitCode=1;$rows.Add([pscustomobject]@{Id='Integrity';Verdict='ERROR';Description='Test harness changed during mutation run'})}
-    $rows | Export-Csv (Join-Path $run 'summary.csv') -NoTypeInformation -Encoding UTF8
+    $rows | Export-Csv (Join-Path $run 'summary.csv') @CsvOptions -Encoding UTF8
     [pscustomobject]@{ExitCode=$exitCode;Selected=@($catalog.Id);Killed=@($rows|Where-Object Verdict -eq 'KILLED').Count;Survived=@($rows|Where-Object Verdict -eq 'SURVIVED').Count;Results=$rows.ToArray()} | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $run 'summary.json') -Encoding UTF8
     $run | Set-Content (Join-Path $PSScriptRoot 'SON-KOSU.txt') -Encoding UTF8
     if($exitCode -eq 0 -and !$KeepWork){Move-ValidationFixturesToRecycleBin $run 'Capabilities' 'PASS'}

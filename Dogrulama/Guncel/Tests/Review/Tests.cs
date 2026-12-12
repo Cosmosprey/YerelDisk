@@ -67,6 +67,9 @@ internal static class ReviewTests
             }
             var blocked = Scan(@"D:\SDK"); var blockedMarker=Child(blocked.Root,"platform-tools"); Child(blocked.Root,"build-tools"); blocked.UnverifiedPaths.Add(blockedMarker.Path);
             Check(Rules.Analyze(blocked).Count == 0, "Unsafe SDK marker is ignored");
+            // Claude 1.30.x (mutation C16): one direct marker is a coincidence, not an SDK structure.
+            var single = Scan(@"D:\Android_SDK"); Child(single.Root,"platform-tools");
+            Check(Rules.Analyze(single).Count == 0, "A single SDK marker is not enough structural evidence");
             var project = Scan(@"D:\SDK"); Child(project.Root,"platform-tools"); Child(project.Root,"build-tools"); Child(project.Root,".git",MeasurementState.Unknown);
             Check(Rules.Analyze(project).Count == 0, "Even an unknown VCS marker protects a project lookalike");
             var indirect = Scan(@"D:\SDK"); var wrapper=Child(indirect.Root,"wrapper"); Child(wrapper,"platform-tools"); Child(wrapper,"build-tools");

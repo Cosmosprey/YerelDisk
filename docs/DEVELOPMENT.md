@@ -1,8 +1,8 @@
 # Build, verification and packaging
 
-Use Windows x64 and the .NET SDK selected by `global.json`: 10.0.404 or a later
+Use Windows x64 and the .NET SDK selected by `global.json`: 11.0.100 or a later
 patch in that feature band. The SDK needs WindowsDesktop reference assemblies.
-The portable release includes .NET 10.0.15 so users need no SDK/runtime install.
+The portable release includes .NET 11.0.0 so users need no SDK/runtime install.
 
 ## Developer build
 
@@ -13,7 +13,7 @@ The portable release includes .NET 10.0.15 so users need no SDK/runtime install.
 ```
 
 Output: `Kaynak/Derleme`. Keep the EXE, DLL and JSON files together. This developer
-build needs .NET 10 Windows Desktop Runtime. Source builds/tests disable external
+build needs .NET 11 Windows Desktop Runtime. Source builds/tests disable external
 NuGet sources and fail if SDK/reference assemblies are unavailable. The CMD
 launcher keeps errors visible and changes execution policy only for its process.
 
@@ -79,9 +79,9 @@ Windows CI publishes a portable package, then tests those DLLs. Native suites ar
 available through manual workflow input. CI artifacts expire and are not GitHub
 Releases. A local run does not establish that an unrun GitHub workflow passed.
 
-Before publishing `v1.29.4`, extract the final ZIP to an empty folder and check
+Before publishing `v1.30.2`, extract the final ZIP to an empty folder and check
 startup, a small scan, F6, CSV and closing. Also check the first pushed CI result.
-Upload **only** `YerelDisk-1.29.4-win-x64.zip` and `SHA256SUMS.txt` to the Release.
+Upload **only** `YerelDisk-1.30.2-win-x64.zip` and `SHA256SUMS.txt` to the Release.
 Keep the README preparation notice and the changelog's Unreleased marker until
 publication is authorized. Remove the notice and add the actual release date
 when the version becomes available; do not imply it was published during preparation.

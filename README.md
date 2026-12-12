@@ -6,17 +6,20 @@ folder measurements over time, and explore what recognized folders may contain.
 
 **[Download for Windows x64 → Releases](https://github.com/Cosmosprey/YerelDisk/releases/latest)**
 
+> **1.30.2 is in preparation** (move to .NET 11, mouse-wheel step, small-window and
+> Subst-drive fixes). Until it is published, the latest release is 1.29.4 with .NET 10.0.15.
+
 Source changes do not automatically update an already downloaded app.
 Download a new portable package to update it.
 
 ## Download and run
 
-1. Download **YerelDisk-1.29.4-win-x64.zip** from Releases. GitHub's **Source code**
+1. Download **YerelDisk-1.30.2-win-x64.zip** from Releases. GitHub's **Source code**
    ZIP is for developers and requires a build.
 2. Extract the **entire ZIP** to a folder.
 3. Open **YerelDisk.exe**, choose folders, and start a scan.
 
-The portable package includes **.NET 10.0.15**. No SDK, Visual Studio, PowerShell
+The portable package includes **.NET 11.0.0**. No SDK, Visual Studio, PowerShell
 command, or separate runtime installation is required. Keep all package files
 together. The app uses standard user permissions and reports inaccessible paths.
 
@@ -82,7 +85,7 @@ selection. A path match does not prove installation or active use.
 
 ## For developers
 
-C# / .NET 10 / WPF, with no external NuGet library dependencies:
+C# / .NET 11 / WPF, with no external NuGet library dependencies:
 
 ```text
 WPF              XAML, windows, user interaction
@@ -92,7 +95,7 @@ Application      scan flow, views, queries, references, profiles, F6, CSV
 Core             Windows metadata scanning, measurement, review rules
 ```
 
-Use the SDK selected by `global.json` (10.0.404 or a later patch in that feature
+Use the SDK selected by `global.json` (11.0.100 or a later patch in that feature
 band) and the WindowsDesktop references. The ready-to-run package needs no SDK.
 
 ```powershell
@@ -105,7 +108,7 @@ band) and the WindowsDesktop references. The ready-to-run package needs no SDK.
 Normal builds/tests disable external package sources. The explicit publish
 command downloads Microsoft's runtime packs from nuget.org when missing.
 Development downloads are separate from app activity. The published application
-DLLs passed 1,591 Normal and 195 Native checks across 47 suites. Counts describe
+DLLs passed 1,609 Normal and 195 Native checks across 47 suites. Counts describe
 checks, not independent use cases or real-world accuracy.
 [Coverage and limits](Dogrulama/Guncel/README.md).
 

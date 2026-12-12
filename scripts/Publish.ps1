@@ -1,11 +1,13 @@
 [CmdletBinding()]
-param([string]$OutputRoot, [string]$RuntimeVersion = '10.0.15')
+param([string]$OutputRoot, [string]$RuntimeVersion = '11.0.0')
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
+$CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 if (!$OutputRoot) { $OutputRoot = Join-Path $repo 'artifacts' }
 $OutputRoot = [IO.Path]::GetFullPath($OutputRoot)
 if (!$OutputRoot.StartsWith((Join-Path $repo 'artifacts') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and $OutputRoot -ne (Join-Path $repo 'artifacts')) { throw 'OutputRoot must be artifacts or a child directory of artifacts.' }
-if ($RuntimeVersion -notmatch '^10\.0\.\d+$') { throw 'RuntimeVersion must be a stable .NET 10 patch version.' }
+if ($RuntimeVersion -notmatch '^11\.0\.\d+$') { throw 'RuntimeVersion must be a stable .NET 11 patch version.' }
 $project = Join-Path $repo 'Kaynak/Wpf/YerelDisk.Wpf.csproj'
 [xml]$xml = Get-Content -LiteralPath $project -Raw
 $version = [string]$xml.Project.PropertyGroup.Version
@@ -48,7 +50,7 @@ foreach ($id in @('microsoft.netcore.app.runtime.win-x64','microsoft.windowsdesk
 }
 @("Application: $version", "Runtime: $RuntimeVersion", 'Platform: win-x64', 'Self-contained: true', 'Trimming: false', 'Single-file: false') | Set-Content -LiteralPath (Join-Path $package 'VERSION.txt') -Encoding UTF8
 foreach ($source in $sourceBefore) { if ((Get-FileHash -LiteralPath (Join-Path $repo $source.Path)).Hash -ne $source.SHA256) { throw 'Source changed during publication.' } }
-$sourceBefore | Export-Csv -LiteralPath (Join-Path $package 'SOURCE-SHA256SUMS.csv') -NoTypeInformation -Encoding UTF8
+$sourceBefore | Export-Csv -LiteralPath (Join-Path $package 'SOURCE-SHA256SUMS.csv') @CsvOptions -Encoding UTF8
 $manifest = @(Get-ChildItem -LiteralPath $package -Recurse -File | Sort-Object FullName | ForEach-Object { '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash, $_.FullName.Substring($package.Length+1).Replace('\','/') })
 [IO.File]::WriteAllText((Join-Path $package 'FILES-SHA256SUMS.txt'), ($manifest -join [char]10) + [char]10, [Text.Encoding]::ASCII)
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem

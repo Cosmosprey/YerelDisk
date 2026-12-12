@@ -64,6 +64,20 @@ internal sealed class NativeDirectory : IDisposable
 
     static IOException Error(string operation) => new(operation + ": " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
 
+    // Claude 1.30.1: a SUBST drive (a folder presented as a drive letter) always fails the location checks
+    // below. Name the cause instead of reporting a link/cloud folder or a moved location.
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern uint QueryDosDeviceW(string deviceName, StringBuilder target, uint maximum);
+    const string SubstMessage = "Takma (SUBST) sürücü izlenmiyor; sürücünün gösterdiği gerçek klasör yolunu seçin.";
+    static bool IsSubstitutedDrive(string expectedPath)
+    {
+        if (expectedPath.Length < 6 || !expectedPath.StartsWith(@"\\?\", StringComparison.Ordinal)
+            || !char.IsAsciiLetter(expectedPath[4]) || expectedPath[5] != ':') return false;
+        var target = new StringBuilder(1024);
+        return QueryDosDeviceW(expectedPath.Substring(4, 2), target, (uint)target.Capacity) != 0
+            && target.ToString().StartsWith(@"\??\", StringComparison.Ordinal);
+    }
+
     public static NativeDirectory OpenRoot(string path, bool enumerate = true)
     {
         string drive = Path.GetPathRoot(path)!;
@@ -156,7 +170,8 @@ internal sealed class NativeDirectory : IDisposable
         if ((attributes & FileAttributes.Directory) == 0)
             throw new ScopeChangedException("Beklenen klasör artık bir klasör değil; tarama durduruldu.");
         if ((attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
-            throw new ScopeChangedException("Bağlantı veya bulut klasörü izlenmedi; tarama kapsamı korunamadı.");
+            throw new ScopeChangedException(IsSubstitutedDrive(ExpectedPath) ? SubstMessage
+                : "Bağlantı veya bulut klasörü izlenmedi; tarama kapsamı korunamadı.");
         StringBuilder path = new(512);
         uint needed = GetFinalPathNameByHandleW(Handle, path, (uint)path.Capacity, 0);
         if (needed == 0) throw Error("Klasörün gerçek konumu doğrulanamadı");
@@ -175,7 +190,8 @@ internal sealed class NativeDirectory : IDisposable
                 // object must still be fatal. Newly opened objects and roots stay strict.
                 VerifyBinding(ExpectedPath[4..], strict: false);
             }
-            throw new ScopeChangedException("Tarama sırasında klasörün konumu değişti. Yeni hedef izlenmeden tarama durduruldu.");
+            throw new ScopeChangedException(IsSubstitutedDrive(ExpectedPath) ? SubstMessage
+                : "Tarama sırasında klasörün konumu değişti. Yeni hedef izlenmeden tarama durduruldu.");
         }
     }
 

@@ -1,5 +1,5 @@
 <Window x:Class="YerelDisk.Wpf.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:YerelDisk.Wpf"
-        Title="YerelDisk 1.29.4" Width="1480" Height="940" MinWidth="940" MinHeight="680" WindowStyle="SingleBorderWindow" ResizeMode="CanResize" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen" SizeChanged="WindowSizeChanged" Closing="WindowClosing" PreviewKeyDown="WindowKeyDown" KeyDown="WindowKeyDownAfterControls">
+        Title="YerelDisk 1.30.2" Width="1480" Height="940" MinWidth="940" MinHeight="680" WindowStyle="SingleBorderWindow" ResizeMode="CanResize" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen" SizeChanged="WindowSizeChanged" Closing="WindowClosing" PreviewKeyDown="WindowKeyDown" KeyDown="WindowKeyDownAfterControls">
   <Grid Background="{DynamicResource Canvas}">
     <Grid.ColumnDefinitions><ColumnDefinition Width="196" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
     <Border Background="{DynamicResource Side}">
@@ -22,14 +22,14 @@
           <Button x:Name="ComparisonButton" ToolTipService.ShowOnDisabled="True" Content="↕   Tarama farkı" Click="ShowComparison" Margin="18,9,18,0" Padding="9,6" HorizontalContentAlignment="Left" Background="#243452" Foreground="#DAE2F3" BorderThickness="0" IsEnabled="{Binding CanCompareMeasurements}" ToolTip="{Binding ComparisonHint}" />
           <Border Height="1" Background="#30405D" Margin="24,18" />
           <RadioButton x:Name="SettingsNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="⚙   Ayarlar" Tag="Settings" Click="Navigate" />
-          <Border CornerRadius="8" Background="#202E4A" Padding="13" Margin="18,28,18,0"><TextBlock Text="YERELDİSK&#10;Sürüm 1.29.4" Foreground="{StaticResource SideMuted}" FontSize="11" LineHeight="20" /></Border>
+          <Border x:Name="VersionCard" CornerRadius="8" Background="#202E4A" Padding="13" Margin="18,28,18,0"><TextBlock Text="YERELDİSK&#10;Sürüm 1.30.2" Foreground="{StaticResource SideMuted}" FontSize="11" LineHeight="20" /></Border>
         </StackPanel>
       </DockPanel>
     </Border>
     <Grid Grid.Column="1" Margin="26,24,26,18">
       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
       <Grid x:Name="PageHeader" Margin="0,0,0,16">
-        <Grid.Style><Style TargetType="Grid"><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True" /><Condition Binding="{Binding IsDistribution}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Collapsed" /></MultiDataTrigger></Style.Triggers></Style></Grid.Style>
+        <Grid.Style><Style TargetType="Grid"><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True" /><Condition Binding="{Binding IsDistribution}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Collapsed" /></MultiDataTrigger><!-- Claude 1.30.1: at the smallest heights a visible scope warning left the table about 1.5 rows tall; the page title is also in the navigation, so it yields the space. --><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True" /><Condition Binding="{Binding ShowScopeNotice}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Collapsed" /></MultiDataTrigger></Style.Triggers></Style></Grid.Style>
         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
         <StackPanel><TextBlock Text="{Binding Title}" FontSize="25" FontWeight="SemiBold" /><TextBlock Text="{Binding Subtitle}" Style="{StaticResource MutedText}" Margin="0,7,12,0" /></StackPanel>
         <Border Grid.Column="1" Background="{DynamicResource Selection}" CornerRadius="20" Padding="13,7" VerticalAlignment="Top" Margin="8,0,0,0"><TextBlock Text="YEREL · ÇEVRİMDIŞI" Foreground="{DynamicResource Accent}" FontSize="10" FontWeight="SemiBold" /></Border>

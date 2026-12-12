@@ -23,6 +23,14 @@ try
     var current = FolderMeasurements.Capture(second, timestamp.AddHours(1));
     var comparison = new FolderComparison(reference, current);
     Check(comparison.Largest is [{ Path: safe, Difference: 120 }], "Verified child ranks under a partial ancestor");
+    // Claude 1.30.x (mutation C07): the sign shown next to a change must match its direction.
+    var growth = comparison.Largest[0].DifferenceText;
+    var shrinking = new FolderComparison(current, reference);
+    var shrinkText = shrinking.Largest[0].DifferenceText;
+    Check(growth.StartsWith('+') && !growth.Contains('−') && shrinkText.StartsWith('−') && !shrinkText.Contains('+') && !shrinkText.Contains('-'),
+        "Growth shows a plus sign and shrinkage a minus sign");
+    Check(new FolderChange(safe, 5, 5, false).DifferenceText is { } same && !same.StartsWith('+') && !same.StartsWith('−'),
+        "An unchanged size carries no sign");
     Check(comparison.At(partial).Single(row => row.Path == lost).After == null, "Absent child under a partial parent never becomes zero");
     Check(comparison.At(root).Single(row => row.Path == partial) is { Difference: null, CanEnter: true }, "Partial branch can be browsed without a total");
     Check(comparison.At(unsafeBranch).Single().Difference == null, "Previous ancestor blocks seemingly measured descendant");
@@ -191,6 +199,21 @@ try
     Check(merged.Recent.Any(item => item.Path.EndsWith("birinci.yereldisk")) && merged.Recent.Any(item => item.Path.EndsWith("ikinci.yereldisk"))
         && merged.Recent.All(item => !item.Path.EndsWith("ilk.yereldisk")) && merged.Recent[0].Path.EndsWith("ikinci.yereldisk"),
         "Concurrent instances merge new entries and respect removals");
+    // Claude 1.30.x (mutation C27): a removal applies to the persist that carries it. An entry another
+    // instance re-adds afterwards must survive this session's next persist.
+    string revivedPath = Path.Combine(fixtures, "geri-gelen.yereldisk");
+    var sessionC = ReferenceLibrary.Load(sharedPath);
+    var sessionD = ReferenceLibrary.Load(sharedPath);
+    sessionC.Record(revivedPath, timestamp, 1);
+    Check(sessionC.Persist() == null, "Instance C persists a new reference");
+    sessionD.Remove(revivedPath);
+    Check(sessionD.Persist() == null && ReferenceLibrary.Load(sharedPath).Recent.All(item => !item.Path.EndsWith("geri-gelen.yereldisk")),
+        "A removal wins over the other instance's entry in the persist that carries it");
+    sessionC.Record(revivedPath, timestamp.AddMinutes(1), 1);
+    Check(sessionC.Persist() == null, "Instance C re-adds the same reference");
+    sessionD.Record(Path.Combine(fixtures, "sonraki.yereldisk"), timestamp, 1);
+    Check(sessionD.Persist() == null && ReferenceLibrary.Load(sharedPath).Recent.Any(item => item.Path.EndsWith("geri-gelen.yereldisk")),
+        "A later persist keeps an entry re-added after the removal was already saved");
     File.WriteAllText(historyPath, "{broken");
     var malformedLibrary = ReferenceLibrary.Load(historyPath);
     Check(malformedLibrary.LoadWarning != null && !malformedLibrary.Remember && malformedLibrary.Recent.Count == 0,

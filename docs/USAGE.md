@@ -74,8 +74,13 @@ an index accounting budget, not a process-RAM limit.
   Hard links, sparse files, compression, extra streams and partial coverage matter.
 - Reparse points, including some OneDrive/CompactOS/WOF files, may be skipped;
   Windows-folder totals can therefore be incomplete.
-- Network/UNC/device roots are rejected. Subst drives and short 8.3 names may be
-  rejected by canonical-location checks.
+- Network/UNC/device roots are rejected. Subst drives are not scanned (the app says
+  so; choose the real folder path instead) and short 8.3 names may be rejected by
+  canonical-location checks.
+- Exclusions ignore letter case. Inside Windows case-sensitive folders (for example WSL
+  style) a sibling that differs only by case is excluded too; check the totals there.
+- Very deep folder trees (hundreds of levels) scan slowly; time grows roughly with the
+  square of the depth.
 - Concurrent changes and unavailable paths can leave warnings or incomplete data.
   No observed warning is a promise that every possible file was measured.
 - Mixed-time results cannot be saved or compared as one fresh full reference;

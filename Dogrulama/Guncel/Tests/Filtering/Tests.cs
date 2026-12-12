@@ -17,6 +17,15 @@ internal static class FilteringTests
             var query=new ViewQuery(WorkspaceView.Review,root,"",false,0,0,"Size",true);
             var all=ResultQuery.Execute(scan,candidates,query,default);
             Check(all.Counts is{Available:3,Hidden:0}&&all.Rows.Count==3,"Unfiltered counts describe eligible candidates, not all tree nodes");
+            // Claude 1.30.x (mutations C19, C20): cache/temporary kind filter and letter-case-insensitive search.
+            var kindRoot=new FolderEntry(@"C:\Kind-Fixture",null);var temporary=Add(kindRoot,"Temp",700);var cached=Add(kindRoot,"Cache",600);var kept=Add(kindRoot,"Keep",800);
+            var kindScan=new ScanResult(kindRoot);var kindCandidates=new[]{Candidate(temporary,ReviewKind.Temporary),Candidate(cached,ReviewKind.Cache),Candidate(kept,ReviewKind.Conditional)};
+            var kindQuery=new ViewQuery(WorkspaceView.Review,kindRoot,"",false,0,1,"Size",true);
+            var cacheAndTemporary=ResultQuery.Execute(kindScan,kindCandidates,kindQuery,default);
+            Check(cacheAndTemporary.Rows.Count==2&&cacheAndTemporary.Counts is{ByKind:1,Hidden:1}&&cacheAndTemporary.Rows.OfType<ReviewCandidate>().Any(c=>c.Kind==ReviewKind.Temporary),"Cache and temporary filter keeps both kinds and hides only the rest");
+            var lowerSearch=ResultQuery.Execute(kindScan,kindCandidates,kindQuery with{ReviewKind=0,Search="temp"},default);
+            var upperSearch=ResultQuery.Execute(kindScan,kindCandidates,kindQuery with{ReviewKind=0,Search="TEMP"},default);
+            Check(lowerSearch.Rows.Count==1&&upperSearch.Rows.Count==1&&ReferenceEquals(lowerSearch.Rows[0],upperSearch.Rows[0]),"Search matches regardless of letter case");
             var combined=ResultQuery.Execute(scan,candidates,query with{ReviewMinimum=1500,ReviewKind=3,Search="no-match"},default);
             Check(combined.Counts is{Available:3,BySize:1,ByKind:1,BySearch:1,Hidden:3}&&combined.Rows.Count==0,"Each hidden row has one reason in size-kind-search order");
             Check(combined.Counts!.Available==combined.Rows.Count+combined.Counts.Hidden,"Shown plus hidden reconciles to the available list");

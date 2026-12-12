@@ -1,9 +1,9 @@
 # YerelDisk source
 
-C# / .NET 10 / WPF for Windows x64. Use the SDK selected by the repository's
+C# / .NET 11 / WPF for Windows x64. Use the SDK selected by the repository's
 `global.json` and WindowsDesktop references. Run `Derle.cmd` or `Derle.ps1` here.
 Output is `Derleme/YerelDisk.exe` plus DLL/JSON files. This developer build needs
-.NET 10 Windows Desktop Runtime; the published self-contained package does not.
+.NET 11 Windows Desktop Runtime; the published self-contained package does not.
 Normal source builds/tests use no external NuGet library packages.
 
 - **Core:** no-follow/no-recall native metadata traversal, bounded repair and

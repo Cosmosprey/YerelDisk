@@ -4,6 +4,8 @@ param([ValidateRange(1,5)][int]$Rounds=3,[ValidateRange(1,100)][int]$FilesPerDir
     [ValidateRange(1,500000)][int]$FileLimit=100000,[string[]]$Operations,[ValidateSet(1,4,8)][int[]]$Workers=@(1,4,8),
     [ValidateSet('many','sparse')][string[]]$Workloads=@('many','sparse'),[string]$ExistingFixtureRun,[switch]$KeepFixtures)
 $ErrorActionPreference='Stop'
+# Claude 1.30.0: Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
+$CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }
 $cases=@(foreach($workload in @('many','sparse')){foreach($worker in @(1,4,8)){foreach($cache in @(0,128)){[pscustomobject]@{Workload=$workload;Operation='scan';Workers=$worker;Cache=$cache}}}})
 $cases+=@(foreach($operation in @('selected-small','selected-half','whole','missing','remeasure')){[pscustomobject]@{Workload='many';Operation=$operation;Workers=4;Cache=128}})
 if($Operations){foreach($operation in $Operations){if($operation -notin $cases.Operation){throw 'Unknown requested operation'}};$cases=@($cases|Where-Object Operation -in $Operations)}
@@ -27,11 +29,11 @@ if($ExistingFixtureRun){
 }
 $files=@('YerelDisk.exe','YerelDisk.dll','YerelDisk.deps.json','YerelDisk.runtimeconfig.json','YerelDisk.Core.dll','YerelDisk.Core.deps.json','YerelDisk.Application.dll','YerelDisk.Application.deps.json')
 $manifest=@($files|ForEach-Object{[pscustomobject]@{Path=$_;SHA256=(Get-FileHash -LiteralPath (Join-Path $product $_)).Hash}})
-$manifest|Export-Csv (Join-Path $run 'product-SHA256.csv') -NoTypeInformation -Encoding UTF8
+$manifest|Export-Csv (Join-Path $run 'product-SHA256.csv') @CsvOptions -Encoding UTF8
 $installed=@($files|Where-Object{Test-Path -LiteralPath (Join-Path $disk $_)}|ForEach-Object{[pscustomobject]@{Path=$_;SHA256=(Get-FileHash -LiteralPath (Join-Path $disk $_)).Hash}})
-$installed|Export-Csv (Join-Path $run 'installed-before.csv') -NoTypeInformation -Encoding UTF8
+$installed|Export-Csv (Join-Path $run 'installed-before.csv') @CsvOptions -Encoding UTF8
 $harness=@(Get-ChildItem -LiteralPath $PSScriptRoot -File |ForEach-Object{[pscustomobject]@{Path=$_.Name;SHA256=(Get-FileHash -LiteralPath $_.FullName).Hash}})
-$harness|Export-Csv (Join-Path $run 'probe-source-SHA256.csv') -NoTypeInformation -Encoding UTF8
+$harness|Export-Csv (Join-Path $run 'probe-source-SHA256.csv') @CsvOptions -Encoding UTF8
 $copy=Join-Path $run 'product';New-Item -ItemType Directory -Path $copy|Out-Null
 foreach($file in $files){Copy-Item -LiteralPath (Join-Path $product $file) -Destination (Join-Path $copy $file)}
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1';$env:DOTNET_CLI_USE_MSBUILD_SERVER='0';$env:MSBuildEnableWorkloadResolver='false';$env:DOTNET_NOLOGO='1';$env:DOTNET_GENERATE_ASPNET_CERTIFICATE='false'
@@ -59,7 +61,7 @@ try {
     if($CompareProductDirectory){
         $other=[IO.Path]::GetFullPath($CompareProductDirectory);$otherCopy=Join-Path $run 'candidate-product';New-Item -ItemType Directory -Path $otherCopy|Out-Null
         $otherManifest=@(foreach($file in $files){Copy-Item -LiteralPath (Join-Path $other $file) -Destination (Join-Path $otherCopy $file);[pscustomobject]@{Path=$file;SHA256=(Get-FileHash -LiteralPath (Join-Path $otherCopy $file)).Hash}})
-        $otherManifest|Export-Csv (Join-Path $run 'candidate-product-SHA256.csv') -NoTypeInformation -Encoding UTF8
+        $otherManifest|Export-Csv (Join-Path $run 'candidate-product-SHA256.csv') @CsvOptions -Encoding UTF8
         $otherBuild=Join-Path $run 'candidate-build'
         Invoke-Owned @('build',(Join-Path $PSScriptRoot 'ResourceProbe.csproj'),'-c','Release','--configfile',(Join-Path $disk 'Kaynak/NuGet.Config'),'-p:NuGetAudit=false','-p:UseSharedCompilation=false',"-p:ProductDirectory=$otherCopy","-p:ValidationWorkDirectory=$(Join-Path $run 'candidate-work')",'-m:1','-o',$otherBuild) (Join-Path $run 'build-candidate-probe.txt')
         foreach($name in @('YerelDisk.Core.dll','YerelDisk.Application.dll')){if((Get-FileHash -LiteralPath (Join-Path $otherBuild $name)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $otherCopy $name)).Hash){throw 'Wrong candidate DLL reference'}}
@@ -87,7 +89,7 @@ try {
           if($pair.Count -eq 2){foreach($field in @('files','folders','logical_bytes','allocated_bytes','retained_files','mixed','refresh_action','refresh_reason','size_digest')){if($pair[0].$field -ne $pair[1].$field){throw "Candidate parity differs: $field"}};if($pair[0].files -le $FileLimit -and $pair[0].path_digest -ne $pair[1].path_digest){throw 'Full retained path/hint parity differs'}}
         }
     }
-    $results|Export-Csv (Join-Path $run 'results.csv') -NoTypeInformation -Encoding UTF8
+    $results|Export-Csv (Join-Path $run 'results.csv') @CsvOptions -Encoding UTF8
     $results.ToArray()|ConvertTo-Json -Depth 6|Set-Content (Join-Path $run 'results.json') -Encoding UTF8
     $exitCode=0
 }catch{$_|Out-String|Set-Content (Join-Path $run 'error.txt') -Encoding UTF8;Write-Output "ERROR $_";$exitCode=1}

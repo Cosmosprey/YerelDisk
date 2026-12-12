@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.30.2 — Unreleased
+
+This collects the local 1.30.0, 1.30.1 and 1.30.2 changes since 1.29.4. Those local
+versions were not separate GitHub releases.
+
+### Platform
+
+- Move the app, tests and tools to .NET 11 (`net11.0-windows`). `global.json`
+  selects SDK 11.0.100 (latest patch); the portable package includes .NET 11.0.0.
+- Validation scripts pass `-NoTypeInformation` to `Export-Csv` only on Windows
+  PowerShell 5.1; PowerShell 7 no longer prints obsolete-parameter warnings.
+
+### Behavior
+
+- Mouse wheel: 12 px per Windows scroll line, 36 px per notch at the default three
+  lines (it was 24 px, about 0.6 row). The Windows lines-per-notch setting and page
+  mode are still followed.
+- Smallest window: while a scope warning is shown the page title is hidden, so the
+  results table keeps more than three rows instead of about 1.5. The sidebar version
+  card is hidden below 790 DIPs instead of being cut off.
+- Choosing a Subst drive now says so (the old text mentioned links or a moved folder).
+  Subst drives are still not scanned.
+
+### Hardening and cleanup
+
+- All assemblies load native libraries from System32 only
+  (`DefaultDllImportSearchPaths`). Removed the unused `FileEntry.Extension`.
+
+### Tests
+
+- 12 new checks close gaps found by 27 additional mutations (difference sign, share
+  label threshold, single SDK marker, cache/temporary filter, case-insensitive search,
+  compact-reference path/size checks, reference-library removals) plus 6 for the items
+  above. 1,609 Normal + 195 Native checks pass locally with SDK 11.0.101.
+
+### Known limits (documented, unchanged)
+
+- Exclusions ignore letter case, including inside case-sensitive folders.
+- Scan time grows roughly with the square of folder depth; irrelevant for normal trees.
 ## 1.29.4 — 2026-11-23
 
 This source/package update collects local changes since the last public release,

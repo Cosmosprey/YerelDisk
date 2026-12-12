@@ -43,12 +43,12 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | Population | Normal | 32 | Metadata-wide counts independent of top-K, empty files, type/owner bounds and synthetic allocation cases |
 | PopulationUi | Normal | 22 | Selection/navigation summaries, F6, both tables, missing data, close/cancel and bindings |
 | PopulationNative | Native | 10 | Real links, roots, exclusions, junctions, streams, repair and cancellation |
-| CompactMeasurements | Normal | 37 | Legacy JSON, compressed format, long paths, corruption, read/write/expanded-size bounds and atomic writes |
-| Comparison | Normal | 63 | Scopes, volume identity, supported formats, deep trees, bounded writes and reference preferences |
+| CompactMeasurements | Normal | 39 | Legacy JSON, compressed format, long paths, corruption, read/write/expanded-size bounds and atomic writes |
+| Comparison | Normal | 69 | Scopes, volume identity, supported formats, deep trees, bounded writes and reference preferences |
 | ComparisonUi | Normal | 52 | Save/open/recent references, differences navigation, partial/old/excluded boundaries, async races and errors |
 | Inventory | Normal | 61 | Fake/shim local record provider, bounded fields/traversal, path clues, cancellation and CSV opt-in; no real inventory |
 | InventoryUi | Normal | 27 | Explicit action, scopes/risks in table/F6, export choice, forgetting, generations and bindings |
-| Filtering | Normal | 22 | Visible/hidden reasons, scope boundaries, clear filters, pending query races and report snapshots |
+| Filtering | Normal | 24 | Visible/hidden reasons, scope boundaries, clear filters, pending query races and report snapshots |
 | FilteringUi | Normal | 27 | Actual controls/keys, footer, unsafe-row navigation guards, themes and bindings |
 | ClassificationCorpus | Normal | 44 | Reviewable synthetic JSON scenarios; misleading contexts, shared stores, protection, unknown risks; not real-world accuracy |
 | OtherAreas | Normal | 40 | Non-overlapping unknown subtrees, protected/recognized branches, direct-file boundaries, races and bounded large-tree presentation |
@@ -58,17 +58,17 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | ReviewMetadata | Normal | 55 | Evidence outside top-K, repaired/moved/cancelled snapshots, risk fields and owner allocation bounds |
 | ReviewMetadataUi | Normal | 26 | Usage uncertainty, F6/side details, report fields, theme/size checks |
 | ReviewMetadataNative | Native | 6 | Alias names versus physical allocation, junction/ACL coverage and fixture data preservation |
-| Distribution | Normal | 43 | Shares, groups, unknown/previous observations, search/CSV, navigation and bounded presentation |
+| Distribution | Normal | 44 | Shares, groups, unknown/previous observations, search/CSV, navigation and bounded presentation |
 | DistributionUi | Normal | 28 | Bars, scrolling, selection, navigation and return to table in both themes/sizes |
 | Exclusions | Normal | 61 | Path boundaries, roots, moves/repair/cancel, review scope, CSV and bounded setup |
 | ExclusionsUi | Normal | 26 | Actual scope editor, errors, summary and F6 across themes/sizes |
 | ExclusionsNative | Native | 9 | Excluded links/junctions/ACL targets, physical totals and content preservation |
-| Application | Normal | 55 | UI-independent scan/query/selection/report/cancel flows and small real fixtures |
+| Application | Normal | 56 | UI-independent scan/query/selection/report/cancel flows and small real fixtures |
 | Summary | Normal | 41 | Phase timing, local repair, cancellation, multi-root summary and report fields |
 | IdentityCapacity | Normal | 10 | Bounded identity reservation, growth, null/zero allocation and early stop |
-| Review | Normal | 139 | Rule evidence, scope, SDK markers, type risks, filters/CSV and negative examples |
+| Review | Normal | 140 | Rule evidence, scope, SDK markers, type risks, filters/CSV and negative examples |
 | ReviewUi | Normal | 19 | Long paths, themes, compact/large layouts, F6 and clues |
-| SummaryUi | Normal | 30 | Warning visibility, size ordering, scroll arrows and small wheel events |
+| SummaryUi | Normal | 35 | Warning visibility, size ordering, scroll arrows and small wheel events |
 | Movement | Native | 20 | Cross-root moves/shrinkage, top-K refill and real hard links |
 | Recovery | Native | 57 | Stable/changing trees, repair, cancellation, root/folder replacement, ACLs and aliases |
 | Regression | Native | 17 | NTFS streams, hard links and root/descendant junction races |
