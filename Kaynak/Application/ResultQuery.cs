@@ -5,12 +5,13 @@ namespace YerelDisk.Presentation;
 internal sealed record ViewQuery(WorkspaceView View, FolderEntry? Folder, string Search, bool FullFolderPath,
     int ReviewMinimum, int ReviewKind, string SortKey, bool Descending, bool Unrecognized = false)
 {
-    internal string SortDescription => (SortKey switch
+    // Claude 1.31.0 (language pilot): one complete template per direction instead of gluing fragments together.
+    internal string SortDescription => L.F(Descending ? "{0} · azalan" : "{0} · artan", L.T(SortKey switch
     {
         "Name" => "Ad", "Size" => "Boyut", "Allocated" => "Ayrılan alan", "Count" => "Dosya sayısı",
         "Issues" => "Uyarı", "Modified" => "Değiştirilme", "Streams" => "Ek akış sayısı",
         "Kind" => "Tür", "Evidence" => "Dayanak", "Measurement" => "Ölçüm", "ReviewSignal" => "Uyarı önceliği", "Reason" => "Açıklama", _ => "Konum"
-    }) + (Descending ? " · azalan" : " · artan");
+    }));
 }
 
 internal sealed record QueryFilterCounts(int Available, int BySize, int ByKind, int BySearch)

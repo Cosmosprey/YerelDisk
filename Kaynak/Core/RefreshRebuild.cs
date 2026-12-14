@@ -36,10 +36,10 @@ internal static class RefreshRebuild
         CancellationToken token)
     {
         if (plan.Action != RefreshAction.MergeSelected || previous.RefreshIndex is not { Captured: true } oldIndex
-            || fresh.RefreshIndex is not { Captured: true } newIndex) throw new InvalidOperationException("Birleştirme kararı yok.");
+            || fresh.RefreshIndex is not { Captured: true } newIndex) throw new InvalidOperationException(L.T("Birleştirme kararı yok."));
         string selected = plan.SelectedPath;
         var areas = previous.RefreshedAreas.Where(area => !RefreshPlanner.Below(area.Path, selected)).ToList();
-        if (areas.Count >= MaximumAreas) throw new RefreshPreparationException("Ölçüm zamanı kayıt sınırı; tam ölçüm gerekli.", RefreshReason.MeasurementHistoryLimit);
+        if (areas.Count >= MaximumAreas) throw new RefreshPreparationException(L.T("Ölçüm zamanı kayıt sınırı; tam ölçüm gerekli."), RefreshReason.MeasurementHistoryLimit);
         EnsureScratch(oldIndex, newIndex, fileLimit, scratchBudget, token);
         var originals = Walk(previous.Root).ToDictionary(folder => folder.Path, StringComparer.Ordinal);
         var freshFolders = Walk(fresh.Root).ToDictionary(folder => folder.Path, StringComparer.Ordinal);
@@ -52,7 +52,7 @@ internal static class RefreshRebuild
                 data.Add((owner.Directory.Data, owner.Files, originals[owner.Directory.Data.Path]));
             else if (owner.Directory.Data.Path == selected)
             {
-                if (inserted) throw new RefreshPreparationException("Yinelenen seçili alan.");
+                if (inserted) throw new RefreshPreparationException(L.T("Yinelenen seçili alan."));
                 inserted = true;
                 foreach (var replacement in newIndex.Owners())
                 {
@@ -62,7 +62,7 @@ internal static class RefreshRebuild
                 }
             }
         }
-        if (!inserted) throw new RefreshPreparationException("Seçili alan indekste bulunamadı.");
+        if (!inserted) throw new RefreshPreparationException(L.T("Seçili alan indekste bulunamadı."));
         var folders = new Dictionary<string, FolderEntry>(StringComparer.Ordinal);
         foreach (var item in data)
         {
@@ -74,7 +74,7 @@ internal static class RefreshRebuild
                 LastObservedBytes = original.LastObservedBytes,
                 IssueCount = Math.Max(0, original.IssueCount - original.Children.Sum(child => child.IssueCount))
             };
-            if (!folders.TryAdd(clone.Path, clone)) throw new RefreshPreparationException("Yinelenen klasör yolu.");
+            if (!folders.TryAdd(clone.Path, clone)) throw new RefreshPreparationException(L.T("Yinelenen klasör yolu."));
         }
         bool multiple = previous.RootPaths.Count > 1;
         var root = multiple ? new FolderEntry(previous.Root.Path, null) { Measurement = previous.Root.Measurement } : folders[previous.Root.Path];
@@ -87,7 +87,12 @@ internal static class RefreshRebuild
         var result = new ScanResult(root)
         {
             Folders = folders.Count, RetainedFileLimit = fileLimit, Workers = fresh.Workers,
-            UnknownAllocation = previous.UnknownAllocation, Timings = fresh.Timings
+            UnknownAllocation = previous.UnknownAllocation, Timings = fresh.Timings,
+            // Gemini 1.30.3 (K11): carry cumulative verification and refresh counters across incremental refreshes.
+            VerifiedFolders = previous.VerifiedFolders + fresh.VerifiedFolders,
+            VerificationRounds = previous.VerificationRounds + fresh.VerificationRounds,
+            RetryCount = previous.RetryCount + fresh.RetryCount,
+            RefreshedFolders = previous.RefreshedFolders + fresh.RefreshedFolders
         };
         result.RootPaths.Clear(); result.RootPaths.AddRange(plan.ScopeRoots);
         result.RootVolumeIds = roots.ToDictionary(item => item.Path, item => item.VolumeId!.Value, StringComparer.Ordinal);
@@ -95,11 +100,11 @@ internal static class RefreshRebuild
         result.UnverifiedPaths.UnionWith(previous.UnverifiedPaths.Where(path => !RefreshPlanner.Below(path, selected)));
         result.Issues.AddRange(previous.Issues.Where(issue => !RefreshPlanner.Below(issue.Path, selected)).Take(ScanResult.IssueLimit));
         result.VerificationHistory.AddRange(previous.VerificationHistory.TakeLast(127));
-        result.VerificationHistory.Add("Seçili alan yeniden ölçüldü; diğer alanların önceki gözlemleri korundu: " + selected);
+        result.VerificationHistory.Add(L.T("Seçili alan yeniden ölçüldü; diğer alanların önceki gözlemleri korundu: ") + selected);
         var owners = data.Select(item => new ObservationOwner(folders[item.Data.Path], item.Data.OwnStreams,
             item.Files, checked((int)(item.Original.FileCount - item.Original.Children.Sum(child => child.FileCount))))).ToArray();
         ObservationAggregate.Apply(result, owners, fileLimit, Math.Min(IdentityCapacity.MaxInitialHint, oldIndex.FileCount),
-            (_, _) => throw new RefreshPreparationException("Taşınmış dosya gözlemi; tam ölçüm gerekli."), token);
+            (_, _) => throw new RefreshPreparationException(L.T("Taşınmış dosya gözlemi; tam ölçüm gerekli.")), token);
         var order = Walk(root).ToArray();
         for (int i = order.Length - 1; i > 0; i--)
         {
@@ -134,8 +139,8 @@ internal static class RefreshRebuild
         result.RefreshIndex = RefreshIndex.Capture(parts, roots, plan.Exclusions, plan.ReplacementIndexBudgetBytes, token);
         token.ThrowIfCancellationRequested();
         if (result.RefreshIndex?.State == RefreshIndexState.AllocationFailed)
-            throw new OutOfMemoryException("Yeni yenileme indeksi için bellek ayrılamadı; eski sonuç korunmalı.");
-        if (result.RefreshIndex is not { Captured: true }) throw new RefreshPreparationException("Yeni indeks bütçeye sığmadı veya tamamlanamadı.");
+            throw new OutOfMemoryException(L.T("Yeni yenileme indeksi için bellek ayrılamadı; eski sonuç korunmalı."));
+        if (result.RefreshIndex is not { Captured: true }) throw new RefreshPreparationException(L.T("Yeni indeks bütçeye sığmadı veya tamamlanamadı."));
         result.PhysicalLinks.Clear(); result.PhysicalLinks.TrimExcess(); result.FileCandidates = null;
         FileHints.Apply(result);
         areas.Add(new(selected, measuredAt)); result.RefreshedAreas = areas.AsReadOnly();
@@ -155,7 +160,7 @@ internal static class RefreshRebuild
         // maps/clone owners, identity accounting, evidence, top-K paths/heap.
         long estimate = (16L << 20) + 1024 * directories + 192 * count
             + Math.Min(count, limit) * (256L + 2L * (maxDirectory + maxName + 1));
-        if (estimate > budget) throw new RefreshPreparationException("Yeniden kurma çalışma alanı sınırı; tam ölçüm gerekli.");
+        if (estimate > budget) throw new RefreshPreparationException(L.T("Yeniden kurma çalışma alanı sınırı; tam ölçüm gerekli."));
     }
 
     static IEnumerable<FolderEntry> Walk(FolderEntry root)

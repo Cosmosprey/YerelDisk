@@ -39,20 +39,22 @@ internal sealed partial class ScanRun
             }
             storedIssues = active.Sum(node => node.ScanIssues.Count + node.ValidationIssues.Count);
             validating = true;
-            VerifyAnchor(); Report("Doğrulama: " + result.Root.Path, force: true);
+            VerifyAnchor(); Report(L.T("Doğrulama: ") + result.Root.Path, force: true);
             RunDirectoryPass(ValidateDirectory);
             validating = false;
             if (stop.IsCancellationRequested) break;
             VerifyAnchor();
             string[] changed; lock (issueLock) changed = retryFolders.ToArray();
             result.NeedsRetry = changed.Length != 0;
-            result.VerificationHistory.Add($"Doğrulama {validationPass}: {validationDone:N0}/{validationTotal:N0} klasör; {changed.Length:N0} değişen alan.");
+            result.VerificationHistory.Add(L.F("Doğrulama {0}: {1:N0}/{2:N0} klasör; {3:N0} değişen alan.", validationPass, validationDone, validationTotal, changed.Length));
             if (changed.Length == 0 || validationPass == VerifiedScan.MaxAttempts) break;
             BeginPhase(ScanPhase.Refresh);
-            result.VerificationHistory.Add($"Hedefli yenileme {validationPass}: " + string.Join(" | ", changed.Take(12)));
-            Report($"Değişen alanlar yeniden ölçülecek · {changed.Length:N0} klasör · {validationPass + 1}/{VerifiedScan.MaxAttempts}", force: true);
+            result.VerificationHistory.Add(L.F("Hedefli yenileme {0}: ", validationPass) + string.Join(" | ", changed.Take(12)));
+            Report(L.F("Değişen alanlar yeniden ölçülecek · {0:N0} klasör · {1}/{2}", changed.Length, validationPass + 1, VerifiedScan.MaxAttempts), force: true);
             if (stop.Token.WaitHandle.WaitOne(validationPass * 250)) break;
-            var dirty = active.Where(n => changed.Contains(n.Folder.Path, StringComparer.OrdinalIgnoreCase)).ToHashSet();
+            // Gemini 1.30.3: avoid O(|active| * |changed|) linear scan on array during refresh targeting.
+            var changedSet = new HashSet<string>(changed, StringComparer.OrdinalIgnoreCase);
+            var dirty = active.Where(n => changedSet.Contains(n.Folder.Path)).ToHashSet();
             var navigation = new HashSet<ScanNode>();
             foreach (var node in dirty) for (ScanNode? current = node; current != null; current = current.Parent) navigation.Add(current);
             lock (issueLock) { retryFolders.Clear(); result.NeedsRetry = false; }
@@ -105,7 +107,7 @@ internal sealed partial class ScanRun
         // handle would keep its old ACL grant after the user revoked listing.
         using var directory = NativeDirectory.OpenRoot(result.Root.Path);
         if (NativeMetadata.Identity(directory.Handle) != NativeMetadata.Identity(anchor.Handle))
-            throw new RootScopeChangedException("Seçilen kökün kimliği değişti; yeni hedef izlenmedi.");
+            throw new RootScopeChangedException(L.T("Seçilen kökün kimliği değişti; yeni hedef izlenmedi."));
         new DirectoryPass(directory, nodes[0], workerCount, stop.Token, visit, UnavailableDirectory, Fail).Execute();
     }
     IEnumerable<ScanNode> ValidateDirectory(ScanNode node, NativeDirectory directory)
@@ -119,7 +121,7 @@ internal sealed partial class ScanRun
             var own = NativeMetadata.Read(directory.Handle, namedStreams);
             if (own.Size != node.OwnStreams.Size || own.Allocated != node.OwnStreams.Allocated
                 || own.ExtraStreams != node.OwnStreams.ExtraStreams || own.StreamsKnown != node.OwnStreams.StreamsKnown)
-            { Uncertain(node.Folder, node.Folder.Path, "Klasörün kendi veri akışları değişti.", true); return []; }
+            { Uncertain(node.Folder, node.Folder.Path, L.T("Klasörün kendi veri akışları değişti."), true); return []; }
             DirectoryFingerprint observed = default; int count = 0;
             foreach (var entry in directory.Entries())
             {
@@ -129,7 +131,7 @@ internal sealed partial class ScanRun
             // Constructor + worker ticks check location; the lease verifies the
             // parent-relative binding after the whole subtree, before closing.
             if (observed != node.Fingerprint)
-            { Uncertain(node.Folder, node.Folder.Path, "Klasörün dosya listesi / üstverisi ilk ölçümden sonra değişti.", true); return []; }
+            { Uncertain(node.Folder, node.Folder.Path, L.T("Klasörün dosya listesi / üstverisi ilk ölçümden sonra değişti."), true); return []; }
             return validationSelection == null ? node.Children : node.Children.Where(validationSelection.Contains);
         }
         catch (RootScopeChangedException) { throw; }
@@ -140,7 +142,7 @@ internal sealed partial class ScanRun
     void ValidationTick(ScanNode node, NativeDirectory directory)
     {
         if (watch.ElapsedMilliseconds - Interlocked.Read(ref lastReport) < 200) return;
-        if (Report($"Doğrulama {validationPass}/{VerifiedScan.MaxAttempts} · {Interlocked.Read(ref validationDone):N0}/{validationTotal:N0} klasör · {node.Folder.Path}"))
+        if (Report(L.F("Doğrulama {0}/{1} · {2:N0}/{3:N0} klasör · {4}", validationPass, VerifiedScan.MaxAttempts, Interlocked.Read(ref validationDone), validationTotal, node.Folder.Path)))
         {
             VerifyAnchor();
             if (node.Parent == null) directory.EnsureRootLocation(); else directory.EnsureLocation();
@@ -175,7 +177,7 @@ internal sealed partial class ScanRun
             temporaryFolder.LogicalBytes = temporary.OwnStreams.Size;
             temporaryFolder.AllocatedBytes = temporary.OwnStreams.Allocated;
             if (!temporary.OwnStreams.StreamsKnown)
-            { temporaryFolder.Measurement = MeasurementState.Partial; Issue(temporaryFolder, temporaryFolder.Path, "Klasörün kendi veri akışları ölçülemedi: " + temporary.OwnStreams.StreamError); }
+            { temporaryFolder.Measurement = MeasurementState.Partial; Issue(temporaryFolder, temporaryFolder.Path, L.T("Klasörün kendi veri akışları ölçülemedi: ") + temporary.OwnStreams.StreamError); }
             var frame = new Frame(temporary); long localTick = -1000;
             try
             {
@@ -186,14 +188,15 @@ internal sealed partial class ScanRun
                     temporary.Fingerprint.Add(entry);
                     if (Tick(ref localTick))
                     {
-                        if (Report($"Değişen klasör yeniden ölçülüyor · {temporaryFolder.Path}")) VerifyAnchor();
+                        if (Report(L.F("Değişen klasör yeniden ölçülüyor · {0}", temporaryFolder.Path))) VerifyAnchor();
                     }
                     if ((entry.Attributes & FileAttributes.Directory) == 0) { Entry(null!, frame, entry, ref localTick); continue; }
                     string path = Path.Combine(node.Folder.Path, entry.Name);
                     if ((entry.Attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
                     {
-                        UnknownChild(temporaryFolder, path); Issue(temporaryFolder, path, "Klasör bağlantısı / bulut yer tutucusu; izlenmedi.");
-                        if (previous.TryGetValue(entry.Name, out var old)) temporaryFolder.Children[^1].LastObservedBytes = ObservedSize(old.Folder);
+                        // Gemini 1.30.3: assign LastObservedBytes to the returned skipped child instead of Children[^1].
+                        var skipped = UnknownChild(temporaryFolder, path); Issue(temporaryFolder, path, L.T("Klasör bağlantısı / bulut yer tutucusu; izlenmedi."));
+                        if (previous.TryGetValue(entry.Name, out var old)) skipped.LastObservedBytes = ObservedSize(old.Folder);
                         continue;
                     }
                     if (previous.TryGetValue(entry.Name, out var child) && !child.Invalid && child.Folder.ObservedId == entry.Id)
@@ -258,7 +261,7 @@ internal sealed partial class ScanRun
         if (result.UnverifiedPaths.Contains(path)) return;
         if (owner.Measurement == MeasurementState.Measured) owner.Measurement = MeasurementState.Partial;
         RememberUnsafe(owner, path);
-        Issue(owner, path, "Ölçüm doğrulanamadı: aynı dosya başka bir konumda da görüldü; doğrulama sırasında taşınmış olabilir.");
+        Issue(owner, path, L.T("Ölçüm doğrulanamadı: aynı dosya başka bir konumda da görüldü; doğrulama sırasında taşınmış olabilir."));
     }
     void AggregateObservations()
         => ObservationAggregate.Apply(result, nodes.Select(node => new ObservationOwner(node.Folder,

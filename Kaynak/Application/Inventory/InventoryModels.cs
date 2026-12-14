@@ -13,12 +13,14 @@ internal sealed class InventorySnapshot(DateTimeOffset started, DateTimeOffset f
     internal IReadOnlyList<InventoryApplication> Applications { get; } = Array.AsReadOnly(applications.ToArray());
     internal IReadOnlyList<InventorySourceStatus> Sources { get; } = Array.AsReadOnly(sources.ToArray());
     internal bool Partial => Sources.Any(s => s.State is not (InventoryReadState.Complete or InventoryReadState.Missing));
-    internal bool Readable => Sources.Any(s => s.State is InventoryReadState.Complete or InventoryReadState.Missing or InventoryReadState.Partial);
-    internal string Coverage => $"İnceleme: {Started.ToLocalTime():g} – {Finished.ToLocalTime():T}. "
-        + string.Join(" · ", Sources.Select(s => $"{s.Source}: {StateText(s.State)}, {s.Visited:N0} anahtar, {s.Unusable:N0} kullanılamayan yol/kayıt, {s.Errors:N0} okuma/biçim uyarısı"))
-        + ". Yalnız HKLM/HKCU Uninstall 32/64 görünümleri; tüm yazılımların eksiksiz listesi değildir. Kayıtların güncelliği ve uygulamaların kullanım durumu doğrulanmadı.";
+    // Gemini 1.30.3: retain already collected applications when a source stops at the read budget.
+    internal bool Readable => Sources.Any(s => s.State is InventoryReadState.Complete or InventoryReadState.Missing or InventoryReadState.Partial)
+        || (Applications.Count > 0 && Sources.Any(s => s.State == InventoryReadState.Limited));
+    internal string Coverage => L.F("İnceleme: {0:g} – {1:T}. ", Started.ToLocalTime(), Finished.ToLocalTime())
+        + string.Join(" · ", Sources.Select(s => L.F("{0}: {1}, {2:N0} anahtar, {3:N0} kullanılamayan yol/kayıt, {4:N0} okuma/biçim uyarısı", s.Source, StateText(s.State), s.Visited, s.Unusable, s.Errors)))
+        + L.T(". Yalnız HKLM/HKCU Uninstall 32/64 görünümleri; tüm yazılımların eksiksiz listesi değildir. Kayıtların güncelliği ve uygulamaların kullanım durumu doğrulanmadı.");
     static string StateText(InventoryReadState state) => state switch
-    { InventoryReadState.Complete => "okundu", InventoryReadState.Missing => "kaynak yok", InventoryReadState.Denied => "erişilemedi", InventoryReadState.Link => "yönlendirme atlandı", InventoryReadState.Limited => "bütçe doldu", InventoryReadState.Partial => "kısmi", _ => "okuma hatası" };
+    { InventoryReadState.Complete => L.T("okundu"), InventoryReadState.Missing => L.T("kaynak yok"), InventoryReadState.Denied => L.T("erişilemedi"), InventoryReadState.Link => L.T("yönlendirme atlandı"), InventoryReadState.Limited => L.T("bütçe doldu"), InventoryReadState.Partial => L.T("kısmi"), _ => L.T("okuma hatası") };
 }
 internal interface IInventoryProvider { Task<InventorySnapshot> ReadAsync(CancellationToken token); }
 
@@ -101,15 +103,15 @@ internal sealed class InventoryPathIndex
         return hits.OrderByDescending(h => h.Application.InstallPath.Length).ThenBy(h => h.Application.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     }
     internal string Summary(string path)
-    { var hits = Matches(path); return hits.Count == 0 ? "" : "Yol kaydı: " + hits[0].Application.Name + (hits.Count > 1 ? $" (+{hits.Count - 1})" : ""); }
+    { var hits = Matches(path); return hits.Count == 0 ? "" : L.T("Yol kaydı: ") + hits[0].Application.Name + (hits.Count > 1 ? $" (+{hits.Count - 1})" : ""); }
     internal string Details(string path)
     {
         var hits = Matches(path);
-        string result = hits.Count == 0 ? "İncelenen kaynaklarda bu gözlenen yolla eşleşen kurulum kaydı bulunamadı. Bu, uygulamanın kaldırıldığı veya verinin gereksiz olduğu anlamına gelmez."
-            : $"{hits.Count:N0} ilgili yol kaydı. Gerçek sahiplik, kurulumun güncelliği, dosya ihtiyacı ve etkin kullanım doğrulanmadı.\n"
-                + string.Join("\n\n", hits.Take(4).Select(h => HitText(h))) + (hits.Count > 4 ? $"\n\n{hits.Count - 4:N0} ek kayıt daha var; dört örnek gösterildi." : "");
+        string result = hits.Count == 0 ? L.T("İncelenen kaynaklarda bu gözlenen yolla eşleşen kurulum kaydı bulunamadı. Bu, uygulamanın kaldırıldığı veya verinin gereksiz olduğu anlamına gelmez.")
+            : L.F("{0:N0} ilgili yol kaydı. Gerçek sahiplik, kurulumun güncelliği, dosya ihtiyacı ve etkin kullanım doğrulanmadı.\n", hits.Count)
+                + string.Join("\n\n", hits.Take(4).Select(h => HitText(h))) + (hits.Count > 4 ? L.F("\n\n{0:N0} ek kayıt daha var; dört örnek gösterildi.", hits.Count - 4) : "");
         return result + "\n\n" + Snapshot.Coverage;
     }
-    internal static string HitText(InventoryHit hit) => (hit.Contained ? "Alt ağaçta gözlenen kurulum yolu" : "Kurulum yolu kaydıyla örtüşme")
-        + $": {hit.Application.Name}\nYayıncı: {hit.Application.Publisher} · Sürüm: {hit.Application.Version}\nBildirilen yol: {hit.Application.InstallPath}\nKaynak: {hit.Application.Sources}";
+    internal static string HitText(InventoryHit hit) => (hit.Contained ? L.T("Alt ağaçta gözlenen kurulum yolu") : L.T("Kurulum yolu kaydıyla örtüşme"))
+        + L.F(": {0}\nYayıncı: {1} · Sürüm: {2}\nBildirilen yol: {3}\nKaynak: {4}", hit.Application.Name, hit.Application.Publisher, hit.Application.Version, hit.Application.InstallPath, hit.Application.Sources);
 }

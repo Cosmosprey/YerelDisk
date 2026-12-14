@@ -94,18 +94,18 @@ internal static class DiskScanner
 {
     internal static string NormalizeRootPath(string input)
     {
-        if (string.IsNullOrWhiteSpace(input)) throw new ArgumentException("Bir sürücü veya klasör seçin.");
+        if (string.IsNullOrWhiteSpace(input)) throw new ArgumentException(L.T("Bir sürücü veya klasör seçin."));
         string path = System.IO.Path.GetFullPath(input.Trim().Trim('"'));
         if (path.StartsWith(@"\\", StringComparison.Ordinal))
-            throw new ArgumentException("Yalnızca yerel sürücüler destekleniyor. Ağ ve aygıt yolları kabul edilmez.");
-        string root = System.IO.Path.GetPathRoot(path) ?? throw new ArgumentException("Geçersiz yol.");
+            throw new ArgumentException(L.T("Yalnızca yerel sürücüler destekleniyor. Ağ ve aygıt yolları kabul edilmez."));
+        string root = System.IO.Path.GetPathRoot(path) ?? throw new ArgumentException(L.T("Geçersiz yol."));
         return path.Length > root.Length ? path.TrimEnd('\\') : root;
     }
     public static string ValidateRoot(string input)
     {
         string path = NormalizeRootPath(input);
         if (new DriveInfo(Path.GetPathRoot(path)!).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))
-            throw new ArgumentException("Yerel sabit disk veya USB sürücü seçin.");
+            throw new ArgumentException(L.T("Yerel sabit disk veya USB sürücü seçin."));
         // Resolve each component relative to its opened parent; never follow a reparse target.
         try { using var validation = NativeDirectory.OpenRoot(path, false); }
         catch (ScopeChangedException ex) { throw new ArgumentException(ex.Message, ex); }
@@ -141,7 +141,7 @@ internal static class DiskScanner
     }
 
     internal static bool IsFileError(Exception ex) => ex is UnauthorizedAccessException or IOException or System.Security.SecurityException;
-    internal static string FriendlyError(Exception ex) => ex is UnauthorizedAccessException ? "Erişim izni yok; taranmadı." : ex.Message;
+    internal static string FriendlyError(Exception ex) => ex is UnauthorizedAccessException ? L.T("Erişim izni yok; taranmadı.") : ex.Message;
 }
 
 internal readonly record struct FileMetadata(long Size, long Allocated, uint Links, uint Volume, ulong Id,
@@ -178,7 +178,7 @@ internal static class NativeMetadata
     static ByHandleInformation ReadIdentity(SafeFileHandle handle)
     {
         if (!GetFileInformationByHandle(handle, out var info))
-            throw new IOException("Dosya kimliği okunamadı: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+            throw new IOException(L.T("Dosya kimliği okunamadı: ") + new Win32Exception(Marshal.GetLastWin32Error()).Message);
         return info;
     }
     public static FileAttributes Attributes(SafeFileHandle handle) => (FileAttributes)ReadIdentity(handle).Attributes;
@@ -195,19 +195,28 @@ internal static class NativeMetadata
         var identity = ReadIdentity(handle);
         var attributes = (FileAttributes)identity.Attributes;
         if ((attributes & (FileAttributes.ReparsePoint | NativeDirectory.CloudFlags)) != 0)
-            throw new ScopeChangedException("Dosya bağlantı / bulut yer tutucusuna dönüştü; içerik izlenmedi.");
-        if (!GetFileInformationByHandleEx(handle, 1, out var standard, (uint)Marshal.SizeOf<StandardInformation>()))
-            throw new IOException("Ayrılan alan okunamadı: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+            throw new ScopeChangedException(L.T("Dosya bağlantı / bulut yer tutucusuna dönüştü; içerik izlenmedi."));
         bool directory = (attributes & FileAttributes.Directory) != 0;
         // Directory index / filesystem metadata is not a data stream. Only named $DATA
         // streams belong in a directory's own-data totals; an empty directory stays zero.
-        long logical = directory ? 0 : Math.Max(0, standard.EndOfFile);
-        long allocation = directory ? 0 : Math.Max(0, standard.AllocationSize);
+        long logical = 0, allocation = 0;
         int extra = 0;
         long extraBytes = 0;
         bool streamsKnown = true;
         string streamError = "";
-        if (namedStreams)
+        bool hasBaseTotals = directory;
+        // Gemini 1.30.3: query FileStandardInfo only when named streams are disabled or FileStreamInfo cannot supply totals.
+        void ReadStandard()
+        {
+            if (hasBaseTotals) return;
+            if (!GetFileInformationByHandleEx(handle, 1, out var standard, (uint)Marshal.SizeOf<StandardInformation>()))
+                throw new IOException(L.T("Ayrılan alan okunamadı: ") + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+            logical = Math.Max(0, standard.EndOfFile);
+            allocation = Math.Max(0, standard.AllocationSize);
+            hasBaseTotals = true;
+        }
+        if (!namedStreams) ReadStandard();
+        else
         {
             // FILE_STREAM_INFO enumerates all $DATA streams on the SAME opened file.
             // No path lookup, alternate-stream open, or content read is required.
@@ -221,6 +230,7 @@ internal static class NativeMetadata
                     {
                         int error = Marshal.GetLastWin32Error();
                         if (error is 122 or 234) continue;
+                        ReadStandard();
                         if (error == 38 && logical == 0 && allocation == 0) { obtained = true; break; }
                         streamError = new Win32Exception(error).Message;
                         break;
@@ -229,12 +239,12 @@ internal static class NativeMetadata
                     int offset = 0;
                     while (true)
                     {
-                        if (offset < 0 || offset > size - 24) throw new IOException("Geçersiz akış üstverisi.");
+                        if (offset < 0 || offset > size - 24) throw new IOException(L.T("Geçersiz akış üstverisi."));
                         IntPtr row = IntPtr.Add(buffer, offset);
                         int next = Marshal.ReadInt32(row, 0), length = Marshal.ReadInt32(row, 4);
                         long bytes = Marshal.ReadInt64(row, 8), allocated = Marshal.ReadInt64(row, 16);
                         if (length < 0 || (length & 1) != 0 || length > size - offset - 24 || bytes < 0 || allocated < 0)
-                            throw new IOException("Geçersiz akış boyutu / adı.");
+                            throw new IOException(L.T("Geçersiz akış boyutu / adı."));
                         string name = Marshal.PtrToStringUni(IntPtr.Add(row, 24), length / 2)!;
                         bool named = !name.Equals("::$DATA", StringComparison.OrdinalIgnoreCase);
                         if (!directory || named)
@@ -248,7 +258,7 @@ internal static class NativeMetadata
                             extraBytes = checked(extraBytes + bytes);
                         }
                         if (next == 0) break;
-                        if (next < 24 || next > size - offset) throw new IOException("Geçersiz akış kayıt aralığı.");
+                        if (next < 24 || next > size - offset) throw new IOException(L.T("Geçersiz akış kayıt aralığı."));
                         offset += next;
                     }
                     logical = streamLogical;
@@ -260,8 +270,9 @@ internal static class NativeMetadata
             }
             if (!obtained)
             {
+                ReadStandard();
                 streamsKnown = false;
-                if (streamError.Length == 0) streamError = "Akış listesi bellek sınırını aştı.";
+                if (streamError.Length == 0) streamError = L.T("Akış listesi bellek sınırını aştı.");
             }
         }
         return new(logical, allocation, identity.Links, identity.Volume,
@@ -310,99 +321,99 @@ internal static class FileHints
         FileDataRisk dataRisk = RiskForExtension(ext);
         if (RootFolder(local, "$Recycle.Bin"))
         {
-            context = "Geri Dönüşüm Kutusu'nda";
-            contextAction = "Kutudan yönetin; geri yükleme ihtiyacını kontrol edin. Kutuyu boşaltmak veriyi kalıcı olarak kaybettirebilir.";
+            context = L.T("Geri Dönüşüm Kutusu'nda");
+            contextAction = L.T("Kutudan yönetin; geri yükleme ihtiyacını kontrol edin. Kutuyu boşaltmak veriyi kalıcı olarak kaybettirebilir.");
             actionFromContext = true;
         }
         else if (KnownTemp(local))
         {
-            context = "Geçici alan adıyla eşleşiyor";
-            contextAction = "Açık uygulama veya kurtarma verisi olabilir; geçici adı kullanılmadığını kanıtlamaz.";
+            context = L.T("Geçici alan adıyla eşleşiyor");
+            contextAction = L.T("Açık uygulama veya kurtarma verisi olabilir; geçici adı kullanılmadığını kanıtlamaz.");
             actionFromContext = true;
             includeTypeAction = true;
         }
         else if (local.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase))
         {
-            context = "Steam oyun kütüphanesi düzeniyle eşleşiyor";
-            contextAction = "Oyunu Steam üzerinden yönetin; kayıt ve ayarlar ayrıca bulunabilir.";
+            context = L.T("Steam oyun kütüphanesi düzeniyle eşleşiyor");
+            contextAction = L.T("Oyunu Steam üzerinden yönetin; kayıt ve ayarlar ayrıca bulunabilir.");
             actionFromContext = true;
             includeTypeAction = true;
         }
         else if (RootFolder(local, "Windows"))
         {
-            context = "Windows klasörü altında";
-            contextAction = "Windows'un desteklenen yönetim araçlarından inceleyin; elle topluca temizlemeyin.";
+            context = L.T("Windows klasörü altında");
+            contextAction = L.T("Windows'un desteklenen yönetim araçlarından inceleyin; elle topluca temizlemeyin.");
         }
         else if (RootFolder(local, "Program Files") || RootFolder(local, "Program Files (x86)"))
         {
-            context = "Program Files altında";
-            contextAction = "Kurulu uygulamanın parçası olabilir; uygulamanın kendi yönetim aracını kullanın.";
+            context = L.T("Program Files altında");
+            contextAction = L.T("Kurulu uygulamanın parçası olabilir; uygulamanın kendi yönetim aracını kullanın.");
         }
         else if (RootFolder(local, "ProgramData"))
         {
-            context = "ProgramData altında";
-            contextAction = "Ortak uygulama / kurulum verisi olabilir; ilgili uygulama içinden inceleyin.";
+            context = L.T("ProgramData altında");
+            contextAction = L.T("Ortak uygulama / kurulum verisi olabilir; ilgili uygulama içinden inceleyin.");
         }
         else if (local.Contains(@"\AppData\", StringComparison.OrdinalIgnoreCase))
         {
-            context = "AppData altında";
-            contextAction = "Önbellek, ayar veya kişisel veri olabilir; uygulama içinden inceleyin.";
+            context = L.T("AppData altında");
+            contextAction = L.T("Önbellek, ayar veya kişisel veri olabilir; uygulama içinden inceleyin.");
         }
 
         string type;
         if (rootFile && name.Equals("pagefile.sys", StringComparison.OrdinalIgnoreCase))
         {
-            type = "Windows sayfa dosyası adıyla eşleşiyor; sanal bellek ve hata dökümleri için gerekli olabilir.";
-            typeAction = "Elle silmeyin; boyutu Windows sanal bellek ayarlarından yönetilir.";
+            type = L.T("Windows sayfa dosyası adıyla eşleşiyor; sanal bellek ve hata dökümleri için gerekli olabilir.");
+            typeAction = L.T("Elle silmeyin; boyutu Windows sanal bellek ayarlarından yönetilir.");
         }
         else if (rootFile && name.Equals("hiberfil.sys", StringComparison.OrdinalIgnoreCase))
         {
-            type = "Hazırda bekletme / Hızlı Başlatma dosyası adıyla eşleşiyor.";
-            typeAction = "Elle silmeyin; Windows güç ayarlarından yönetilir. Özelliği kapatmak işlev kaybına yol açar.";
+            type = L.T("Hazırda bekletme / Hızlı Başlatma dosyası adıyla eşleşiyor.");
+            typeAction = L.T("Elle silmeyin; Windows güç ayarlarından yönetilir. Özelliği kapatmak işlev kaybına yol açar.");
         }
         else if (rootFile && name.Equals("swapfile.sys", StringComparison.OrdinalIgnoreCase))
         {
-            type = "Windows takas dosyası adıyla eşleşiyor; sistem tarafından yönetilir.";
-            typeAction = "Elle silmeyin; Windows bellek yönetimine bırakın.";
+            type = L.T("Windows takas dosyası adıyla eşleşiyor; sistem tarafından yönetilir.");
+            typeAction = L.T("Elle silmeyin; Windows bellek yönetimine bırakın.");
         }
         else if (dataRisk == FileDataRisk.VirtualDisk)
         {
-            type = "Sanal disk olabilir; içinde işletim sistemi ve kişisel veriler bulunabilir.";
+            type = L.T("Sanal disk olabilir; içinde işletim sistemi ve kişisel veriler bulunabilir.");
             highRiskType = true;
-            typeAction = "Sanal makine / WSL / Docker gibi ilgili araçtan yönetin; elle silmek bütün diskin verisini kaybettirebilir.";
+            typeAction = L.T("Sanal makine / WSL / Docker gibi ilgili araçtan yönetin; elle silmek bütün diskin verisini kaybettirebilir.");
         }
         else if (dataRisk == FileDataRisk.Model)
         {
-            type = "AI modeli olabilir; kullanılan veya özel bir model bulunabilir.";
+            type = L.T("AI modeli olabilir; kullanılan veya özel bir model bulunabilir.");
             highRiskType = true;
-            typeAction = "Kullanan uygulamayı kontrol edin; yeniden indirme mümkün olmayabilir.";
+            typeAction = L.T("Kullanan uygulamayı kontrol edin; yeniden indirme mümkün olmayabilir.");
         }
         else if (dataRisk == FileDataRisk.Mail && ext.Equals(".ost", StringComparison.OrdinalIgnoreCase))
         {
-            type = "Outlook yerel posta verisi olabilir; sunucuda bulunmayan veya eşitlenmemiş veriler içerebilir.";
+            type = L.T("Outlook yerel posta verisi olabilir; sunucuda bulunmayan veya eşitlenmemiş veriler içerebilir.");
             highRiskType = true;
-            typeAction = "Outlook içinden inceleyin; eşitleme ve yedek durumu doğrulanmadan silmeyin.";
+            typeAction = L.T("Outlook içinden inceleyin; eşitleme ve yedek durumu doğrulanmadan silmeyin.");
         }
         else if (dataRisk == FileDataRisk.Mail)
         {
-            type = "Kişisel posta arşivi olabilir; tek kopya olabilir.";
+            type = L.T("Kişisel posta arşivi olabilir; tek kopya olabilir.");
             highRiskType = true;
-            typeAction = "Yedeği doğrulanmadan silmeyin; Outlook içinden yönetin.";
+            typeAction = L.T("Yedeği doğrulanmadan silmeyin; Outlook içinden yönetin.");
         }
         else if (dataRisk == FileDataRisk.Diagnostics)
         {
-            type = "Bellek / çökme dökümü olabilir; hata incelemesi için gerekebilir ve özel veri içerebilir.";
-            typeAction = "Hata incelemesi ihtiyacını doğrulayın; sistem dökümlerini Windows depolama / hata dökümü seçeneklerinden inceleyin.";
+            type = L.T("Bellek / çökme dökümü olabilir; hata incelemesi için gerekebilir ve özel veri içerebilir.");
+            typeAction = L.T("Hata incelemesi ihtiyacını doğrulayın; sistem dökümlerini Windows depolama / hata dökümü seçeneklerinden inceleyin.");
         }
         else if (ext.Equals(".zip", StringComparison.OrdinalIgnoreCase) || ext.Equals(".rar", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".7z", StringComparison.OrdinalIgnoreCase) || ext.Equals(".iso", StringComparison.OrdinalIgnoreCase))
-            type = "Arşiv / disk görüntüsü olabilir; ihtiyaç duyulan dosyalar içerebilir.";
+            type = L.T("Arşiv / disk görüntüsü olabilir; ihtiyaç duyulan dosyalar içerebilir.");
         else if (ext.Equals(".exe", StringComparison.OrdinalIgnoreCase) || ext.Equals(".msi", StringComparison.OrdinalIgnoreCase) || ext.Equals(".msix", StringComparison.OrdinalIgnoreCase))
-            type = "Program / kurulum dosyası olabilir; çalışan uygulamanın parçası olabilir.";
+            type = L.T("Program / kurulum dosyası olabilir; çalışan uygulamanın parçası olabilir.");
         else if (ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase) || ext.Equals(".mkv", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".mov", StringComparison.OrdinalIgnoreCase) || ext.Equals(".avi", StringComparison.OrdinalIgnoreCase))
-            type = "Video / kayıt olabilir; kişisel içerik bulunabilir.";
-        else type = "Kişisel veya uygulamaya ait dosya olabilir. Büyük olması gereksiz olduğu anlamına gelmez.";
+            type = L.T("Video / kayıt olabilir; kişisel içerik bulunabilir.");
+        else type = L.T("Kişisel veya uygulamaya ait dosya olabilir. Büyük olması gereksiz olduğu anlamına gelmez.");
 
         return new(context, type, actionFromContext || typeAction.Length == 0 ? contextAction : typeAction,
             actionFromContext && includeTypeAction && highRiskType ? typeAction : "", dataRisk);

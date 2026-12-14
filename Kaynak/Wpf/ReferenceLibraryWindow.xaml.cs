@@ -30,17 +30,17 @@ public partial class ReferenceLibraryWindow : Window
 
     void RefreshFolder()
     {
-        FolderLabel.Text = library.DefaultFolder is { } folder ? $"Varsayılan kayıt klasörü · {folder}" : "Varsayılan kayıt klasörü seçilmedi.";
+        FolderLabel.Text = library.DefaultFolder is { } folder ? L.F("Varsayılan kayıt klasörü · {0}", folder) : L.T("Varsayılan kayıt klasörü seçilmedi.");
         ClearFolderButton.IsEnabled = library.DefaultFolder != null;
     }
 
     void ChooseFolder(object sender, RoutedEventArgs e)
     {
-        var picker = new OpenFolderDialog { Title = "Referanslar için yerel klasör seçin", InitialDirectory = library.PickerDirectory() };
+        var picker = new OpenFolderDialog { Title = L.T("Referanslar için yerel klasör seçin"), InitialDirectory = library.PickerDirectory() };
         if (picker.ShowDialog(this) != true) return;
         try { UpdateFolder(picker.FolderName); }
         catch (Exception ex) when (DiskScanner.IsFileError(ex) || ex is ArgumentException or NotSupportedException)
-        { LibraryFeedback.Text = "Klasör kullanılamıyor. Erişilebilir, yerel bir klasör seçin."; }
+        { LibraryFeedback.Text = L.T("Klasör kullanılamıyor. Erişilebilir, yerel bir klasör seçin."); }
     }
 
     void ClearFolder(object sender, RoutedEventArgs e) => UpdateFolder(null);

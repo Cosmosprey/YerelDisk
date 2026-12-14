@@ -5,9 +5,9 @@
 // children are expanded once so a whole drive is not the only discovery row.
 internal sealed record UnrecognizedAreas(IReadOnlyList<FolderEntry> Folders, int VisitedFolders)
 {
-    internal const string Notice = "Kural eşleşmesi olmayan alt ağaçlar; amaç ve kullanım bilinmiyor. Sistem, uygulama veya kişisel veri içerebilir. Bu liste silme önerisi değildir.";
-    internal const string Coverage = "Hariç tutulan bir alt dalın üst klasörü listede yer alabilir; görünen boyut yalnız taranan kısmı içerir. Hariç dalın boyutu ve içeriği ölçülmüş sayılmaz. İç içe klasörler aynı listede tekrar gösterilmez; tanınan alt ağaçlar dışarıda tutulur. Seçili köklerin ve bölünen üst klasörlerin doğrudan dosyaları bu listede ayrı satır değildir; Büyük dosyalar görünümünde inceleyin. Ölçülemeyen / doğrulanamayan dallar listelenmez; yoklukları boş veya gereksiz alan anlamına gelmez. Boyut filtresi ve arama yalnız hazırlanan bu listeye uygulanır, gizlenen alt klasörleri yeniden açmaz.";
-    internal const string FirstStep = "Satıra çift tıklayarak veya tablo satırı odaktayken Enter ile alt klasörleri incele; ait olduğu uygulamayı veya çalışmayı doğrula. Gereksiz olduğu sonucunu yalnız adından, yaşından veya boyutundan çıkarma.";
+    internal static string Notice => L.T("Kural eşleşmesi olmayan alt ağaçlar; amaç ve kullanım bilinmiyor. Sistem, uygulama veya kişisel veri içerebilir. Bu liste silme önerisi değildir.");
+    internal static string Coverage => L.T("Hariç tutulan bir alt dalın üst klasörü listede yer alabilir; görünen boyut yalnız taranan kısmı içerir. Hariç dalın boyutu ve içeriği ölçülmüş sayılmaz. İç içe klasörler aynı listede tekrar gösterilmez; tanınan alt ağaçlar dışarıda tutulur. Seçili köklerin ve bölünen üst klasörlerin doğrudan dosyaları bu listede ayrı satır değildir; Büyük dosyalar görünümünde inceleyin. Ölçülemeyen / doğrulanamayan dallar listelenmez; yoklukları boş veya gereksiz alan anlamına gelmez. Boyut filtresi ve arama yalnız hazırlanan bu listeye uygulanır, gizlenen alt klasörleri yeniden açmaz.");
+    internal static string FirstStep => L.T("Satıra çift tıklayarak veya tablo satırı odaktayken Enter ile alt klasörleri incele; ait olduğu uygulamayı veya çalışmayı doğrula. Gereksiz olduğu sonucunu yalnız adından, yaşından veya boyutundan çıkarma.");
 
     internal static UnrecognizedAreas Create(ScanResult scan, IReadOnlyList<ReviewCandidate> candidates, CancellationToken token)
     {

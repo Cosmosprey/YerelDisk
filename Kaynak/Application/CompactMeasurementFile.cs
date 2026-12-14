@@ -34,7 +34,7 @@ internal static class CompactMeasurementFile
         if (file.Length < HeaderSize + 18) throw Invalid();
         file.ReadExactly(header);
         if (!header[..Magic.Length].SequenceEqual(Magic))
-            throw new InvalidDataException("Sıkıştırılmış ölçüm dosyasının sürümü desteklenmiyor.");
+            throw new InvalidDataException(L.T("Sıkıştırılmış ölçüm dosyasının sürümü desteklenmiyor."));
         Span<byte> hash = stackalloc byte[32];
         SHA256.HashData(file, hash);
         if (!CryptographicOperations.FixedTimeEquals(header[Magic.Length..], hash)) throw Invalid();
@@ -158,7 +158,7 @@ internal static class CompactMeasurementFile
     }
 
     static InvalidDataException Invalid(Exception? inner = null)
-        => new("Sıkıştırılmış ölçüm dosyası bozuk veya eksik.", inner);
+        => new(L.T("Sıkıştırılmış ölçüm dosyası bozuk veya eksik."), inner);
 
     sealed class CappedInput(Stream source, int maximumBytes) : Stream
     {

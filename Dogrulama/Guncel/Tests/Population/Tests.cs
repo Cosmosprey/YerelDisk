@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Globalization;
 using YerelDisk;
 using YerelDisk.Presentation;
 
+CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
 var log = new List<string>();
 string output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
 try
@@ -100,6 +102,19 @@ try
     var emptyRoot=new FolderEntry(@"C:\empty-scope",null);
     var empty=FilePopulationAnalysis.Create(Snapshot(emptyRoot,[]),emptyRoot);
     Check(empty is {Count:0,Available:true,Complete:true} && empty.Explanation.Contains("dosya bulunmadı"), "A genuinely empty snapshot is distinguished from unavailable evidence");
+    // Gemini 1.30.3 (K5, K7): drive-root area names and share boundary rounding.
+    Check(new PopulationAreaRow(@"D:\",null,1,1,false).Name==@"D:\" && new PopulationAreaRow(@"D:\sub",null,1,1,false).Name=="sub",
+        "Drive-root population area row preserves drive path while child folders keep leaf name");
+    Check(new PopulationTypeRow(".a",4,4,4.0/10_000).ShareText=="< %0,1" && new PopulationTypeRow(".b",9_996,9_996,9_996.0/10_000).ShareText=="> %99,9"
+        && new PopulationTypeRow(".c",1,1,1.0).ShareText=="%100,0" && new PopulationTypeRow(".d",0,0,0.0).ShareText=="%0,0",
+        "Population type share labels avoid misleading 0% and 100% rounding");
+    var smallEdge=new FilePopulationAnalysis(@"C:\x",true,true,10_000,10_000,4,0,"",[],[]);
+    var highEdge=new FilePopulationAnalysis(@"C:\x",true,true,10_000,10_000,9_996,0,"",[],[]);
+    Check(smallEdge.SmallText.Contains("< %0,1") && smallEdge.Explanation.Contains("< %0,1")
+        && highEdge.SmallText.Contains("> %99,9") && highEdge.Explanation.Contains("> %99,9")
+        && new PopulationAreaRow(@"C:\x",null,4,4,false,4.0/10_000).ShareText=="< %0,1"
+        && new PopulationAreaRow(@"C:\x",null,9_996,9_996,false,9_996.0/10_000).ShareText=="> %99,9",
+        "Population area and summary share text use boundary-safe percentage labels");
 
     var largeRoot=new FolderEntry(@"C:\streamed-metadata",null){FileCount=200_000};
     var large=new ScanResult(largeRoot){FileCandidates=Repeated(largeRoot,200_000)};

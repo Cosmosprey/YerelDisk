@@ -1,57 +1,64 @@
-# Controlled resource measurement
+# Yerel kaynak ölçümü
 
-Developer tool: PowerShell 7, SDK, and a framework-dependent developer build
-(`Kaynak/Derleme`). It does not add continuous monitoring to the app.
+PowerShell 7 ve .NET SDK ile YerelDisk klasöründe:
 
 ```powershell
-.\Kaynak\Derle.ps1
 & .\Dogrulama\Olcum-Araci\Run.ps1
-& .\Dogrulama\Olcum-Araci\Run.ps1 -CompareProductDirectory 'candidate-build' -Workers 4 -Workloads many -Operations scan,selected-small,selected-half,remeasure
+# Aynı fixture üzerinde eski/yeni sırası dönüşümlü eşlenmiş karşılaştırma:
+& .\Dogrulama\Olcum-Araci\Run.ps1 -CompareProductDirectory 'aday-klasoru' -Workers 4 -Workloads many -Operations scan,selected-small,selected-half,remeasure
 ```
 
-Default fixtures: 50,000 small real files / 1,013 folders and 32 sparse files
-with 1 GiB logical size each. Sparse ranges are unallocated; this is not a real
-32 GiB payload I/O test. Small files contain 1–31 bytes; filesystem metadata and
-builds consume additional space. Only a newly generated own-fixtures tree is
-created, and only workloads used by the selected cases are generated.
-For example, `-Workloads many` creates no sparse files; sparse-only creates no
-many-file tree. A shared warmup uses 100 tiny files. Reused fixtures must contain
-the requested workloads. Summary counts come from the generated dataset; failed
-generation does not claim a complete dataset. Recycle Bin and Explorer can show
-the sparse files' logical 32 GiB even though their data ranges are unallocated.
-The fixture tree lives under `Dogrulama/Olcum-Kosular`.
-Personal drives, registry inventories and global
-cache flushing are outside the tool. Generation/controlled edits occur outside
-the timed operation and fixture sizes are restored afterward.
+Varsayılan: 50.000 küçük gerçek dosya / 1.013 klasör ve 32 adet 1 GiB seyrek
+dosya. Seyrek dosyalar büyük mantıksal boyut için ayrılmamış aralık kullanır;
+gerçek büyük video okuma/yazma testi değildir. İlk grup yalnız 1–31 bayt içerir;
+Yalnız seçili senaryoların kullandığı veri kümeleri oluşturulur: `-Workloads many`
+seyrek dosya oluşturmaz, yalnız sparse seçimi küçük dosya ağacını oluşturmaz.
+Ortak ısınma için 100 küçük dosya vardır. Yeniden kullanılan fixture istenen
+kümeleri içermelidir; özet sayıları oluşturulan veri kaydından alınır. Seyrek
+dosyalar Explorer/Geri Dönüşüm Kutusu'nda mantıksal 32 GiB olarak görünebilir.
+NTFS metadata alanı ve derleme çıktıları ayrıca alan tüketir. Üretim yalnız yeni
+`Dogrulama/Olcum-Kosular/<koşu>/own-fixtures` altında yapılır. Kullanıcı C: taraması,
+registry incelemesi veya sistem cache temizliği yapılmaz.
 
-Cases compare 1/4/8 workers and index off/128 MiB, plus selected 10%/50% refresh,
-root refresh, missing-index fallback and full replacement. Each sample uses a
-fresh process and small code-path warmup. Filesystem cache is not flushed or
-controlled; system load/JIT/cache effects can remain. Three rounds reverse order;
-paired products also alternate order on the same dataset. Count/size/scope/time
-provenance must match. Complete retained lists also match path/field/hint hashes;
-truncated lists compare sizes because equal-size membership can depend on parallel
-arrival order. `-FileLimit 10000` checks a smaller retained list.
+1/4/8 işçi, indeks kapalı/128 MiB: iki veri kümesinde tam tarama; ayrıca %10/%50
+alan yenileme, kökte tam yenileme, indekssiz tam geri dönüş ve atomik tam yeniden
+ölçüm. Her yapılandırma üç tur, turlar arasında ters sıra. Her örnek ayrı bir
+süreçte aynı ayarda küçük ısınma taramasından sonra ölçülür. Dosya sistemi cache'i
+sıcaktır; HDD/soğuk cache veya Windows genelindeki kaynak tüketimi ölçülmez.
+Refresh başlangıç taraması ölçüm dışında, eski sonuç çalışma belleğinde tutulur.
+Test dosyalarındaki kontrollü boyut değişiklikleri ölçüm dışında yapılır ve
+sonunda geri alınır. Toplam / dosya sayısı / tam veya karma zaman / fallback nedeni
+beklentisi doğrulanmayan ölçüm kabul edilmez. WPF çizimi ve fiziksel DPI ölçülmez;
+aynı Application view-model ve native hizmetler çalışır.
 
-Counters distinguish wall time, total process CPU, managed allocation/GC, and
-50 ms sampled heap/private/working-set peaks. Sampling can miss brief peaks and
-adds its own CPU/allocation cost. Forced GC occurs outside timed operations.
-Retained heap is measured with the model alive. Weak-reference checks after a
-brief delay and GC are not a general leak proof. Native phase timings describe
-the subscan and do not partition all replay/service/model work. WPF rendering,
-physical DPI, cold-cache disks and hardware variety are not measured.
+Süre, süreç CPU zamanı, GC tahsis/duraklama ve 50 ms örneklemeli managed heap /
+private bytes / working set kaydedilir. Örneklemeli tepe kısa sıçramaları kaçırabilir.
+Ölçüm iş parçacığının maliyeti süreç CPU/tahsis sayısına dahildir. Tam GC yalnız
+işlem öncesi ve sonrasında yapılır; zamanlanan işlemin ortasında zorlanmaz.
+`retained_managed_bytes` model açıkken GC sonrası canlı managed bellektir;
+working set / private bytes farklı kavramlardır. Eski neslin zayıf referansı
+bekleme ve GC sonrasında kontrol edilir; tek bir canlı referans bir sızıntı ispatı
+değildir. Native süreler alt taramanın süreleridir, bütün yenileme işlemini bölmez.
 
-Process I/O accounting is not physical SSD/NAND traffic; read/other counters are
-separate and physical_ssd_bytes_read is null. Index MetadataBytes is conservative
-payload accounting, not a process-RAM cap or exact live heap measurement.
+`GetProcessIoCounters` süreç I/O muhasebesidir; fiziksel SSD/NAND trafiği değildir.
+Read ve Other ayrı tutulur. `physical_ssd_bytes_read` bilerek `null` kalır.
+İndeksin MetadataBytes değeri muhafazakâr retained veri hesabıdır; süreç RAM sınırı
+değildir. Toplam tahsis, canlı heap, örneklemeli tepe ve indeks hesabı karıştırılmaz.
 
 - [Windows I/O counters](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getprocessiocounters)
-- [Managed allocation counter](https://learn.microsoft.com/en-us/dotnet/api/system.gc.gettotalallocatedbytes)
-- [Sparse file control](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_set_sparse)
+- [GC allocation counter](https://learn.microsoft.com/en-us/dotnet/api/system.gc.gettotalallocatedbytes)
+- [Sparse file operation](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_set_sparse)
 
-Products and probe sources are hashed. JSON/CSV/logs remain local. Successful
-fixtures are recycled unless KeepFixtures is enabled; failures remain for diagnosis.
-ExistingFixtureRun accepts only this tool's owned, marker/size-checked run IDs.
-A fixture lock prevents concurrent mutation. A reused fixture is also recycled
-after success unless kept. Filter combinations producing no cases are rejected.
-Run directories and raw local paths must not enter source commits or Releases.
+Ham JSON/CSV, ürün ve ölçüm kaynağı hash'leri koşu dizininde kalır. Varsayılan
+başarılı fixture temizliği yalnız Geri Dönüşüm Kutusu'na; `-KeepFixtures` korur.
+Başarısız örnekler tanı için bırakılır. Kaynak/kurulu uygulama değiştirilmez.
+`-ProductDirectory` ayrı derlenmiş adayla aynı karşılaştırmayı yapabilmek içindir.
+Sonuçlar tek bilgisayardaki kontrollü örneklerdir; genel hız garantisi değildir.
+Karşılaştırmada her çiftin toplamları, sayı/boyut sırası ve bütün dosyalar listede
+tutuluyorsa yol/alan/uyarı/ipucu hash'i eşleşmelidir. K sınırındaki eşit boyutlu
+dosyaların paralel geliş sırası farklı olabilir; kesilmiş listede boyut hash'i
+kullanılır. `-FileLimit 10000` küçük tutulan listeyle aynı deneyi yapar.
+`-ExistingFixtureRun '<koşu-kimliği>'` yalnız bu aracın ürettiği bir örneği yeniden
+kullanır; boyut/marker ve gerçek üst dizinler doğrulanır. Fixture kilidi aynı
+örneği iki ölçümün birlikte değiştirmesini engeller. `-KeepFixtures` açık değilse
+başarılı kullanım sonunda bu eski fixture da Geri Dönüşüm Kutusu'na taşınır.

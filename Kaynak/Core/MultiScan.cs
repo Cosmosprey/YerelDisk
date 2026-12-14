@@ -18,7 +18,7 @@ internal static class MultiScan
             catch (Exception ex) when (input.Length > 1 && ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
             { throw new ArgumentException($"{path}: {ex.Message}", ex); }
         }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (roots.Length == 0) throw new ArgumentException("En az bir klasör seçin.");
+        if (roots.Length == 0) throw new ArgumentException(L.T("En az bir klasör seçin."));
         // A selected parent already includes its descendants. Respect component boundaries.
         return roots.Where(path => !roots.Any(parent => !path.Equals(parent, StringComparison.OrdinalIgnoreCase)
             && path.StartsWith(parent.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))).ToArray();
@@ -35,7 +35,7 @@ internal static class MultiScan
         if (workers < 0 || workers > 16) throw new ArgumentOutOfRangeException(nameof(workers));
         string[] roots = NormalizeRoots(inputs);
         if (roots.Length == 1) return DiskScanner.ScanCore(roots[0], progress, token, fileLimit, [], workers);
-        ScanResult combined = new(new FolderEntry($"Seçilen klasörler ({roots.Length})", null));
+        ScanResult combined = new(new FolderEntry(L.F("Seçilen klasörler ({0})", roots.Length), null));
         combined.RetainedFileLimit = fileLimit;
         combined.RootPaths.Clear(); combined.RootPaths.AddRange(roots);
         HashSet<(uint Volume, ulong Id)> seenLinks = [];
@@ -47,12 +47,12 @@ internal static class MultiScan
             for (int i = from; i < roots.Length; i++)
             {
                 combined.IssueCount++; combined.Root.IssueCount++;
-                if (combined.Issues.Count < ScanResult.IssueLimit) combined.Issues.Add(new(roots[i], "Taranmadı: " + reason));
+                if (combined.Issues.Count < ScanResult.IssueLimit) combined.Issues.Add(new(roots[i], L.T("Taranmadı: ") + reason));
             }
         }
         for (int index = 0; index < roots.Length; index++)
         {
-            if (token.IsCancellationRequested) { combined.Cancelled = true; NotScanned(index, "tarama durduruldu."); break; }
+            if (token.IsCancellationRequested) { combined.Cancelled = true; NotScanned(index, L.T("tarama durduruldu.")); break; }
             int number = index + 1;
             var localProgress = new ForwardProgress(p => progress?.Report(new ScanProgress(
                 combined.Root.FileCount + p.Files, combined.Folders + p.Folders,
@@ -63,7 +63,7 @@ internal static class MultiScan
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
             {
                 combined.IssueCount++; combined.Root.IssueCount++;
-                if (combined.Issues.Count < ScanResult.IssueLimit) combined.Issues.Add(new(roots[index], "Seçilen klasör taranamadı: " + ex.Message));
+                if (combined.Issues.Count < ScanResult.IssueLimit) combined.Issues.Add(new(roots[index], L.T("Seçilen klasör taranamadı: ") + ex.Message));
                 combined.Failed = true; // Claude 1.3.1: a selected root is missing from the result
                 continue;
             }
@@ -84,8 +84,8 @@ internal static class MultiScan
             combined.Issues.AddRange(part.Issues.Take(ScanResult.IssueLimit - combined.Issues.Count));
             combined.Files = combined.Files.Concat(part.Files).OrderByDescending(f => f.Size)
                 .ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Take(fileLimit).ToList();
-            if (part.ScopeChanged) { combined.ScopeChanged = true; NotScanned(index + 1, "önceki kökte tarama kapsamı değişti."); break; }
-            if (part.Cancelled) { combined.Cancelled = true; NotScanned(index + 1, "tarama durduruldu."); break; }
+            if (part.ScopeChanged) { combined.ScopeChanged = true; NotScanned(index + 1, L.T("önceki kökte tarama kapsamı değişti.")); break; }
+            if (part.Cancelled) { combined.Cancelled = true; NotScanned(index + 1, L.T("tarama durduruldu.")); break; }
         }
         FileHints.Apply(combined);
         combined.Elapsed = watch.Elapsed;

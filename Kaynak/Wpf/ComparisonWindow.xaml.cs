@@ -11,8 +11,8 @@ namespace YerelDisk.Wpf;
 
 public partial class ComparisonWindow : Window
 {
-    const string CompactFilter = "Sıkıştırılmış YerelDisk ölçümü (*.yereldisk)|*.yereldisk";
-    const string OpenFilter = "YerelDisk ölçümleri (*.yereldisk, *.yereldisk.json)|*.yereldisk;*.yereldisk.json";
+    static string CompactFilter => L.T("Sıkıştırılmış YerelDisk ölçümü (*.yereldisk)|*.yereldisk");
+    static string OpenFilter => L.T("YerelDisk ölçümleri (*.yereldisk, *.yereldisk.json)|*.yereldisk;*.yereldisk.json");
     readonly ScanResult scan;
     readonly DateTimeOffset measuredAt;
     readonly ReferenceLibrary library;
@@ -28,8 +28,8 @@ public partial class ComparisonWindow : Window
         this.measuredAt = measuredAt;
         this.library = library ?? new ReferenceLibrary();
         InitializeComponent();
-        Dates.Text = $"Son ölçüm · {measuredAt.ToLocalTime():g}";
-        Feedback.Text = "İlk kullanımda bu ölçümü kaydedin. Sonraki taramadan sonra aynı dosyayı burada açın.";
+        Dates.Text = L.F("Son ölçüm · {0:g}", measuredAt.ToLocalTime());
+        Feedback.Text = L.T("İlk kullanımda bu ölçümü kaydedin. Sonraki taramadan sonra aynı dosyayı burada açın.");
     }
 
     FolderMeasurements Current() => current ??= FolderMeasurements.Capture(scan, measuredAt);
@@ -44,10 +44,10 @@ public partial class ComparisonWindow : Window
     }
 
     internal Task SaveReferenceAsync(string filename)
-        => RunAsync("Ölçüm kaydediliyor…", async () =>
+        => RunAsync(L.T("Ölçüm kaydediliyor…"), async () =>
         {
             long fileBytes = await Task.Run(() => Current().WriteWithSize(filename, compressed: true));
-            Feedback.Text = "Referans kaydedildi. Daha sonra aynı kapsamı tarayıp bu dosyayı açın.";
+            Feedback.Text = L.T("Referans kaydedildi. Daha sonra aynı kapsamı tarayıp bu dosyayı açın.");
             await RecordReference(filename, measuredAt, fileBytes);
         });
 
@@ -60,7 +60,7 @@ public partial class ComparisonWindow : Window
     }
 
     internal Task OpenReferenceAsync(string filename)
-        => RunAsync("Tarama farkları hazırlanıyor…", async () =>
+        => RunAsync(L.T("Tarama farkları hazırlanıyor…"), async () =>
         {
             var opened = await Task.Run(() =>
             {
@@ -68,9 +68,9 @@ public partial class ComparisonWindow : Window
                 return (Comparison: new FolderComparison(reference, Current()), FileBytes: fileBytes);
             });
             comparison = opened.Comparison;
-            Dates.Text = $"Referans · {comparison.Reference.MeasuredAt.ToLocalTime():g}     Son ölçüm · {measuredAt.ToLocalTime():g}";
+            Dates.Text = L.F("Referans · {0:g}     Son ölçüm · {1:g}", comparison.Reference.MeasuredAt.ToLocalTime(), measuredAt.ToLocalTime());
             if (comparison.HasUnverifiedVolumeIdentity)
-                Dates.Text += " · Disk kimliği doğrulanamadı";
+                Dates.Text += L.T(" · Disk kimliği doğrulanamadı");
             Navigation.Visibility = Changes.Visibility = Visibility.Visible;
             DisplayLargest();
             await RecordReference(filename, comparison.Reference.MeasuredAt, opened.FileBytes);
@@ -90,10 +90,10 @@ public partial class ComparisonWindow : Window
         bool selected = window.ShowDialog() == true;
         string? warning = null;
         if (window.Changed)
-            await RunAsync("Referans tercihleri uygulanıyor…", async () =>
+            await RunAsync(L.T("Referans tercihleri uygulanıyor…"), async () =>
             {
                 warning = await Task.Run(library.Persist);
-                Feedback.Text = warning ?? "Referans tercihleri güncellendi.";
+                Feedback.Text = warning ?? L.T("Referans tercihleri güncellendi.");
             });
         if (selected && window.SelectedPath is { } path)
         {
@@ -106,10 +106,10 @@ public partial class ComparisonWindow : Window
     {
         if (comparison == null) return;
         string coverage = comparison.UncomparableCount == 0 ? ""
-            : $" {comparison.UncomparableCount:N0} klasör karşılaştırılamadı. Seçili köklerden bu alanlara inebilirsiniz.";
-        Feedback.Text = (comparison.Largest.Count == 0 ? "Karşılaştırılabilen klasörlerde boyut farkı bulunmadı."
-            : $"En büyük {comparison.Largest.Count:N0} doğrulanmış fark, değişimin büyüklüğüne göre sıralandı.") + coverage;
-        ShowRows(comparison.Largest, null, "Tüm seçili alanlardaki en büyük farklar");
+            : L.F(" {0:N0} klasör karşılaştırılamadı. Seçili köklerden bu alanlara inebilirsiniz.", comparison.UncomparableCount);
+        Feedback.Text = (comparison.Largest.Count == 0 ? L.T("Karşılaştırılabilen klasörlerde boyut farkı bulunmadı.")
+            : L.F("En büyük {0:N0} doğrulanmış fark, değişimin büyüklüğüne göre sıralandı.", comparison.Largest.Count)) + coverage;
+        ShowRows(comparison.Largest, null, L.T("Tüm seçili alanlardaki en büyük farklar"));
     }
 
     void ShowLargest(object sender, RoutedEventArgs e) => DisplayLargest();
@@ -133,12 +133,12 @@ public partial class ComparisonWindow : Window
     }
     Task EnterAsync() => Changes.SelectedItem is FolderChange { CanEnter: true } row ? ShowFolder(row.Path) : Task.CompletedTask;
 
-    Task ShowFolder(string? path) => RunAsync("Alt klasörler hazırlanıyor…", async () =>
+    Task ShowFolder(string? path) => RunAsync(L.T("Alt klasörler hazırlanıyor…"), async () =>
     {
         if (comparison == null) return;
         var rows = await Task.Run(() => comparison.At(path));
-        Feedback.Text = "Bu düzeydeki klasörler. Karşılaştırılamayan bir klasörde ölçülebilen alt alanlar bulunabilir.";
-        ShowRows(rows, path, path ?? "Seçili kökler");
+        Feedback.Text = L.T("Bu düzeydeki klasörler. Karşılaştırılamayan bir klasörde ölçülebilen alt alanlar bulunabilir.");
+        ShowRows(rows, path, path ?? L.T("Seçili kökler"));
     });
 
     void ShowRows(IReadOnlyList<FolderChange> rows, string? path, string caption)
@@ -160,7 +160,7 @@ public partial class ComparisonWindow : Window
         EnterButton.IsEnabled = !busy && row is { CanEnter: true };
         InspectButton.IsEnabled = !busy && ComparisonInspection.Resolve(scan, row) != null;
         string hint = ComparisonInspection.Hint(scan, row);
-        InspectionHint.Text = hint + " Üst ve alt klasörler örtüşebilir; satırları toplamayın.";
+        InspectionHint.Text = hint + L.T(" Üst ve alt klasörler örtüşebilir; satırları toplamayın.");
         InspectButton.ToolTip = hint;
     }
 
@@ -180,7 +180,7 @@ public partial class ComparisonWindow : Window
         FileActions.IsEnabled = Navigation.IsEnabled = Changes.IsEnabled = false;
         Feedback.Text = status;
         try { await action(); }
-        catch (JsonException) { Feedback.Text = "Ölçüm dosyası okunamadı. YerelDisk ile kaydedilmiş geçerli bir ölçüm seçin."; }
+        catch (JsonException) { Feedback.Text = L.T("Ölçüm dosyası okunamadı. YerelDisk ile kaydedilmiş geçerli bir ölçüm seçin."); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException or System.Security.SecurityException)
         { Feedback.Text = FileErrorText(ex) ?? ex.Message; }
@@ -196,10 +196,10 @@ public partial class ComparisonWindow : Window
     // denied."). YerelDisk's own IOExceptions already carry Turkish text and pass through.
     internal static string? FileErrorText(Exception ex) => ex switch
     {
-        FileNotFoundException or DirectoryNotFoundException => "Dosya veya klasör bulunamadı. Konumu denetleyip yeniden deneyin.",
-        UnauthorizedAccessException => "Dosyaya erişilemedi. Dosya başka bir programda açık, salt okunur veya bu konuma yazma izni yok olabilir. Başka bir ad ya da konum seçin.",
+        FileNotFoundException or DirectoryNotFoundException => L.T("Dosya veya klasör bulunamadı. Konumu denetleyip yeniden deneyin."),
+        UnauthorizedAccessException => L.T("Dosyaya erişilemedi. Dosya başka bir programda açık, salt okunur veya bu konuma yazma izni yok olabilir. Başka bir ad ya da konum seçin."),
         IOException { HResult: unchecked((int)0x80070020) or unchecked((int)0x80070021) }
-            => "Dosya başka bir programda açık. Programı kapatıp yeniden deneyin ya da başka bir ad seçin.",
+            => L.T("Dosya başka bir programda açık. Programı kapatıp yeniden deneyin ya da başka bir ad seçin."),
         _ => null
     };
 
@@ -208,6 +208,6 @@ public partial class ComparisonWindow : Window
         if (!busy) return;
         // Claude 1.20.1: say why the window stays open instead of ignoring the request.
         e.Cancel = true;
-        Feedback.Text = "İşlem sürüyor. Bitince pencereyi kapatabilirsiniz.";
+        Feedback.Text = L.T("İşlem sürüyor. Bitince pencereyi kapatabilirsiniz.");
     }
 }

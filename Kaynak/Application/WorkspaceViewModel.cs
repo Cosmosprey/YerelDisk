@@ -7,6 +7,8 @@ namespace YerelDisk.Presentation;
 
 internal enum WorkspaceView { Folders, Files, Review, Issues, Settings }
 internal sealed record Choice(string Label, int Value);
+// Personal-note choice: Key is the stable (Turkish source) value stored in the model and compared in code; Label is shown.
+internal sealed record FeedbackChoice(string Key, string Label);
 
 // All scan/filter/sort state belongs here, not in the visual controls. Engine objects
 // are reused directly; there is no per-file UI wrapper or per-file notification object.
@@ -33,7 +35,8 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     IReadOnlyList<object> rows = Array.Empty<object>();
     object? selection;
     bool busy, refreshing, disposed;
-    string search = "", status = "Bir veya birkaç klasör seçerek başlayın.", error = "";
+    // An empty status means "no operation yet"; the idle text is built when read so it follows the language.
+    string search = "", status = "", error = "";
     string sortKey = "Size";
     bool descending = true;
     int workers, fileLimit = 100_000, reviewMinimum = 10 * 1024 * 1024, reviewKind;
@@ -48,15 +51,32 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
 
     public ObservableCollection<string> Roots { get; } = [];
     public ObservableCollection<string> Exclusions { get; } = [];
-    public Choice[] WorkerChoices { get; } = [new("Otomatik · önerilen", 0), new("1 · tek işçi", 1), new("2 işçi", 2), new("4 işçi", 4), new("6 işçi", 6), new("8 işçi", 8), new("12 işçi", 12), new("16 işçi", 16)];
-    public Choice[] LimitChoices { get; } = [new("10.000 dosya", 10_000), new("50.000 dosya", 50_000), new("100.000 dosya · önerilen", 100_000), new("250.000 dosya", 250_000), new("500.000 dosya", 500_000)];
-    public Choice[] MinimumChoices { get; } = [new("Boyut sınırı yok", 0), new("En az 10 MiB", 10 * 1024 * 1024), new("En az 100 MiB", 100 * 1024 * 1024), new("En az 1 GiB", 1024 * 1024 * 1024)];
-    public Choice[] KindChoices { get; } = [new("Tüm türler", 0), new("Önbellek / geçici alan", 1), new("Kullanımına bağlı", 2), new("Elle silmeyin", 3)];
-    public Choice[] ReviewCollectionChoices { get; } = [new("Kural eşleşmeleri", 0), new("Diğer büyük alanlar", 1)];
+    public Choice[] WorkerChoices { get { EnsureChoices(); return workerChoices; } }
+    public Choice[] LimitChoices { get { EnsureChoices(); return limitChoices; } }
+    public Choice[] MinimumChoices { get { EnsureChoices(); return minimumChoices; } }
+    public Choice[] KindChoices { get { EnsureChoices(); return kindChoices; } }
+    public Choice[] ReviewCollectionChoices { get { EnsureChoices(); return reviewCollectionChoices; } }
+    // Claude 1.31.0 dil: choice lists carry translated labels, so they are rebuilt whenever the language L uses changes.
+    // A frozen `{ get; } = [...]` would keep the language of the first window after a TR/EN switch (the model is reused).
+    string choicesLanguage = "";
+    Choice[] workerChoices = [], limitChoices = [], minimumChoices = [], kindChoices = [], reviewCollectionChoices = [], refreshCacheChoices = [];
+    FeedbackChoice[] feedbackChoices = [];
+    void EnsureChoices()
+    {
+        if (choicesLanguage == L.Language) return;
+        workerChoices = [new(L.T("Otomatik · önerilen"), 0), new(L.T("1 · tek işçi"), 1), new(L.T("2 işçi"), 2), new(L.T("4 işçi"), 4), new(L.T("6 işçi"), 6), new(L.T("8 işçi"), 8), new(L.T("12 işçi"), 12), new(L.T("16 işçi"), 16)];
+        limitChoices = [new(L.T("10.000 dosya"), 10_000), new(L.T("50.000 dosya"), 50_000), new(L.T("100.000 dosya · önerilen"), 100_000), new(L.T("250.000 dosya"), 250_000), new(L.T("500.000 dosya"), 500_000)];
+        minimumChoices = [new(L.T("Boyut sınırı yok"), 0), new(L.T("En az 10 MiB"), 10 * 1024 * 1024), new(L.T("En az 100 MiB"), 100 * 1024 * 1024), new(L.T("En az 1 GiB"), 1024 * 1024 * 1024)];
+        kindChoices = [new(L.T("Tüm türler"), 0), new(L.T("Önbellek / geçici alan"), 1), new(L.T("Kullanımına bağlı"), 2), new(L.T("Elle silmeyin"), 3)];
+        reviewCollectionChoices = [new(L.T("Kural eşleşmeleri"), 0), new(L.T("Diğer büyük alanlar"), 1)];
+        refreshCacheChoices = [new(L.T("Kapalı · varsayılan"), 0), new(L.T("64 MiB · düşük indeks bütçesi"), 64), new(L.T("128 MiB · hızlı yenileme için önerilen"), 128)];
+        feedbackChoices = [new("Değerlendirilmedi", L.T("Değerlendirilmedi")), new("Faydalı aday", L.T("Faydalı aday")), new("Yanlış eşleşme", L.T("Yanlış eşleşme")), new("Tutacağım", L.T("Tutacağım"))];
+        choicesLanguage = L.Language;
+    }
     public int ReviewCollection => reviewCollection;
     public bool IsUnrecognized => IsReview && reviewCollection == 1;
     public bool IsKnownReview => IsReview && reviewCollection == 0;
-    public string[] FeedbackChoices { get; } = ["Değerlendirilmedi", "Faydalı aday", "Yanlış eşleşme", "Tutacağım"];
+    public FeedbackChoice[] FeedbackChoices { get { EnsureChoices(); return feedbackChoices; } }
 
     public WorkspaceViewModel() : this(new NativeScanService()) { }
     internal WorkspaceViewModel(IScanService scanService) : this(scanService, new RegistryInventoryProvider()) { }
@@ -75,6 +95,8 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public long MaximumVisibleSize { get; private set; }
     public bool IsBusy => busy;
     public bool IsRefreshing => refreshing;
+    // Gemini 1.30.3: expose disposal state for async-void UI handlers returning from navigation.
+    internal bool IsDisposed => disposed;
     public bool CanScan => !disposed && !busy && Roots.Count > 0;
     public bool CanStop => busy;
     public bool CanConfigure => !busy;
@@ -90,42 +112,43 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public ScanSummary? Summary { get; private set; }
     public bool ShowSummary => !IsSettings && !busy && Summary != null;
     public bool ShowScopeNotice => !IsSettings && !busy && scan != null && (scan.HasMixedMeasurementTimes || scan.ScopeChanged || scan.Failed || scan.Cancelled || scan.HasUnverified || scan.IssueCount > 0 || scan.UnknownAllocation > 0 || scan.ExcludedPaths.Count > 0);
-    public string ScopeNotice => scan == null ? "" : (HasMixedMeasurements ? MeasurementNotice + "\n" : "") + $"{ResultStatus(scan)} · {scan.IssueCount:N0} uyarı · {scan.UnverifiedPaths.Count:N0} doğrulanamayan konum · {scan.UnknownAllocation:N0} eksik alan / akış ölçümü. "
-        + (scan.ExcludedPaths.Count > 0 ? $"{scan.ExcludedPaths.Count:N0} yol bilerek hariç tutuldu; toplamlar bu alanları içermez. Hariç tutulan yollar F6 ve CSV'de listelenir. " : "")
-        + "Ölçüm uyarıları Uyarılar görünümünde ve F6 içindedir.";
+    public string ScopeNotice => scan == null ? "" : (HasMixedMeasurements ? MeasurementNotice + "\n" : "") + L.F("{0} · {1:N0} uyarı · {2:N0} doğrulanamayan konum · {3:N0} eksik alan / akış ölçümü. ", ResultStatus(scan), scan.IssueCount, scan.UnverifiedPaths.Count, scan.UnknownAllocation)
+        + (scan.ExcludedPaths.Count > 0 ? L.F("{0:N0} yol bilerek hariç tutuldu; toplamlar bu alanları içermez. Hariç tutulan yollar F6 ve CSV'de listelenir. ", scan.ExcludedPaths.Count) : "")
+        + L.T("Ölçüm uyarıları Uyarılar görünümünde ve F6 içindedir.");
     public bool HasRows => rows.Count > 0;
-    public string CompactScopeNotice => scan == null ? "" : (HasMixedMeasurements ? "Karma ölçüm · Dış alanlar önceki ölçüm; referans için tümünü yeniden ölçün. " : "") + $"Ölçüm: {scan.IssueCount:N0} uyarı · {scan.UnverifiedPaths.Count:N0} doğrulanamayan · {scan.UnknownAllocation:N0} eksik alan/akış · {scan.ExcludedPaths.Count:N0} hariç yol. Ayrıntı: F6 / Uyarılar.";
+    public string CompactScopeNotice => scan == null ? "" : (HasMixedMeasurements ? L.T("Karma ölçüm · Dış alanlar önceki ölçüm; referans için tümünü yeniden ölçün. ") : "") + L.F("Ölçüm: {0:N0} uyarı · {1:N0} doğrulanamayan · {2:N0} eksik alan/akış · {3:N0} hariç yol. Ayrıntı: F6 / Uyarılar.", scan.IssueCount, scan.UnverifiedPaths.Count, scan.UnknownAllocation, scan.ExcludedPaths.Count);
     public bool IsEmpty => rows.Count == 0;
     public bool HasError => error.Length > 0;
     public string Error => error;
-    public string RootsLabel => (Roots.Count switch { 0 => "Henüz bir konum seçilmedi", 1 => Roots[0], _ => $"{Roots.Count} klasör seçildi · listeyi düzenleyebilirsiniz" })
-        + (Exclusions.Count > 0 ? $" · sonraki taramada {Exclusions.Count} hariç tutma" : "");
-    public string Title => view switch { WorkspaceView.Folders => "Alan nerede kullanılıyor?", WorkspaceView.Files => "En büyük dosyalar", WorkspaceView.Review when IsUnrecognized => "Diğer büyük alanlar", WorkspaceView.Review => "İnceleme adayları", WorkspaceView.Issues => "Tarama uyarıları", _ => "Kullanımınıza göre ayarlayın" };
-    public string Subtitle => view switch { WorkspaceView.Folders => "Klasörleri boyutlarına göre keşfedin. Alt klasöre girmek için çift tıklayın.", WorkspaceView.Files => "Listede tutulan dosyaları inceleyin; konumunu açarak kendiniz değerlendirin.", WorkspaceView.Review when IsUnrecognized => "DENEYSEL · " + UnrecognizedAreas.Notice, WorkspaceView.Review => "DENEYSEL · Amaç, ilişki ipuçları ve kaldırma etkisi. Güncel kullanım incelenmedi; gereksizlik kanıtı değildir.", WorkspaceView.Issues => "Atlanan konumlar ve ölçüm sorunları; toplamlar eksik olabilir.", _ => "Ayarlar bu oturumda tutulur. Tarama tercihleri bir sonraki taramaya uygulanır." };
+    // Claude 1.31.0 (language pilot): Turkish text is the catalog key (see Core/Localization.cs).
+    public string RootsLabel => (Roots.Count switch { 0 => L.T("Henüz bir konum seçilmedi"), 1 => Roots[0], _ => L.F("{0} klasör seçildi · listeyi düzenleyebilirsiniz", Roots.Count) })
+        + (Exclusions.Count > 0 ? L.P(Exclusions.Count, " · sonraki taramada {0} hariç tutma") : "");
+    public string Title => view switch { WorkspaceView.Folders => L.T("Alan nerede kullanılıyor?"), WorkspaceView.Files => L.T("En büyük dosyalar"), WorkspaceView.Review when IsUnrecognized => L.T("Diğer büyük alanlar"), WorkspaceView.Review => L.T("İnceleme adayları"), WorkspaceView.Issues => L.T("Tarama uyarıları"), _ => L.T("Kullanımınıza göre ayarlayın") };
+    public string Subtitle => view switch { WorkspaceView.Folders => L.T("Klasörleri boyutlarına göre keşfedin. Alt klasöre girmek için çift tıklayın."), WorkspaceView.Files => L.T("Listede tutulan dosyaları inceleyin; konumunu açarak kendiniz değerlendirin."), WorkspaceView.Review when IsUnrecognized => L.T("DENEYSEL · ") + UnrecognizedAreas.Notice, WorkspaceView.Review => L.T("DENEYSEL · Amaç, ilişki ipuçları ve kaldırma etkisi. Güncel kullanım incelenmedi; gereksizlik kanıtı değildir."), WorkspaceView.Issues => L.T("Atlanan konumlar ve ölçüm sorunları; toplamlar eksik olabilir."), _ => L.T("Ayarlar bu oturumda tutulur. Tarama tercihleri bir sonraki taramaya uygulanır.") };
     public string LogicalSize { get; private set; } = "—";
     public string AllocatedSize { get; private set; } = "—";
     public string FileCount { get; private set; } = "—";
-    public string Status => status;
-    public string ScanActionLabel => "Yeni tam tarama";
-    public string ScanActionHint => "Taranacak konumlar bölümündeki kökleri ve hariç yolları kullanarak baştan tam tarama başlatır; yalnız doğrulama yapmaz. Mevcut sonuç tarama başlarken kaldırılır. Eski sonucu yeni ölçüm hazır olana kadar korumak için Tümünü yeniden ölç kullanın.";
-    public string FolderPath => view == WorkspaceView.Folders ? folder?.Path ?? "Taranan konum" : scan == null ? "Henüz tarama yok" : $"{scan.RootPaths.Count} kök · {scan.IssueCount:N0} uyarı · {scan.UnknownAllocation:N0} eksik ölçüm";
+    public string Status => status.Length == 0 ? L.T("Bir veya birkaç klasör seçerek başlayın.") : status;
+    public string ScanActionLabel => L.T("Yeni tam tarama");
+    public string ScanActionHint => L.T("Taranacak konumlar bölümündeki kökleri ve hariç yolları kullanarak baştan tam tarama başlatır; yalnız doğrulama yapmaz. Mevcut sonuç tarama başlarken kaldırılır. Eski sonucu yeni ölçüm hazır olana kadar korumak için Tümünü yeniden ölç kullanın.");
+    public string FolderPath => view == WorkspaceView.Folders ? folder?.Path ?? L.T("Taranan konum") : scan == null ? L.T("Henüz tarama yok") : L.F("{0} kök · {1:N0} uyarı · {2:N0} eksik ölçüm", scan.RootPaths.Count, scan.IssueCount, scan.UnknownAllocation);
     public string AppliedSearch { get; private set; } = "";
     internal ViewQuery? AppliedQuery { get; private set; }
     internal QueryFilterCounts? AppliedCounts { get; private set; }
     public bool HasReviewFilters => IsReview && scan != null && (search.Trim().Length > 0 || reviewMinimum > 0 || (IsKnownReview && reviewKind != 0));
     public bool CanClearReviewFilters => HasReviewFilters && CanSearch;
-    public string SortDescription => AppliedQuery?.SortDescription ?? "Varsayılan görünüm";
-    public string ListCaption => refreshing ? "Liste hazırlanıyor…" : (IsReview && AppliedQuery?.View == view && AppliedQuery.Unrecognized == IsUnrecognized && AppliedCounts is { } counts
-        ? $"{rows.Count:N0} / {counts.Available:N0} kayıt · {counts.Hidden:N0} filtrelendi" : $"{rows.Count:N0} kayıt")
-        + (IsUnrecognized ? " · Ayrık alt ağaçlar; doğrudan dosyalar için Büyük dosyalar" : "") + (view == WorkspaceView.Files && scan != null ? $" · listede en fazla {scan.RetainedFileLimit:N0}; toplamlar tüm taranan dosyaları içerir" : "");
+    public string SortDescription => AppliedQuery?.SortDescription ?? L.T("Varsayılan görünüm");
+    public string ListCaption => refreshing ? L.T("Liste hazırlanıyor…") : (IsReview && AppliedQuery?.View == view && AppliedQuery.Unrecognized == IsUnrecognized && AppliedCounts is { } counts
+        ? L.F("{0:N0} / {1:N0} kayıt · {2:N0} filtrelendi", rows.Count, counts.Available, counts.Hidden) : L.F("{0:N0} kayıt", rows.Count))
+        + (IsUnrecognized ? L.T(" · Ayrık alt ağaçlar; doğrudan dosyalar için Büyük dosyalar") : "") + (view == WorkspaceView.Files && scan != null ? L.F(" · listede en fazla {0:N0}; toplamlar tüm taranan dosyaları içerir", scan.RetainedFileLimit) : "");
     public string ListCaptionDetail => ListCaption + (IsReview && AppliedCounts is { } counts
-        ? $"\nFiltre nedenleri: boyut {counts.BySize:N0} · tür {counts.ByKind:N0} · arama {counts.BySearch:N0}. Sıra boyut, tür, aramadır; her kayıt bir kez sayılır. Sayılar bu listeye aittir, tüm diskin dosya / klasör toplamı değildir." : "");
-    public string EmptyMessage => busy ? "Dosya içerikleri açılmadan bilgiler taranıyor…" : scan == null ? "Alan kullanımını görmek için üstten klasör seçin ve taramayı başlatın."
-        : scan.ScopeChanged && !scan.RootPaths.Any(scan.CanUsePath) && IsReview ? "Kapsam değiştiği için adaylar gizlendi. Yeniden tarayın."
-        : IsReview && (scan.Root.Measurement is MeasurementState.Unknown or MeasurementState.Previous || !scan.RootPaths.Any(scan.CanUsePath)) ? "Bu sonuçta doğrulanmış ölçüm yok; inceleme adayları gösterilemiyor. Uyarıları kontrol edip yeniden tarayın."
-        : search.Length > 0 || (IsKnownReview && candidates.Count > 0) || (IsUnrecognized && unrecognizedAreas?.Folders.Count > 0) ? "Bu filtrelere uyan kayıt bulunamadı. Aramayı ve filtreleri kontrol edin."
-        : IsUnrecognized ? "Bu filtrelerle listelenebilen başka alt ağaç yok. Köklerin / bölünen klasörlerin doğrudan dosyalarını Büyük dosyalar görünümünde inceleyin. Ölçülemeyen alanlar boş sayılmaz." : IsReview ? "Bu kapsamda kural eşleşmesi bulunamadı. Bu, gereksiz dosya olmadığı anlamına gelmez. Uyarılar ve tarama sınırları geçerlidir."
-        : "Bu görünümde gösterilecek kayıt yok. Uyarılar ve tarama kapsamını da kontrol edin.";
+        ? L.F("\nFiltre nedenleri: boyut {0:N0} · tür {1:N0} · arama {2:N0}. Sıra boyut, tür, aramadır; her kayıt bir kez sayılır. Sayılar bu listeye aittir, tüm diskin dosya / klasör toplamı değildir.", counts.BySize, counts.ByKind, counts.BySearch) : "");
+    public string EmptyMessage => busy ? L.T("Dosya içerikleri açılmadan bilgiler taranıyor…") : scan == null ? L.T("Alan kullanımını görmek için üstten klasör seçin ve taramayı başlatın.")
+        : scan.ScopeChanged && !scan.RootPaths.Any(scan.CanUsePath) && IsReview ? L.T("Kapsam değiştiği için adaylar gizlendi. Yeniden tarayın.")
+        : IsReview && (scan.Root.Measurement is MeasurementState.Unknown or MeasurementState.Previous || !scan.RootPaths.Any(scan.CanUsePath)) ? L.T("Bu sonuçta doğrulanmış ölçüm yok; inceleme adayları gösterilemiyor. Uyarıları kontrol edip yeniden tarayın.")
+        : search.Length > 0 || (IsKnownReview && candidates.Count > 0) || (IsUnrecognized && unrecognizedAreas?.Folders.Count > 0) ? L.T("Bu filtrelere uyan kayıt bulunamadı. Aramayı ve filtreleri kontrol edin.")
+        : IsUnrecognized ? L.T("Bu filtrelerle listelenebilen başka alt ağaç yok. Köklerin / bölünen klasörlerin doğrudan dosyalarını Büyük dosyalar görünümünde inceleyin. Ölçülemeyen alanlar boş sayılmaz.") : IsReview ? L.T("Bu kapsamda kural eşleşmesi bulunamadı. Bu, gereksiz dosya olmadığı anlamına gelmez. Uyarılar ve tarama sınırları geçerlidir.")
+        : L.T("Bu görünümde gösterilecek kayıt yok. Uyarılar ve tarama kapsamını da kontrol edin.");
 
     public string Search { get => search; set { if (!remeasuring && Set(ref search, value)) { Notify(nameof(EmptyMessage)); FiltersChanged(); } } }
     public int Workers { get => workers; set { if (Set(ref workers, value)) Notify(nameof(WorkerHint)); } }
@@ -137,35 +160,41 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     void FiltersChanged() { Notify(nameof(HasReviewFilters)); Notify(nameof(CanClearReviewFilters)); }
     public string WorkerHint => workers switch
     {
-        0 => "Önerilen başlangıç. SSD'de işlemciye göre en fazla 8 işçi; dönen veya türü belirlenemeyen diskte tek işçi kullanılır.",
-        1 => "Düşük CPU yükü ve hız karşılaştırması için. Çok klasörlü SSD taramalarında daha uzun sürebilir.",
-        2 => "Düşük paralellik. Diğer işler için kaynak bırakmak istediğinizde deneyebilirsiniz.",
-        4 or 6 => "SSD/NVMe için dengeli bir deneme seçimi. 4 ve 6 işçiyi aynı klasör ve liste sınırıyla karşılaştırın; hız ağacın yapısına bağlıdır.",
-        8 => "Daha yüksek paralellik CPU yükünü artırabilir; 4–6 işçiye göre ek hız sınırlı olabilir.",
-        _ => "Yüksek işçi sayısı ek CPU ve iş parçacığı yükü getirir. Otomatik veya 4–6 işçiden hızlı olması garanti değildir; karşılaştırma için kullanın."
+        0 => L.T("Önerilen başlangıç. SSD'de işlemciye göre en fazla 8 işçi; dönen veya türü belirlenemeyen diskte tek işçi kullanılır."),
+        1 => L.T("Düşük CPU yükü ve hız karşılaştırması için. Çok klasörlü SSD taramalarında daha uzun sürebilir."),
+        2 => L.T("Düşük paralellik. Diğer işler için kaynak bırakmak istediğinizde deneyebilirsiniz."),
+        4 or 6 => L.T("SSD/NVMe için dengeli bir deneme seçimi. 4 ve 6 işçiyi aynı klasör ve liste sınırıyla karşılaştırın; hız ağacın yapısına bağlıdır."),
+        8 => L.T("Daha yüksek paralellik CPU yükünü artırabilir; 4–6 işçiye göre ek hız sınırlı olabilir."),
+        _ => L.T("Yüksek işçi sayısı ek CPU ve iş parçacığı yükü getirir. Otomatik veya 4–6 işçiden hızlı olması garanti değildir; karşılaştırma için kullanın.")
     };
-    public string LimitHint => (fileLimit <= 50_000 ? "Sonuç listesinde daha düşük bellek tüketimi. Yalnız en büyük dosyalar listede tutulur; diğer dosyalar toplamda sayılır fakat bu listede aranamaz."
-        : fileLimit == 100_000 ? "Önerilen denge. Bu sınır taranacak dosya sayısını değil, listede tutulacak en büyük dosya sayısını belirler."
-        : "Daha kapsamlı liste daha fazla bellek ve arama/sıralama zamanı gerektirebilir. Yalnız daha küçük liste yetmiyorsa artırın; toplam ölçüm değişmez.")
-        + " Tarama sırasında hedefli doğrulama için tüm dosyaların kısa metadata kayıtları geçici olarak bellekte tutulur; bu sınır sonuç listesine uygulanır.";
+    public string LimitHint => (fileLimit <= 50_000 ? L.T("Sonuç listesinde daha düşük bellek tüketimi. Yalnız en büyük dosyalar listede tutulur; diğer dosyalar toplamda sayılır fakat bu listede aranamaz.")
+        : fileLimit == 100_000 ? L.T("Önerilen denge. Bu sınır taranacak dosya sayısını değil, listede tutulacak en büyük dosya sayısını belirler.")
+        : L.T("Daha kapsamlı liste daha fazla bellek ve arama/sıralama zamanı gerektirebilir. Yalnız daha küçük liste yetmiyorsa artırın; toplam ölçüm değişmez."))
+        + L.T(" Tarama sırasında hedefli doğrulama için tüm dosyaların kısa metadata kayıtları geçici olarak bellekte tutulur; bu sınır sonuç listesine uygulanır.");
 
     public object? SelectedRow { get => selection; set { if (!remeasuring && Set(ref selection, value)) SelectionChanged(); } }
-    public string SelectionTitle => selection switch { FolderEntry f => f.Name, FileEntry f => f.Name, ReviewCandidate c => Path.GetFileName(c.Path.TrimEnd('\\')), ScanIssue => "Tarama uyarısı", _ => "Bir kayıt seçin" };
+    public string SelectionTitle => selection switch { FolderEntry f => f.Name, FileEntry f => f.Name, ReviewCandidate c => Path.GetFileName(c.Path.TrimEnd('\\')), ScanIssue => L.T("Tarama uyarısı"), _ => L.T("Bir kayıt seçin") };
     public string? SelectedPath => selection switch { FolderEntry f => f.Path, FileEntry f => f.Path, ReviewCandidate c => c.Path, ScanIssue i => i.Path, _ => null };
-    public string Feedback { get => selection is ReviewCandidate c ? feedback.GetValueOrDefault(c.Path, "Değerlendirilmedi") : "Değerlendirilmedi"; set { if (!remeasuring && selection is ReviewCandidate c) { feedback[c.Path] = value; SelectionChanged(); } } }
-    internal string FeedbackFor(ReviewCandidate candidate) => feedback.GetValueOrDefault(candidate.Path, "Değerlendirilmedi");
-    public SelectionDetails Details => details ??= Inventory.Enrich(MeasurementProvenance.Enrich(SelectionDetails.Create(scan, selection, IsReview, Feedback, ScopeText, IsUnrecognized), scan, selection, MeasurementCompletedAt), selection, IsReview);
+    // Claude 1.31.0 dil: the model stores and returns the stable Turkish key ("Değerlendirilmedi" / "Faydalı aday" / "Yanlış eşleşme" /
+    // "Tutacağım"); the visible text comes from FeedbackChoices[].Label and L.T(key), so a TR/EN switch never empties or freezes the ComboBox.
+    public string Feedback
+    {
+        get => selection is ReviewCandidate c ? feedback.GetValueOrDefault(c.Path, "Değerlendirilmedi") : "Değerlendirilmedi";
+        set { if (!remeasuring && selection is ReviewCandidate c && value is "Değerlendirilmedi" or "Faydalı aday" or "Yanlış eşleşme" or "Tutacağım") { feedback[c.Path] = value; SelectionChanged(); } }
+    }
+    internal string FeedbackFor(ReviewCandidate candidate) => L.T(feedback.GetValueOrDefault(candidate.Path, "Değerlendirilmedi"));
+    public SelectionDetails Details => details ??= Inventory.Enrich(MeasurementProvenance.Enrich(SelectionDetails.Create(scan, selection, IsReview, L.T(Feedback), ScopeText, IsUnrecognized), scan, selection, MeasurementCompletedAt), selection, IsReview);
     public string DetailText => Details.PlainText;
     public string FullDetails => Details.FullText;
-    public string ScopeText => scan == null ? "Henüz tarama yok." : $"{ResultStatus(scan)} · {scan.RootPaths.Count} kök · {scan.IssueCount:N0} uyarı · {scan.UnverifiedPaths.Count:N0} doğrulanamayan konum · {scan.RetryCount:N0} hedefli yeniden ölçüm · {scan.RefreshedFolders:N0} klasör yenilendi · {scan.UnknownAllocation:N0} öğede alan / akış ölçümü eksik · {scan.HardLinkAliases:N0} ek hard link adı tekrar sayılmadı."
-        + (scan.ExcludedPaths.Count > 0 ? $" {scan.ExcludedPaths.Count} yol bilerek hariç tutuldu; toplamlar bunları içermez.\nHariç tutulan yollar (varlıkları / boyutları ölçülmedi):\n" + string.Join("\n", scan.ExcludedPaths) : "")
-        + (scan.HasMixedMeasurementTimes ? "\n" + MeasurementNotice + "\nÖnceki tam kapsam zamanı: " + MeasurementCompletedAt.ToLocalTime().ToString("g")
-            + "\nAlan yenilemeleri:\n" + string.Join("\n", scan.RefreshedAreas.Select(area => area.Path + " · " + area.MeasuredAt.ToLocalTime().ToString("g"))) : "")
+    public string ScopeText => scan == null ? L.T("Henüz tarama yok.") : L.F("{0} · {1} kök · {2:N0} uyarı · {3:N0} doğrulanamayan konum · {4:N0} hedefli yeniden ölçüm · {5:N0} klasör yenilendi · {6:N0} öğede alan / akış ölçümü eksik · {7:N0} ek hard link adı tekrar sayılmadı.", ResultStatus(scan), scan.RootPaths.Count, scan.IssueCount, scan.UnverifiedPaths.Count, scan.RetryCount, scan.RefreshedFolders, scan.UnknownAllocation, scan.HardLinkAliases)
+        + (scan.ExcludedPaths.Count > 0 ? L.F(" {0} yol bilerek hariç tutuldu; toplamlar bunları içermez.\nHariç tutulan yollar (varlıkları / boyutları ölçülmedi):\n", scan.ExcludedPaths.Count) + string.Join("\n", scan.ExcludedPaths) : "")
+        + (scan.HasMixedMeasurementTimes ? "\n" + MeasurementNotice + L.T("\nÖnceki tam kapsam zamanı: ") + MeasurementCompletedAt.ToLocalTime().ToString("g")
+            + L.T("\nAlan yenilemeleri:\n") + string.Join("\n", scan.RefreshedAreas.Select(area => area.Path + " · " + area.MeasuredAt.ToLocalTime().ToString("g"))) : "")
         + "\n" + ReviewText.Limits;
     internal ScanResult? Scan => scan;
     internal FolderEntry? PopulationTarget => IsFolderView ? selection as FolderEntry ?? folder : null;
     public bool CanAnalyzePopulation => CanSearch && !refreshing && PopulationTarget != null;
-    public string PopulationActionHint => PopulationTarget is { } target ? "Dosya sayısı ve uzantı özeti · " + target.Path : "Klasör görünümünde bir tarama yapın.";
+    public string PopulationActionHint => PopulationTarget is { } target ? L.T("Dosya sayısı ve uzantı özeti · ") + target.Path : L.T("Klasör görünümünde bir tarama yapın.");
     internal DateTimeOffset MeasurementCompletedAt { get; private set; }
     public bool CanCompareMeasurements => !busy && scan != null && FolderMeasurements.CanCapture(scan);
     internal Task CurrentScan { get; private set; } = Task.CompletedTask;
@@ -205,7 +234,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         try
         {
             roots = scanService.PrepareRootsForScan(Roots.ToArray());
-            if (roots.Length == 0) throw new ArgumentException("Önce klasör seçin.");
+            if (roots.Length == 0) throw new ArgumentException(L.T("Önce klasör seçin."));
             excluded = ScanExclusions.Create(roots, Exclusions.ToArray()).Paths.ToArray();
         }
         catch (Exception ex) { ShowError(ex.Message); return; }
@@ -221,13 +250,13 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         descending = view != WorkspaceView.Issues;
         search = ""; AppliedSearch = ""; AppliedQuery = null; AppliedCounts = null; LogicalSize = AllocatedSize = FileCount = "—";
         RefreshDecisionNotice = "";
-        status = "Dosya bilgileri taranıyor…";
+        status = L.T("Dosya bilgileri taranıyor…");
         NotifyAll();
         var progress = new Progress<ScanProgress>(p =>
         {
             if (!busy || version != scanVersion) return;
             LogicalSize = PresentationText.Size(p.Bytes); FileCount = p.Files.ToString("N0");
-            status = $"{ScanSummary.PhaseName(p.Phase)} · {ScanSummary.Duration(p.Elapsed)} toplam · {p.Folders:N0} klasör · {p.Issues:N0} uyarı · {p.Current}";
+            status = L.F("{0} · {1} toplam · {2:N0} klasör · {3:N0} uyarı · {4}", ScanSummary.PhaseName(p.Phase), ScanSummary.Duration(p.Elapsed), p.Folders, p.Issues, p.Current);
             Notify(nameof(LogicalSize)); Notify(nameof(FileCount)); Notify(nameof(Status));
         });
         try
@@ -236,7 +265,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
             if (disposed || version != scanVersion) return;
             ApplyOutcome(completed);
         }
-        catch (Exception ex) { if (!disposed) { ShowError(ex.Message); status = "Tarama tamamlanamadı. Ayrıntıyı kontrol edin."; } }
+        catch (Exception ex) { if (!disposed) { ShowError(ex.Message); status = L.T("Tarama tamamlanamadı. Ayrıntıyı kontrol edin."); } }
         finally { busy = false; scanCancellation = null; source.Dispose(); if (!disposed) NotifyAll(); }
         await RefreshAsync();
     }
@@ -361,6 +390,14 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     {
         foreach (string name in new[] { nameof(IsBusy), nameof(IsRemeasuring), nameof(IsRefreshing), nameof(CanRemeasure), nameof(RemeasureHint), nameof(CanRefreshSelected), nameof(RefreshSelectionHint), nameof(RefreshActionLabel), nameof(RefreshTargetNotice), nameof(ShowRefreshTarget), nameof(CanCompareMeasurements), nameof(ComparisonHint), nameof(CanScan), nameof(CanStop), nameof(CanConfigure), nameof(CanSearch), nameof(CanExport), nameof(CanUseSelection), nameof(CanGoUp), nameof(ListCaption), nameof(ListCaptionDetail), nameof(HasReviewFilters), nameof(CanClearReviewFilters), nameof(EmptyMessage), nameof(CanSwitchPresentation), nameof(CanUseDistribution), nameof(CanAnalyzePopulation), nameof(PopulationActionHint) }) Notify(name);
     }
+    // Claude 1.31.0 (language pilot): rebuild every computed text in the language L now uses.
+    internal void LanguageChanged()
+    {
+        if (disposed) return;
+        // The idle placeholder carries a caption; swap it for the one in the new language (real results are rebuilt by the next action).
+        if (Distribution.Segments.Count == 0 && Distribution.Notice.Length == 0) Distribution = SpaceDistribution.Empty;
+        NotifyAll();
+    }
     void NotifyAll()
     {
         details = null; bool previous = IsPublishingState; IsPublishingState = true;
@@ -369,11 +406,11 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     }
     void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null) { if (EqualityComparer<T>.Default.Equals(field, value)) return false; field = value; Notify(name); return true; }
-    internal static string ResultStatus(ScanResult s) => s.ScopeChanged ? "Kapsam değişti · kısmi sonuç" : s.Cancelled ? "Durduruldu · kısmi sonuç"
-        : s.NeedsRetry ? "Kararlı ölçüm alınamadı · son ölçüm · kısmi sonuç" : s.Failed ? "Ölçülemeyen kök var · kısmi sonuç"
-        : s.HasUnverified ? "Tamamlandı · doğrulanamayan alanlar var · kısmi sonuç"
-        : s.IssueCount > 0 || s.UnknownAllocation > 0 ? "Tamamlandı · ölçüm uyarıları var"
-        : s.RetryCount > 0 ? "Yeniden doğrulanarak tamamlandı" : s.ExcludedPaths.Count > 0 ? "Tamamlandı · hariç tutulan alanlar var" : "Tamamlandı · atlanan alanlar olabilir";
+    internal static string ResultStatus(ScanResult s) => s.ScopeChanged ? L.T("Kapsam değişti · kısmi sonuç") : s.Cancelled ? L.T("Durduruldu · kısmi sonuç")
+        : s.NeedsRetry ? L.T("Kararlı ölçüm alınamadı · son ölçüm · kısmi sonuç") : s.Failed ? L.T("Ölçülemeyen kök var · kısmi sonuç")
+        : s.HasUnverified ? L.T("Tamamlandı · doğrulanamayan alanlar var · kısmi sonuç")
+        : s.IssueCount > 0 || s.UnknownAllocation > 0 ? L.T("Tamamlandı · ölçüm uyarıları var")
+        : s.RetryCount > 0 ? L.T("Yeniden doğrulanarak tamamlandı") : s.ExcludedPaths.Count > 0 ? L.T("Tamamlandı · hariç tutulan alanlar var") : L.T("Tamamlandı · atlanan alanlar olabilir");
     void ApplyOutcome(ScanOutcome outcome)
     {
         scan = outcome.Scan; folder = scan.Root; candidates = outcome.Candidates; selection = null;
@@ -381,10 +418,10 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         Inventory.Bind(scan);
         var result = outcome.Scan;
         Summary = ScanSummary.Create(result);
-        LogicalSize = result.Root.Measurement == MeasurementState.Unknown ? "Bilinmiyor" : PresentationText.Size(result.Root.LogicalBytes);
-        AllocatedSize = result.Root.Measurement == MeasurementState.Unknown ? "Bilinmiyor" : PresentationText.Size(result.Root.AllocatedBytes);
-        FileCount = result.Root.Measurement == MeasurementState.Unknown ? "Bilinmiyor" : result.Root.FileCount.ToString("N0");
-        status = $"{ResultStatus(result)} · {result.Elapsed.TotalSeconds:N2} sn · {result.Folders:N0} klasör · {result.IssueCount:N0} uyarı · {result.RetryCount} hedefli yeniden ölçüm · {result.RefreshedFolders:N0} klasör yenilendi · {result.Workers} işçi";
+        LogicalSize = result.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : PresentationText.Size(result.Root.LogicalBytes);
+        AllocatedSize = result.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : PresentationText.Size(result.Root.AllocatedBytes);
+        FileCount = result.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : result.Root.FileCount.ToString("N0");
+        status = L.F("{0} · {1:N2} sn · {2:N0} klasör · {3:N0} uyarı · {4} hedefli yeniden ölçüm · {5:N0} klasör yenilendi · {6} işçi", ResultStatus(result), result.Elapsed.TotalSeconds, result.Folders, result.IssueCount, result.RetryCount, result.RefreshedFolders, result.Workers);
     }
     public void Dispose() { if (disposed) return; disposed = true; scanVersion++; scanCancellation?.Cancel(); CancelRefresh(); Inventory.Dispose(); }
 }

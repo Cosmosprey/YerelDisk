@@ -27,14 +27,14 @@ internal sealed class ScanExclusions
             if (!Path.IsPathFullyQualified(value) || value.StartsWith(@"\\", StringComparison.Ordinal)
                 || value.Length < 3 || value[1] != ':' || value[2] != '\\'
                 || value.AsSpan(2).IndexOfAny(':', '*', '?') >= 0)
-                throw new ArgumentException("Hariç tutulacak konum için tam bir yerel klasör yolu yazın: " + input);
+                throw new ArgumentException(L.T("Hariç tutulacak konum için tam bir yerel klasör yolu yazın: ") + input);
             if (value.Split('\\').Skip(1).Any(part => part.EndsWith(' ') || part.EndsWith('.')))
-                throw new ArgumentException("Sonunda nokta veya boşluk bulunan yol desteklenmiyor: " + input);
+                throw new ArgumentException(L.T("Sonunda nokta veya boşluk bulunan yol desteklenmiyor: ") + input);
             string path = DiskScanner.NormalizeRootPath(value);
             if (rootPaths.Any(root => SameOrBelow(root, path)))
-                throw new ArgumentException("Seçili kökün tamamı hariç tutulamaz; kökü listeden çıkarın: " + path);
+                throw new ArgumentException(L.T("Seçili kökün tamamı hariç tutulamaz; kökü listeden çıkarın: ") + path);
             if (!rootPaths.Any(root => SameOrBelow(path, root)))
-                throw new ArgumentException("Hariç tutulacak yol seçili köklerden birinin altında olmalı: " + path);
+                throw new ArgumentException(L.T("Hariç tutulacak yol seçili köklerden birinin altında olmalı: ") + path);
             normalized.Add(path);
         }
         string[] minimal = normalized.Where(path => !normalized.Any(parent =>

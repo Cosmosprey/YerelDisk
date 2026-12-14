@@ -16,7 +16,7 @@ internal static class VerifiedScan
         if (fileLimit < 1 || workers is < 0 or > 16) throw new ArgumentOutOfRangeException(nameof(fileLimit));
         string[] roots = MultiScan.NormalizeRootPaths(paths);
         if (expectedRoots != null && !roots.SequenceEqual(expectedRoots.Select(root => root.Path), StringComparer.Ordinal))
-            throw new ArgumentException("Beklenen kök kimliklerinin kapsamı eşleşmiyor.", nameof(expectedRoots));
+            throw new ArgumentException(L.T("Beklenen kök kimliklerinin kapsamı eşleşmiyor."), nameof(expectedRoots));
         var exclusions = ScanExclusions.Create(roots, excludedPaths);
         var states = roots.Select(path => new RootState(path)).ToArray();
         var watch = Stopwatch.StartNew();
@@ -29,7 +29,7 @@ internal static class VerifiedScan
             }
             foreach (var state in states)
             {
-                state.Result ??= Missing(state.Path, "Taranmadı: tarama durduruldu.", cancelled: true);
+                state.Result ??= Missing(state.Path, L.T("Taranmadı: tarama durduruldu."), cancelled: true);
                 if (state.Pin != null && !state.Blocked)
                 {
                     try { CheckLocalDrive(state.Path); state.Pin.VerifyBinding(state.Path); state.Pin.EnsureRootLocation(); }
@@ -44,8 +44,8 @@ internal static class VerifiedScan
                     if (result.UnverifiedPaths.Count == 0) MarkPrevious(result);
                     else if (result.Root.Measurement == MeasurementState.Measured) result.Root.Measurement = MeasurementState.Partial;
                     AddIssue(result, state.Path, token.IsCancellationRequested
-                        ? "Yeniden doğrulama kullanıcı tarafından durduruldu; son ölçümün güncelliği doğrulanamadı."
-                        : $"{result.RetryCount + 1} kontrol turundan sonra kararlı ölçüm alınamadı. Son ölçüm gösteriliyor; yeniden doğrulayın.");
+                        ? L.T("Yeniden doğrulama kullanıcı tarafından durduruldu; son ölçümün güncelliği doğrulanamadı.")
+                        : L.F("{0} kontrol turundan sonra kararlı ölçüm alınamadı. Son ölçüm gösteriliyor; yeniden doğrulayın.", result.RetryCount + 1));
                 }
                 result.Cancelled |= token.IsCancellationRequested;
                 MarkUnsafeRecords(result);
@@ -58,7 +58,7 @@ internal static class VerifiedScan
             FileHints.Apply(combined);
             combined.Elapsed = watch.Elapsed;
             progress?.Report(new(combined.Root.FileCount, combined.Folders, combined.Root.LogicalBytes,
-                combined.IssueCount, "Sonuç hazırlanıyor", watch.Elapsed, ScanPhase.Finalizing));
+                combined.IssueCount, L.T("Sonuç hazırlanıyor"), watch.Elapsed, ScanPhase.Finalizing));
             return combined;
         }
         finally { foreach (var state in states) state.Pin?.Dispose(); }
@@ -79,7 +79,7 @@ internal static class VerifiedScan
                     var expected = expectedRoots.Single(root => root.Path == state.Path);
                     if (expected.Id == 0 || expected.VolumeId is null || expected.VolumeId == Guid.Empty
                         || state.Identity != (expected.Volume, expected.Id) || state.VolumeId != expected.VolumeId)
-                        throw new RootScopeChangedException("Beklenen kök kimliği değişti; yeni hedef taranmadı.");
+                        throw new RootScopeChangedException(L.T("Beklenen kök kimliği değişti; yeni hedef taranmadı."));
                 }
                 state.Pin.VerifyBinding(state.Path); state.Pin.EnsureRootLocation();
 
@@ -94,8 +94,8 @@ internal static class VerifiedScan
                 state.Result = next;
                 if (next.ScopeChanged || next.Failed) MarkPrevious(next);
                 state.Blocked = next.ScopeChanged;
-                state.History.Add($"{state.Path} · ilk tarama; {next.RetryCount} hedefli yenileme: " +
-                    (next.ScopeChanged ? "Kök kimliği doğrulanamadı; yeni hedef izlenmedi." : next.NeedsRetry ? "Değişiklik algılandı. " + string.Join(" | ", next.Issues.Take(3).Select(i => i.Path + ": " + i.Reason)) : next.HasUnverified ? "Ölçülemeyen alanlar var." : "Değişiklik algılanmadı."));
+                state.History.Add(L.F("{0} · ilk tarama; {1} hedefli yenileme: ", state.Path, next.RetryCount) +
+                    (next.ScopeChanged ? L.T("Kök kimliği doğrulanamadı; yeni hedef izlenmedi.") : next.NeedsRetry ? L.T("Değişiklik algılandı. ") + string.Join(" | ", next.Issues.Take(3).Select(i => i.Path + ": " + i.Reason)) : next.HasUnverified ? L.T("Ölçülemeyen alanlar var.") : L.T("Değişiklik algılanmadı.")));
             }
             catch (Exception ex) when (ex is ScopeChangedException || DiskScanner.IsFileError(ex)) { Block(state, ex.Message); }
         }
@@ -104,7 +104,7 @@ internal static class VerifiedScan
     static void CheckLocalDrive(string path)
     {
         if (new DriveInfo(Path.GetPathRoot(path)!).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))
-            throw new IOException("Yerel sürücü kullanılamıyor veya desteklenmiyor; ağ / yeni hedef izlenmedi.");
+            throw new IOException(L.T("Yerel sürücü kullanılamıyor veya desteklenmiyor; ağ / yeni hedef izlenmedi."));
     }
 
     static void Block(RootState state, string reason)
@@ -113,7 +113,7 @@ internal static class VerifiedScan
         state.Result ??= Missing(state.Path, reason);
         state.Result.ScopeChanged = true; state.Result.NeedsRetry = false;
         MarkPrevious(state.Result);
-        AddIssue(state.Result, state.Path, "Kök yeniden doğrulanamadı; yeni hedef taranmadı. " + reason);
+        AddIssue(state.Result, state.Path, L.T("Kök yeniden doğrulanamadı; yeni hedef taranmadı. ") + reason);
     }
     static ScanResult Missing(string path, string reason, bool cancelled = false)
     {
@@ -206,7 +206,7 @@ internal static class VerifiedScan
                         if (folder.Measurement == MeasurementState.Measured) folder.Measurement = MeasurementState.Partial;
                     }
                     earlier.UnverifiedPaths.Add(first.Owner.Path);
-                    AddIssue(earlier, stale, "Ölçüm doğrulanamadı: bu dosya kökün taranmasından sonra başka bir seçili köke taşınmış görünüyor; bu konum toplamdan çıkarıldı.");
+                    AddIssue(earlier, stale, L.T("Ölçüm doğrulanamadı: bu dosya kökün taranmasından sonra başka bir seçili köke taşınmış görünüyor; bu konum toplamdan çıkarıldı."));
                     seenLinks[link.Key] = link.Value;
                     continue;
                 }
@@ -223,7 +223,7 @@ internal static class VerifiedScan
         var observedEvidence = ObservedFileEvidence.Capture(states.Select(state => state.Result!), exclusions);
         var refreshIndex = CaptureIndex();
         foreach (var state in states) { state.Result!.FileCandidates = null; state.Result.RefreshDirectoryCandidates = null; }
-        var combined = new ScanResult(new FolderEntry($"Seçilen klasörler ({states.Length})", null)) { RetainedFileLimit = fileLimit, Elapsed = elapsed };
+        var combined = new ScanResult(new FolderEntry(L.F("Seçilen klasörler ({0})", states.Length), null)) { RetainedFileLimit = fileLimit, Elapsed = elapsed };
         combined.ObservedEvidence = observedEvidence;
         combined.RefreshIndex = refreshIndex;
         if (states.Any(s => s.Result!.Timings != null))

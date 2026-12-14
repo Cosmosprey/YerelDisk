@@ -9,7 +9,7 @@ internal sealed record FolderChange(string Path, long? Before, long? After, bool
     public string AfterText => After is long after ? PresentationText.Size(after) : "—";
     public string DifferenceText => Difference is long delta
         ? (delta > 0 ? "+" : delta < 0 ? "−" : "") + PresentationText.Size(Math.Abs(delta))
-        : "Karşılaştırılamadı";
+        : L.T("Karşılaştırılamadı");
 }
 
 internal sealed class FolderComparison
@@ -28,14 +28,15 @@ internal sealed class FolderComparison
         Current = current;
         before = new(reference);
         after = new(current);
+        // Gemini 1.30.3: clarify that root comparison is case-sensitive.
         if (!before.Roots.SetEquals(after.Roots) || !before.Exclusions.SetEquals(after.Exclusions))
-            throw new InvalidDataException("Tarama kapsamları farklı. İki ölçüm için aynı kökleri ve hariç tutulan yolları kullanın.");
+            throw new InvalidDataException(L.T("Tarama kapsamları farklı. İki ölçüm için aynı kökleri (harf büyüklüğü dahil) ve hariç tutulan yolları kullanın."));
         foreach (string root in before.Roots)
         {
             if (!before.Volumes.TryGetValue(root, out var priorVolume) || !after.Volumes.TryGetValue(root, out var currentVolume))
                 HasUnverifiedVolumeIdentity = true;
             else if (priorVolume != currentVolume)
-                throw new InvalidDataException($"Sürücü birimi değişmiş: {root}. Bu konum için yeni bir referans kaydedin.");
+                throw new InvalidDataException(L.F("Sürücü birimi değişmiş: {0}. Bu konum için yeni bir referans kaydedin.", root));
         }
 
         const int largestLimit = 100;
@@ -223,6 +224,6 @@ internal sealed class FolderComparison
                 && !relative.SequenceEqual(".") && !relative.SequenceEqual("..");
         }
 
-        static InvalidDataException Invalid() => new("Ölçüm dosyasının biçimi veya klasör yapısı geçersiz.");
+        static InvalidDataException Invalid() => new(L.T("Ölçüm dosyasının biçimi veya klasör yapısı geçersiz."));
     }
 }

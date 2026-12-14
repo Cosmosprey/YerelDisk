@@ -29,8 +29,8 @@ internal sealed class NativeRefreshService : IRefreshService
             token.ThrowIfCancellationRequested();
             if (lease.PreparedResult is not { } result)
                 throw new IOException(lease.Reason == RefreshReason.AllocationFailed
-                    ? "Bellek ayrılamadı. Önceki sonuç korundu; tam tarama başlatılmadı."
-                    : "Klasör veya kök kimliği güvenle doğrulanamadı. Önceki sonuç korundu.");
+                    ? L.T("Bellek ayrılamadı. Önceki sonuç korundu; tam tarama başlatılmadı.")
+                    : L.T("Klasör veya kök kimliği güvenle doğrulanamadı. Önceki sonuç korundu."));
             var candidates = ReviewRules.ForCurrentUser().Analyze(result);
             token.ThrowIfCancellationRequested();
             result.Elapsed = watch.Elapsed;

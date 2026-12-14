@@ -60,6 +60,12 @@ try
     Check(!corrupted.Remember && corrupted.LoadWarning!=null && File.ReadAllBytes(broken).SequenceEqual(bad),"Malformed preference data produces a warning without rewriting the file");
     corrupted.Save("Session stays usable",[@"C:\"],[]);corrupted.SetRemember(true);
     Check(corrupted.Persist()!=null && File.ReadAllBytes(broken).SequenceEqual(bad),"Explicit save cannot silently overwrite an unreadable existing store");
+    // Gemini 1.30.3 (K8): opting out when the saved file was corrupted mid-session removes the file cleanly.
+    string midCorrupt=Path.Combine(fixtures,"mid-corrupt.json");var optOutCorrupt=new ScanProfiles(midCorrupt);
+    optOutCorrupt.Save("Active",[@"C:\"],[]);optOutCorrupt.SetRemember(true);
+    Check(optOutCorrupt.Persist()==null && File.Exists(midCorrupt),"Mid-session corruption fixture writes initial profile store");
+    File.WriteAllText(midCorrupt,"{bad");optOutCorrupt.SetRemember(false);
+    Check(optOutCorrupt.Persist()==null && !File.Exists(midCorrupt) && !optOutCorrupt.Remember,"Opt-out removes a corrupted store file without parsing it");
     string oversized=Path.Combine(fixtures,"oversized.json");File.WriteAllBytes(oversized,new byte[ScanProfiles.MaxStoreBytes+1]);
     Check(ScanProfiles.Load(oversized).LoadWarning!=null,"Oversized saved data is rejected before JSON parsing");
     string invalid=Path.Combine(fixtures,"invalid.json");File.WriteAllText(invalid,JsonSerializer.Serialize(new{Version=1,Consent=Guid.NewGuid(),Profiles=new[]{new{Id=Guid.NewGuid(),Name="Remote",Roots=new[]{@"\\host\share"},Exclusions=Array.Empty<string>()}}}));

@@ -6,7 +6,12 @@ can still be compared. During filesystem changes, repeated single-link identitie
 are counted once within a root using the largest uncertain observation; that
 representative is not proof of the latest size or a currently usable path.
 
-The interface is in Turkish. English names below describe the corresponding actions.
+The interface is available in Turkish and English: the **TR / EN** button in the sidebar switches
+the language (only while no scan, refresh or remeasure is running; results, selection and
+session lists are kept). The first start follows the Windows display language, and the chosen
+language and the light/dark theme are remembered (see [privacy](PRIVACY.md)). Texts that were
+already stored in a result, such as scan warnings, keep the language they were written in until
+the next measurement. The English names below describe the corresponding actions.
 
 ## Scan and browse
 

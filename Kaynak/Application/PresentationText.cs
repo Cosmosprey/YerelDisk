@@ -12,7 +12,20 @@ internal static class PresentationText
         double number = bytes;
         int unit = 0;
         while (number >= 1024 && unit < units.Length - 1) { number /= 1024; unit++; }
+        // Gemini 1.30.3: promote to the next unit when N2 rounding would display 1024.00.
+        if (unit > 0 && unit < units.Length - 1 && Math.Round(number, 2, MidpointRounding.AwayFromZero) >= 1024)
+        { number /= 1024; unit++; }
         return number.ToString(unit == 0 ? "N0" : "N2", CultureInfo.CurrentCulture) + " " + units[unit];
+    }
+
+    // Gemini 1.30.3: shared percentage label; keeps lower threshold at 0.001 and avoids rounding <100% shares to %100,0.
+    // Claude 1.31.0 (language pilot): the percent sign follows the language ("%12,3" / "12.3%"); thresholds are unchanged.
+    internal static string Share(double share)
+    {
+        string Number(double percent) => percent.ToString("N1", CultureInfo.CurrentCulture);
+        return share > 0 && share < 0.001 ? "< " + L.Percent(Number(0.1))
+            : share >= 0.9995 && share < 1 ? "> " + L.Percent(Number(99.9))
+            : L.Percent(Number(share * 100));
     }
 
     internal static string Csv(params string[] cells) => string.Join(";", cells.Select(cell =>
@@ -26,7 +39,7 @@ internal static class PresentationText
     internal static ProcessStartInfo Explorer(string path)
     {
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || path.Contains('"') || path.Contains('\0'))
-            throw new ArgumentException("Geçersiz yerel konum.");
+            throw new ArgumentException(L.T("Geçersiz yerel konum."));
         return new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
         {
             Arguments = "/select,\"" + path + "\"", UseShellExecute = false

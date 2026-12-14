@@ -1,41 +1,58 @@
-# Curated mutation experiments
+# Kontrollü hata deneyi
 
-This developer tool tests whether selected assertions reject known semantic
-faults. It changes only owned source copies. PowerShell 7 and the local SDK are
-required; no external library packages are added. Normal verification retains
-Windows PowerShell 5.1 support. A source-only repository needs no root-level EXE.
+Bu geliştirici aracı testlerin bazı kritik hataları gerçekten yakaladığını
+sınar. Uygulamaya yeni özellik eklemez ve kurulu EXE/DLL'lere yazmaz.
+PowerShell **7** ve yerel .NET SDK gerekir. Normal `Dogrula.ps1` PowerShell
+5.1 desteğini korur. NuGet kaynakları kapalı; yeni dış paket bağımlılığı yok.
+
+YerelDisk klasöründe, PowerShell 7 ile:
 
 ```powershell
 & .\Dogrulama\Guncel\Mutasyon\Run.ps1
-& .\Dogrulama\Guncel\Mutasyon\Run.ps1 -Only M01,M03,M10
+& .\Dogrulama\Guncel\Mutasyon\Run.ps1 -Only M01,M03
 & .\Dogrulama\Guncel\Mutasyon\Run.ps1 -KeepWork
 ```
 
-The unchanged source baseline must first build and pass the mapped suites.
-Each fault has an explicit file, replacement, exact occurrence count and expected
-assertion. Source drift stops the run. Isolated MSBuild roots avoid inheriting
-the test directory's project defaults. Test dependencies must match that mutant's
-DLLs. Original production/test sources and any present root app files are hashed.
+Önce değişmemiş kaynak kopyası derlenir; eşlenmiş testlerin hepsi bu sağlam
+üründe geçmelidir. Sonra her varyant için ayrı kopyada tek katalog değişikliği
+uygulanır. Kaynak dizesinin eşleşme sayısı kontrol edilir; kaynak değişirse
+eski yamayı sessizce uygulamak yerine durur. Derleme kopyası üst dizindeki
+geliştirici test ayarlarını devralmaz. Test DLL'lerinin bağımlılık hash'leri,
+o varyantın ürün DLL'leriyle karşılaştırılır. Üretim/test kaynakları ve kurulu
+sekiz uygulama dosyasının başlangıç/bitiş bütünlüğü kontrol edilir.
 
-- **KILLED:** product built; the test exited 1 with the catalog's exact expected
-  assertion. A different exception or arbitrary nonzero exit is insufficient.
-- **SURVIVED:** the mutated product passed its mapped suite. This exposes a test
-  gap, not proof that the unchanged app contains that fault.
-- **INVALID, TIMEOUT, INCOMPLETE, SKIPPED, UNEXPECTED_FAILURE, ERROR:** not successful
-  detection. Baseline failure also invalidates the experiment.
-- Exit 0 requires every selected mutation to be KILLED. Process timeout defaults
-  to 120 seconds and terminates only the tool's own child process tree.
+## Sonuçların anlamı
 
-Eleven examples cover over-reserving the full list limit, duplicate alias allocation,
-top-K direction, sibling-prefix scope, shared outside identity, late cancellation,
-lease validation, edited versus original scope, OOM fallback and actual review-cell
-time provenance. Each uses one mapped suite, not all suites per mutation. These
-examples are not a general mutation coverage score or proof against all faults.
+- **KILLED:** Bozulmuş ürün derlendi; test süreci çıkış 1 verdi ve katalogda
+  adı yazılı beklenen kontrol başarısız oldu. Rasgele exception yeterli değildir.
+- **SURVIVED:** Bozulmuş ürün bütün eşlenmiş kontrolleri geçti. İncelenmesi
+  gereken test boşluğudur; değiştirilmemiş uygulamada aynı hata bulunduğunu göstermez.
+- **INVALID / TIMEOUT / INCOMPLETE / SKIPPED / UNEXPECTED_FAILURE / ERROR:**
+  Yakalama başarısı sayılmaz. Baseline hatası da çalışmayı geçersiz kılar.
+- Çıkış 0 yalnız seçilen varyantların tamamı KILLED olduğunda verilir.
 
-Evidence stays in `../Mutasyon-Kosular/<run>`: catalog/source/test/product hashes,
-logs and summary JSON/CSV. Expected-failure inputs may be recycled after evidence
-is recorded. On complete success, working source/build copies under own-fixtures
-are also recycled unless KeepWork is enabled. Surviving/unexpected inputs remain
-for diagnosis. No permanent cleanup fallback. Run output is not release material.
+Sonuçlar `../Mutasyon-Kosular/<koşu>/` altında saklanır. `summary.json`, katalog
+kopyası, kaynak/test/kurulu ürün hash'leri ve her varyantın derleme/sonuç günlükleri
+korunur. İşlem başına varsayılan 120 saniye zaman aşımı vardır; yalnız aracın
+kendi başlattığı süreç ağacı durdurulur. Windows gerekli dosya sistemi özelliğini
+sağlayamıyorsa sağlam baseline geçmez; bu bir mutant yakalaması sayılmaz.
 
-M11 reintroduces counting for a discarded moved observation. The independent accounting assertion must reject it; a build failure is not a killed mutant.
+Beklenen hata kanıtı kaydedildikten sonra üretilmiş fixture'lar Geri Dönüşüm
+Kutusu'na taşınabilir. Tüm deney başarılıysa kaynak/derleme kopyalarını içeren
+`own-fixtures` da kutuya taşınır; `-KeepWork` bunu engeller. SURVIVED, beklenmeyen
+hata ve eksik koşularda çalışma kopyaları tanı için korunur. Kalıcı silme yoktur.
+
+## Kapsam ve sınır
+
+Katalog; küçük girdide bütün liste sınırını rezerve etme, hard link alanını çift sayma, top-K yönü, yol öneki sınırı, dış alanla
+ortak kimlik, geç iptal, son lease doğrulaması, özgün/gelecek kapsam karışması,
+OOM'un tam taramaya dönüşmesi ve gerçek WPF inceleme hücresinde zaman niteliğinin
+kaybını kapsar. Her varyantın beklenen başarısız kontrolü açıkça belirtilir.
+
+Bu seçilmiş on hata bir genel mutation coverage yüzdesi değildir. Eşlenmiş
+testten kaçmak, bütün diğer testlerden de kaçtığını kanıtlamaz. Mutantlar yalnız
+tanımlı yanlış davranış örnekleridir; tüm olası kod değişikliklerini temsil etmez.
+AccountingOracle ayrıca 64 sabit tohumlu sentetik örnekte bağımsız aritmetik
+beklentileri sınar; gerçek disk, kullanıcı verisi veya ML doğruluk veri seti değildir.
+
+M11, taşınmış tek kimliğin elenen gözlemini yeniden toplamlara ekleyen bozuk varyanttır. Yeni bağımsız sayım kontrolü bu hatayı yakalamalıdır.

@@ -102,6 +102,58 @@ internal static class UiTests
                 Check(window.ScopeNoticeCard.IsVisible, "Warning remains available in issues");
                 fake.Outcome.Scan.Cancelled = true; await model.ScanAsync(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(window.ScopeNoticeText.Text.Contains("Durduruldu"), "Cancelled status reaches the scope warning");
+                // Gemini 1.30.3 (K3): CSV tooltip discloses filter-independent header paths.
+                var csvButton = Descendants<Button>(window).Single(b => Equals(b.Content, "CSV kaydet"));
+                string csvTip = csvButton.ToolTip?.ToString() ?? "";
+                Check(csvTip.Contains("tarama kökleri") && csvTip.Contains("hariç") && csvTip.Contains("doğrulanamayan") && csvTip.Contains("filtreden bağımsız"),
+                    "CSV button tooltip discloses filter-independent header paths");
+                // Gemini 1.30.3 (K1): closing a window while StartScan/Remeasure awaits NavigateAsync from Settings must not throw ObjectDisposedException.
+                foreach (bool remeasure in new[] { false, true })
+                {
+                    var closeFake = new FakeService();
+                    using var closeModel = new WorkspaceViewModel(closeFake);
+                    closeModel.Roots.Add(@"C:\example");
+                    var closeWindow = new MainWindow(closeModel) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, ShowInTaskbar = false, ShowActivated = false };
+                    closeWindow.Show();
+                    await closeModel.ScanAsync();
+                    await closeWindow.NavigateAsync(WorkspaceView.Settings);
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Exception? unhandled = null;
+                    DispatcherUnhandledExceptionEventHandler handler = (_, args) => { unhandled = args.Exception; args.Handled = true; };
+                    app.DispatcherUnhandledException += handler;
+                    try
+                    {
+                        (remeasure ? closeWindow.RemeasureButton : closeWindow.ScanButton).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        closeWindow.Close();
+                        await Task.Delay(50);
+                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    }
+                    finally { app.DispatcherUnhandledException -= handler; }
+                    Check(unhandled == null && closeFake.Calls == 1,
+                        remeasure ? "Closing during Remeasure navigation from Settings does not throw ObjectDisposedException"
+                            : "Closing during StartScan navigation from Settings does not throw ObjectDisposedException");
+                }
+                // Gemini 1.30.3: RefreshSelected on a closed/disposed window must not throw unhandled ObjectDisposedException.
+                {
+                    var closedFake = new FakeService();
+                    using var closedModel = new WorkspaceViewModel(closedFake);
+                    closedModel.Roots.Add(@"C:\example");
+                    var closedWindow = new MainWindow(closedModel) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, ShowInTaskbar = false, ShowActivated = false };
+                    closedWindow.Show();
+                    await closedModel.ScanAsync();
+                    closedWindow.Close();
+                    Exception? refreshUnhandled = null;
+                    DispatcherUnhandledExceptionEventHandler handler = (_, args) => { refreshUnhandled = args.Exception; args.Handled = true; };
+                    app.DispatcherUnhandledException += handler;
+                    try
+                    {
+                        typeof(MainWindow).GetMethod("RefreshSelected", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                            .Invoke(closedWindow, [closedWindow, new RoutedEventArgs()]);
+                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    }
+                    finally { app.DispatcherUnhandledException -= handler; }
+                    Check(refreshUnhandled == null, "RefreshSelected on a closed window does not throw ObjectDisposedException");
+                }
                 PresentationTraceSources.DataBindingSource.Flush(); Check(errors.ToString().Length == 0, "No WPF binding errors");
                 log.Add($"ALL CHECKS PASSED ({log.Count})"); Console.WriteLine(log[^1]); File.WriteAllLines(Path.Combine(output, "results.txt"), log); app.Shutdown(0);
             }
@@ -121,6 +173,7 @@ internal static class UiTests
     sealed class FakeService : IScanService
     {
         internal ScanOutcome Outcome { get; } = Example();
+        internal int Calls { get; private set; }
         static ScanOutcome Example()
         {
             var root = new FolderEntry(@"C:\example", null) { LogicalBytes = 1024, AllocatedBytes = 8192, FileCount = 2 };
@@ -132,6 +185,6 @@ internal static class UiTests
             return new(new(root) { Folders = 3, Elapsed = TimeSpan.FromSeconds(10), Timings = new(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(2)), IssueCount = 1, UnknownAllocation = 1 }, []);
         }
         public string[] NormalizeRoots(IEnumerable<string> paths) => paths.ToArray();
-        public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token) => Task.FromResult(Outcome);
+        public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token) { Calls++; return Task.FromResult(Outcome); }
     }
 }

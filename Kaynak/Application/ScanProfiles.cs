@@ -10,7 +10,7 @@ internal sealed class ScanProfile
     public string Name { get; }
     internal IReadOnlyList<string> Roots { get; }
     internal IReadOnlyList<string> Exclusions { get; }
-    public string ScopeText => $"{Roots.Count} kök · {Exclusions.Count} hariç yol";
+    public string ScopeText => L.F("{0} kök · {1} hariç yol", Roots.Count, Exclusions.Count);
     ScanProfile(Guid id, string name, string[] roots, string[] exclusions)
     { Id = id; Name = name; Roots = Array.AsReadOnly(roots); Exclusions = Array.AsReadOnly(exclusions); }
 
@@ -18,15 +18,15 @@ internal sealed class ScanProfile
     {
         name = name.Trim();
         if (id == Guid.Empty || name.Length is 0 or > 80 || name.Any(char.IsControl))
-            throw new ArgumentException("Profil adı 1–80 karakter olmalı ve kontrol karakteri içermemeli.");
+            throw new ArgumentException(L.T("Profil adı 1–80 karakter olmalı ve kontrol karakteri içermemeli."));
         string[] included = roots.Take(65).ToArray(), excluded = exclusions.Take(129).ToArray();
         if (included.Length is 0 or > 64 || excluded.Length > 128)
-            throw new ArgumentException("Bir profilde 1–64 kök ve en fazla 128 hariç yol olabilir.");
+            throw new ArgumentException(L.T("Bir profilde 1–64 kök ve en fazla 128 hariç yol olabilir."));
         foreach (string path in included.Concat(excluded))
             if (!FolderMeasurements.IsLocalPath(path) || path.Any(char.IsControl)
                 || path.AsSpan().ContainsAny('*', '?', '"') || path.AsSpan().ContainsAny('<', '>', '|')
                 || path.Split('\\').Skip(1).Any(part => part.EndsWith('.') || part.EndsWith(' ')))
-                throw new ArgumentException("Profillerde tam yerel klasör yolları kullanın; ağ, joker veya sonu nokta/boşluk olan yollar desteklenmez.");
+                throw new ArgumentException(L.T("Profillerde tam yerel klasör yolları kullanın; ağ, joker veya sonu nokta/boşluk olan yollar desteklenmez."));
         // Lexical only: disconnected or missing roots are checked by the normal
         // scope acceptance and scan pipeline, never by loading a profile.
         included = MultiScan.NormalizeRootPaths(included);
@@ -41,12 +41,12 @@ internal sealed class ScanProfiles(string? storagePath = null)
 {
     internal sealed record ProfileConflict(Guid Id, ScanProfile? Original, ScanProfile? Local, ScanProfile? Saved)
     {
-        internal string Name => Local?.Name ?? Original?.Name ?? Saved?.Name ?? "Profil";
+        internal string Name => Local?.Name ?? Original?.Name ?? Saved?.Name ?? L.T("Profil");
         internal string Message => Local == null
-            ? $"{Name} başka bir pencerede değiştirilmiş. Kaldırma isteği uygulanmadı. Diskteki sürümü kullanıp gerekiyorsa tekrar kaldırın."
+            ? L.F("{0} başka bir pencerede değiştirilmiş. Kaldırma isteği uygulanmadı. Diskteki sürümü kullanıp gerekiyorsa tekrar kaldırın.", Name)
             : Saved == null
-            ? $"{Name} başka bir pencerede silinmiş. Değişiklik diske yazılmadı; oturumdaki düzenleme korunuyor. Ayrı profil kaydedin veya diskteki durumu kullanın."
-            : $"{Name} başka bir pencerede değiştirilmiş. Değişiklik diske yazılmadı; oturumdaki düzenleme korunuyor. Ayrı profil kaydedin veya diskteki sürümü kullanın.";
+            ? L.F("{0} başka bir pencerede silinmiş. Değişiklik diske yazılmadı; oturumdaki düzenleme korunuyor. Ayrı profil kaydedin veya diskteki durumu kullanın.", Name)
+            : L.F("{0} başka bir pencerede değiştirilmiş. Değişiklik diske yazılmadı; oturumdaki düzenleme korunuyor. Ayrı profil kaydedin veya diskteki sürümü kullanın.", Name);
     }
     internal const int Limit = 20, MaxStoreBytes = 1024 * 1024;
     static readonly JsonSerializerOptions Json = new()
@@ -83,16 +83,16 @@ internal sealed class ScanProfiles(string? storagePath = null)
             library.consent = saved.Consent; library.Remember = true;
         }
         catch (Exception ex) when (StoreError(ex))
-        { library.LoadWarning = "Kayıtlı profiller okunamadı. Dosya değiştirilmedi; bu oturumda yeni profiller oluşturabilirsiniz."; }
+        { library.LoadWarning = L.T("Kayıtlı profiller okunamadı. Dosya değiştirilmedi; bu oturumda yeni profiller oluşturabilirsiniz."); }
         return library;
     }
     internal ScanProfile Save(string name, IEnumerable<string> roots, IEnumerable<string> exclusions, Guid? updateId = null)
     {
-        if (updateId.HasValue && profiles.All(p => p.Id != updateId.Value)) throw new ArgumentException("Güncellenecek profil bulunamadı.");
+        if (updateId.HasValue && profiles.All(p => p.Id != updateId.Value)) throw new ArgumentException(L.T("Güncellenecek profil bulunamadı."));
         var item = ScanProfile.Create(updateId ?? Guid.NewGuid(), name, roots, exclusions);
         if (profiles.Any(p => p.Id != item.Id && string.Equals(p.Name, item.Name, StringComparison.OrdinalIgnoreCase)))
-            throw new ArgumentException("Bu adla bir profil var. Başka bir ad seçin veya o profili güncelleyin.");
-        if (!updateId.HasValue && profiles.Count >= Limit) throw new ArgumentException("En fazla 20 profil saklanabilir. Önce bir profili kaldırın.");
+            throw new ArgumentException(L.T("Bu adla bir profil var. Başka bir ad seçin veya o profili güncelleyin."));
+        if (!updateId.HasValue && profiles.Count >= Limit) throw new ArgumentException(L.T("En fazla 20 profil saklanabilir. Önce bir profili kaldırın."));
         int index = profiles.FindIndex(p => p.Id == item.Id);
         if (index < 0) profiles.Add(item); else profiles[index] = item;
         changes[item.Id] = item; return item;
@@ -106,31 +106,31 @@ internal sealed class ScanProfiles(string? storagePath = null)
     // the current store afterwards; the conflict snapshot never replaces it.
     internal void UseSavedConflict()
     {
-        var conflict = Conflict ?? throw new ArgumentException("Çözümlenecek profil çakışması yok.");
+        var conflict = Conflict ?? throw new ArgumentException(L.T("Çözümlenecek profil çakışması yok."));
         AcceptSaved(conflict); Conflict = null;
     }
     internal ScanProfile CopyConflict(string name)
     {
-        var conflict = Conflict ?? throw new ArgumentException("Çözümlenecek profil çakışması yok.");
-        if (conflict.Local == null) throw new ArgumentException("Kaldırma işlemi ayrı profil olarak kopyalanamaz. Diskteki sürümü kullanın.");
+        var conflict = Conflict ?? throw new ArgumentException(L.T("Çözümlenecek profil çakışması yok."));
+        if (conflict.Local == null) throw new ArgumentException(L.T("Kaldırma işlemi ayrı profil olarak kopyalanamaz. Diskteki sürümü kullanın."));
         var copy = ScanProfile.Create(Guid.NewGuid(), name, conflict.Local.Roots, conflict.Local.Exclusions);
         var remaining = profiles.Where(p => p.Id != conflict.Id).ToList();
         if (conflict.Saved != null) remaining.Add(conflict.Saved);
-        if (remaining.Count >= Limit) throw new ArgumentException("Ayrı profil için listede yer yok. Diskteki durumu kullanıp bir profili kaldırdıktan sonra mevcut kapsamı yeni profil olarak ekleyebilirsiniz.");
+        if (remaining.Count >= Limit) throw new ArgumentException(L.T("Ayrı profil için listede yer yok. Diskteki durumu kullanıp bir profili kaldırdıktan sonra mevcut kapsamı yeni profil olarak ekleyebilirsiniz."));
         if (remaining.Any(p => string.Equals(p.Name, copy.Name, StringComparison.OrdinalIgnoreCase)))
-            throw new ArgumentException("Ayrı profil için farklı bir ad seçin.");
+            throw new ArgumentException(L.T("Ayrı profil için farklı bir ad seçin."));
         AcceptSaved(conflict);
         profiles.Add(copy); changes[copy.Id] = copy; Conflict = null;
         return copy;
     }
     internal string SuggestedCopyName()
     {
-        string name = Conflict?.Local?.Name ?? "Profil";
+        string name = Conflict?.Local?.Name ?? L.T("Profil");
         if (name.Length > 60) name = name[..60];
         if (name.Length > 0 && char.IsHighSurrogate(name[^1])) name = name[..^1];
         for (int i = 1; ; i++)
         {
-            string candidate = name + (i == 1 ? " (kopya)" : $" (kopya {i})");
+            string candidate = name + (i == 1 ? L.T(" (kopya)") : L.F(" (kopya {0})", i));
             if (profiles.All(p => !string.Equals(p.Name, candidate, StringComparison.OrdinalIgnoreCase))
                 && !string.Equals(Conflict?.Saved?.Name, candidate, StringComparison.OrdinalIgnoreCase)) return candidate;
         }
@@ -154,17 +154,19 @@ internal sealed class ScanProfiles(string? storagePath = null)
             string path = StorePath(storagePath);
             return Locked(path, () =>
             {
-                var saved = ReadSaved(path);
                 Conflict = null;
+                if (!Remember)
+                {
+                    // Gemini 1.30.3: opt-out removes an unreadable store without parsing JSON,
+                    // while keeping handle-anchored no-follow verification before File.Delete.
+                    if (CanDeleteSaved(path)) File.Delete(path); // Only this application's explicit opt-out preference file.
+                    consent = Guid.Empty; consentChanged = false; return (string?)null;
+                }
+                var saved = ReadSaved(path);
                 if (!consentChanged && saved?.Consent != consent)
                 {
                     Remember = false;
-                    return "Hatırlama başka bir pencerede değişti. Bu oturumdaki profiller bellekte kaldı; diskteki kayıt yeniden oluşturulmadı.";
-                }
-                if (!Remember)
-                {
-                    if (saved != null) File.Delete(path); // Only this application's explicit opt-out preference file.
-                    consent = Guid.Empty; consentChanged = false; return (string?)null;
+                    return L.T("Hatırlama başka bir pencerede değişti. Bu oturumdaki profiller bellekte kaldı; diskteki kayıt yeniden oluşturulmadı.");
                 }
                 bool freshConsent = consentChanged && saved == null;
                 var merged = freshConsent ? profiles.ToList() : saved == null ? new List<ScanProfile>() : Decode(saved).ToList();
@@ -192,7 +194,7 @@ internal sealed class ScanProfiles(string? storagePath = null)
                     if (change.Value != null) merged.Add(change.Value);
                 }
                 if (merged.Count > Limit || merged.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != merged.Count)
-                    return "Başka bir pencereyle profil adı veya sayı sınırı çakıştı. Oturumdaki profiller korundu; diske yazılmadı. Adı değiştirin veya bir profili kaldırıp yeniden deneyin.";
+                    return L.T("Başka bir pencereyle profil adı veya sayı sınırı çakıştı. Oturumdaki profiller korundu; diske yazılmadı. Adı değiştirin veya bir profili kaldırıp yeniden deneyin.");
                 Guid next = consentChanged ? Guid.NewGuid() : consent;
                 if (consentChanged || changes.Count > 0)
                     WriteSaved(path, new(1, next, merged.Select(Encode).ToArray()));
@@ -203,7 +205,7 @@ internal sealed class ScanProfiles(string? storagePath = null)
             });
         }
         catch (Exception ex) when (StoreError(ex))
-        { return Remember ? "Profiller diske kaydedilemedi; bu oturumdaki liste korunuyor." : "Kayıtlı profil dosyası kaldırılamadı; hatırlama tercihini yeniden deneyin."; }
+        { return Remember ? L.T("Profiller diske kaydedilemedi; bu oturumdaki liste korunuyor.") : L.T("Kayıtlı profil dosyası kaldırılamadı; hatırlama tercihini yeniden deneyin."); }
     }
     static ScopeRecord Encode(ScanProfile p) => new(p.Id, p.Name, p.Roots.ToArray(), p.Exclusions.ToArray());
     static ScanProfile[] Decode(SavedProfiles saved)
@@ -225,8 +227,21 @@ internal sealed class ScanProfiles(string? storagePath = null)
         string name = "YerelDisk-Profiles-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant())));
         using var mutex = new Mutex(false, name); bool acquired;
         try { acquired = mutex.WaitOne(750); } catch (AbandonedMutexException) { acquired = true; }
-        if (!acquired) throw new IOException("Profil kaydı başka bir pencerede kullanılıyor.");
+        if (!acquired) throw new IOException(L.T("Profil kaydı başka bir pencerede kullanılıyor."));
         try { return action(); } finally { mutex.ReleaseMutex(); }
+    }
+    // Gemini 1.30.3: verify the store path without following links or parsing JSON before opt-out delete.
+    static bool CanDeleteSaved(string path)
+    {
+        using var directory = NativeDirectory.OpenRoot(Path.GetDirectoryName(path)!, false);
+        try
+        {
+            using var handle = directory.OpenFileForRead(Path.GetFileName(path));
+            if ((NativeMetadata.Attributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint | NativeDirectory.CloudFlags)) != 0) throw new InvalidDataException();
+            directory.VerifyBinding(Path.GetDirectoryName(path)!); directory.EnsureRootLocation();
+            return true;
+        }
+        catch (NativePathException ex) when (ex.NativeError is 2 or 3) { return false; }
     }
     static SavedProfiles? ReadSaved(string path)
     {

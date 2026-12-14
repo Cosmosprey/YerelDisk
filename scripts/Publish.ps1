@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$OutputRoot, [string]$RuntimeVersion = '11.0.0')
+param([string]$OutputRoot, [string]$RuntimeVersion = '11.0.1')
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
 $CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }

@@ -14,7 +14,8 @@ static class Screenshots
     [STAThread] static int Main(string[] args)
     {
         string output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
-        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+        // The README screenshots show the English interface (the app also ships in Turkish); the sample data below is English too.
+        L.Use("en");
         var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/YerelDisk;component/Theme.xaml") });
         app.Startup += async (_, _) =>
@@ -24,7 +25,7 @@ static class Screenshots
             app.MainWindow = window;
             try
             {
-                window.Show(); model.Roots.Add(@"D:\OrnekDisk"); await model.ScanAsync();
+                window.Show(); model.Roots.Add(@"D:\SampleDisk"); await model.ScanAsync();
                 await window.NavigateAsync(WorkspaceView.Folders); window.SetTheme(false);
                 await Capture(window, output, "folders.png");
                 await model.SetDistributionModeAsync(true); window.SetTheme(true);
@@ -56,15 +57,15 @@ static class Screenshots
         public string[] NormalizeRoots(IEnumerable<string> roots) => roots.ToArray();
         public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token)
         {
-            var root = new FolderEntry(@"D:\OrnekDisk", null) { LogicalBytes = GiB(36), AllocatedBytes = GiB(36), FileCount = 24630 };
-            var videos = Add(root, "Videolar", 18, 24); var projects = Add(root, "Projeler", 9, 18000);
-            var user = Add(root, "Kullanici", 6, 6000); Add(root, "Arsiv", 3, 606);
+            var root = new FolderEntry(@"D:\SampleDisk", null) { LogicalBytes = GiB(36), AllocatedBytes = GiB(36), FileCount = 24630 };
+            var videos = Add(root, "Videos", 18, 24); var projects = Add(root, "Projects", 9, 18000);
+            var user = Add(root, "User", 6, 6000); Add(root, "Archive", 3, 606);
             var gradle = Add(user, ".gradle", 4.5, 4500); var cache = Add(gradle, "caches", 4.5, 4500);
             var appData = Add(user, "AppData", 1.5, 1500); var local = Add(appData, "Local", 1.5, 1500); Add(local, "Temp", .8, 700);
-            var web = Add(projects, "WebProjesi", 3, 15000); Add(web, "node_modules", 2.4, 14000);
+            var web = Add(projects, "WebProject", 3, 15000); Add(web, "node_modules", 2.4, 14000);
             var scan = new ScanResult(root) { Folders = 11, Workers = 4, Elapsed = TimeSpan.FromSeconds(2.4) };
-            scan.Files.Add(new(Path.Combine(videos.Path, "gezi-kurgusu.mp4"), GiB(8.2), GiB(8.2), new DateTime(2026, 5, 14), false, "Video dosyası"));
-            scan.Files.Add(new(Path.Combine(videos.Path, "kayit-arsivi.mkv"), GiB(5.4), GiB(5.4), new DateTime(2025, 9, 20), false, "Video dosyası"));
+            scan.Files.Add(new(Path.Combine(videos.Path, "trip-edit.mp4"), GiB(8.2), GiB(8.2), new DateTime(2026, 5, 14), false, "Video file"));
+            scan.Files.Add(new(Path.Combine(videos.Path, "recording-archive.mkv"), GiB(5.4), GiB(5.4), new DateTime(2025, 9, 20), false, "Video file"));
             var rules = new ReviewRules(user.Path, local.Path, @"C:\ProgramData", @"C:\Windows");
             return Task.FromResult(new ScanOutcome(scan, rules.Analyze(scan)));
         }

@@ -7,12 +7,12 @@ internal sealed partial class WorkspaceViewModel
     public bool IsRemeasuring => remeasuring;
     public bool CanRemeasure => !disposed && !busy && !refreshing && !Inventory.IsBusy && scan is { RootPaths.Count: > 0 };
     public string RemeasureHint => remeasuring
-        ? "Yeni ölçüm hazırlanıyor; listede ve kartlarda eski sonuç gösteriliyor. İptalde eski sonuç korunur."
-        : scan == null ? "Önce bir tarama yapın."
-        : Inventory.IsBusy ? "Uygulama kayıtlarının incelemesi bitince yeniden ölçebilirsiniz."
-        : "Sonucun kendi köklerini ve hariç yollarını yeniden ölçer; sonraki tarama için seçtiğiniz yollar değişmez. Yeni sonuç hazır olana kadar eski ölçüm korunur.\n"
-            + $"Ölçülecek: {scan.RootPaths.Count} kök · {scan.ExcludedPaths.Count} hariç yol\n" + string.Join("\n", scan.RootPaths.Take(3))
-            + (scan.RootPaths.Count > 3 ? "\nDiğer kökler de bu sonucun kapsamındadır." : "");
+        ? L.T("Yeni ölçüm hazırlanıyor; listede ve kartlarda eski sonuç gösteriliyor. İptalde eski sonuç korunur.")
+        : scan == null ? L.T("Önce bir tarama yapın.")
+        : Inventory.IsBusy ? L.T("Uygulama kayıtlarının incelemesi bitince yeniden ölçebilirsiniz.")
+        : L.T("Sonucun kendi köklerini ve hariç yollarını yeniden ölçer; sonraki tarama için seçtiğiniz yollar değişmez. Yeni sonuç hazır olana kadar eski ölçüm korunur.\n")
+            + L.F("Ölçülecek: {0} kök · {1} hariç yol\n", scan.RootPaths.Count, scan.ExcludedPaths.Count) + string.Join("\n", scan.RootPaths.Take(3))
+            + (scan.RootPaths.Count > 3 ? L.T("\nDiğer kökler de bu sonucun kapsamındadır.") : "");
 
     public Task RemeasureAsync()
     {
@@ -43,15 +43,15 @@ internal sealed partial class WorkspaceViewModel
         scanCancellation = source;
         int version = ++scanVersion;
         busy = remeasuring = true; error = "";
-        status = refreshTarget == null ? "Tüm mevcut kapsam yeniden ölçülüyor · Eski sonuç gösteriliyor."
-            : "Klasör yenileniyor · Hedef: " + refreshTarget.Path + " · Eski sonuç gösteriliyor.";
+        status = refreshTarget == null ? L.T("Tüm mevcut kapsam yeniden ölçülüyor · Eski sonuç gösteriliyor.")
+            : L.T("Klasör yenileniyor · Hedef: ") + refreshTarget.Path + L.T(" · Eski sonuç gösteriliyor.");
         NotifyAll();
         var progress = new Progress<ScanProgress>(p =>
         {
             if (disposed || !remeasuring || source.IsCancellationRequested || version != scanVersion) return;
             if (p.FullRefreshReason is { } reason) fullRefreshExplanation = FullRefreshExplanation(reason, previousIndexState);
-            string operation = fullRefreshExplanation.Length == 0 ? "Yeniden ölçülüyor" : "Tüm mevcut kapsam ölçülüyor · Neden: " + fullRefreshExplanation;
-            status = $"{operation} · {ScanSummary.PhaseName(p.Phase)} · {ScanSummary.Duration(p.Elapsed)} · {p.Files:N0} dosya · Eski sonuç gösteriliyor · {p.Current}";
+            string operation = fullRefreshExplanation.Length == 0 ? L.T("Yeniden ölçülüyor") : L.T("Tüm mevcut kapsam ölçülüyor · Neden: ") + fullRefreshExplanation;
+            status = L.F("{0} · {1} · {2} · {3:N0} dosya · Eski sonuç gösteriliyor · {4}", operation, ScanSummary.PhaseName(p.Phase), ScanSummary.Duration(p.Elapsed), p.Files, p.Current);
             Notify(nameof(Status));
         });
         try
@@ -90,24 +90,24 @@ internal sealed partial class WorkspaceViewModel
             unrecognizedAreas = prepared.Filtered.Areas; Distribution = prepared.Distribution; Summary = prepared.Summary;
             feedback.Clear(); viewStates.Clear(); reviewStates.Clear();
             MeasurementCompletedAt = scan.HasMixedMeasurementTimes ? previousMeasuredAt : measuredAt;
-            LogicalSize = scan.Root.Measurement == MeasurementState.Unknown ? "Bilinmiyor" : PresentationText.Size(scan.Root.LogicalBytes);
-            AllocatedSize = scan.Root.Measurement == MeasurementState.Unknown ? "Bilinmiyor" : PresentationText.Size(scan.Root.AllocatedBytes);
-            FileCount = scan.Root.Measurement == MeasurementState.Unknown ? "Bilinmiyor" : scan.Root.FileCount.ToString("N0");
+            LogicalSize = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : PresentationText.Size(scan.Root.LogicalBytes);
+            AllocatedSize = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : PresentationText.Size(scan.Root.AllocatedBytes);
+            FileCount = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : scan.Root.FileCount.ToString("N0");
             RefreshDecisionNotice = refreshTarget == null ? "" : scan.HasMixedMeasurementTimes
-                ? "Yalnız hedef klasör ölçüldü: " + refreshTarget.Path
-                : "Tüm mevcut kapsam ölçüldü · Neden: " + FullRefreshExplanation(refreshLease!.Reason, previousIndexState);
-            status = scan.HasMixedMeasurementTimes ? "Klasör yenilendi · Karma ölçüm; dış alanlar önceki ölçümünü korur · " + refreshTarget!.Path
-                : $"Yeniden ölçüldü · {(refreshTarget == null ? "" : RefreshDecisionNotice + " · ")}{ResultStatus(scan)} · {scan.Elapsed.TotalSeconds:N2} sn · {scan.Folders:N0} klasör · {scan.IssueCount:N0} uyarı";
+                ? L.T("Yalnız hedef klasör ölçüldü: ") + refreshTarget.Path
+                : L.T("Tüm mevcut kapsam ölçüldü · Neden: ") + FullRefreshExplanation(refreshLease!.Reason, previousIndexState);
+            status = scan.HasMixedMeasurementTimes ? L.T("Klasör yenilendi · Karma ölçüm; dış alanlar önceki ölçümünü korur · ") + refreshTarget!.Path
+                : L.F("Yeniden ölçüldü · {0}{1} · {2:N2} sn · {3:N0} klasör · {4:N0} uyarı", (refreshTarget == null ? "" : RefreshDecisionNotice + " · "), ResultStatus(scan), scan.Elapsed.TotalSeconds, scan.Folders, scan.IssueCount);
             Inventory.Bind(scan); // Drops old hints only after the replacement succeeded.
         }
         catch (OperationCanceledException) when (source.IsCancellationRequested)
-        { if (!disposed) status = "Yeniden ölçüm durduruldu · Eski sonuç ve ölçüm zamanı korundu; güncel ölçüm değildir."; }
+        { if (!disposed) status = L.T("Yeniden ölçüm durduruldu · Eski sonuç ve ölçüm zamanı korundu; güncel ölçüm değildir."); }
         catch (Exception ex)
         {
             if (!disposed)
             {
-                ShowError("Yeniden ölçüm uygulanmadı. " + ex.Message);
-                status = "Yeniden ölçüm tamamlanamadı · Eski sonuç ve ölçüm zamanı korundu; güncel ölçüm değildir.";
+                ShowError(L.T("Yeniden ölçüm uygulanmadı. ") + ex.Message);
+                status = L.T("Yeniden ölçüm tamamlanamadı · Eski sonuç ve ölçüm zamanı korundu; güncel ölçüm değildir.");
             }
         }
         finally
@@ -125,22 +125,22 @@ internal sealed partial class WorkspaceViewModel
 
     static void ValidateReplacement(ScanResult previous, ScanRequest request, ScanResult next)
     {
-        if (ReferenceEquals(previous, next)) throw new InvalidDataException("Tarama hizmeti ayrı bir sonuç üretmedi.");
-        if (next.Cancelled) throw new IOException("Yeni ölçüm durdurulmuş veya tamamlanmamış.");
+        if (ReferenceEquals(previous, next)) throw new InvalidDataException(L.T("Tarama hizmeti ayrı bir sonuç üretmedi."));
+        if (next.Cancelled) throw new IOException(L.T("Yeni ölçüm durdurulmuş veya tamamlanmamış."));
         if (next.RefreshIndex?.State == RefreshIndexState.AllocationFailed)
-            throw new OutOfMemoryException("İndeks için bellek ayrılamadı. Önceki sonuç korundu.");
-        if (next.Failed || next.ScopeChanged || next.NeedsRetry) throw new IOException("Kök veya kararlı ölçüm doğrulanamadı. Önceki sonuç değiştirilmedi.");
+            throw new OutOfMemoryException(L.T("İndeks için bellek ayrılamadı. Önceki sonuç korundu."));
+        if (next.Failed || next.ScopeChanged || next.NeedsRetry) throw new IOException(L.T("Kök veya kararlı ölçüm doğrulanamadı. Önceki sonuç değiştirilmedi."));
         if (!request.Roots.ToHashSet(StringComparer.Ordinal).SetEquals(next.RootPaths)
             || !request.Exclusions.ToHashSet(StringComparer.Ordinal).SetEquals(next.ExcludedPaths))
-            throw new InvalidDataException("Yeni ölçümün kapsamı önceki kapsamla eşleşmiyor.");
+            throw new InvalidDataException(L.T("Yeni ölçümün kapsamı önceki kapsamla eşleşmiyor."));
         foreach (var root in request.Roots)
         {
             if (previous.RootVolumeIds?.TryGetValue(root, out var volume) == true
                 && (next.RootVolumeIds?.TryGetValue(root, out var current) != true || current != volume))
-                throw new IOException("Bir kökün disk kimliği değişti veya doğrulanamadı.");
+                throw new IOException(L.T("Bir kökün disk kimliği değişti veya doğrulanamadı."));
             var before = RootFolder(previous, root); var after = RootFolder(next, root);
             if (before?.ObservedId is > 0 && before.ObservedId != after?.ObservedId)
-                throw new IOException("Bir kök klasörün kimliği değişti veya doğrulanamadı.");
+                throw new IOException(L.T("Bir kök klasörün kimliği değişti veya doğrulanamadı."));
         }
         // Ordinary inaccessible descendants remain explicitly partial, just as
         // on a normal C: scan; they are not a fatal root/transaction failure.

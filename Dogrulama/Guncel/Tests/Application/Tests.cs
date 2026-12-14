@@ -49,6 +49,10 @@ internal static class ApplicationTests
         Throws<ArgumentOutOfRangeException>(() => new ScanRequest([@"C:\x"], 17, 1), "Worker count rejects invalid requests");
         Throws<ArgumentOutOfRangeException>(() => new ScanRequest([@"C:\x"], 1, 0), "File limit rejects invalid requests");
         Throws<ArgumentException>(() => new ScanRequest([], 1, 1), "Empty root request rejected");
+        // Gemini 1.30.3 (K7): binary unit promotion prevents 1.024,00 KiB / MiB rounding artifacts.
+        Check(PresentationText.Size(1_048_570) == "1.023,99 KiB" && PresentationText.Size(1_048_571) == "1,00 MiB"
+            && PresentationText.Size(1_048_575) == "1,00 MiB" && PresentationText.Size(1_073_741_823) == "1,00 GiB"
+            && PresentationText.Size(1023) == "1.023 B", "Size formatting promotes rounding boundaries to the next binary unit");
     }
     static ScanOutcome Example(bool scopeChanged = false)
     {
@@ -178,8 +182,10 @@ internal static class ApplicationTests
         Check(model.Scan is { Cancelled: true } && model.Status.Contains("kısmi") && !model.IsBusy, "Cancelled outcome remains explicitly partial");
         var late = new TaskCompletionSource<ScanOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         fake.Handler = (_, _) => late.Task;
-        Task closing = model.ScanAsync(); model.Dispose(); late.SetResult(Example()); await closing;
+        Task closing = model.ScanAsync(); bool activeBeforeDispose = !model.IsDisposed; model.Dispose(); late.SetResult(Example()); await closing;
         Check(model.Scan == null && !model.CanScan && !model.CanSearch, "Disposed session ignores a late scan completion");
+        // Gemini 1.30.3 (K1): IsDisposed tracks session disposal state.
+        Check(activeBeforeDispose && model.IsDisposed, "IsDisposed reflects session disposal state");
         Throws<ObjectDisposedException>(() => model.ScanAsync(), "Disposed session cannot start another scan");
         var failing = new FakeService { Handler = (_, _) => Task.FromException<ScanOutcome>(new IOException("örnek hata")) };
         using var failed = new WorkspaceViewModel(failing); failed.Roots.Add(@"C:\demo"); await failed.ScanAsync();
@@ -194,6 +200,26 @@ internal static class ApplicationTests
         using var token = new CancellationTokenSource(); token.Cancel();
         var cancelled = await native.ScanAsync(new([root], 1, 10), null, token.Token);
         Check(cancelled.Scan.Cancelled && !cancelled.Scan.ScopeChanged, "Native service preserves partial result for pre-cancelled requests");
+        // Gemini 1.30.3 (K9): atomic CSV replacement preserves existing file on mid-write failure or lock and cleans temp files.
+        using var exportModel = new WorkspaceViewModel(new FakeService { Handler = (_, _) => Task.FromResult(Example()) });
+        exportModel.Roots.Add(@"C:\demo"); await exportModel.ScanAsync();
+        string csvPath = Path.Combine(root, "report.csv");
+        var report = ReportSnapshot.Capture(exportModel);
+        report.Write(csvPath);
+        byte[] originalCsv = File.ReadAllBytes(csvPath);
+        var failingReport = report with { Items = [new object()] };
+        Throws<InvalidOperationException>(() => failingReport.Write(csvPath), "Mid-write CSV failure reports an error");
+        Check(originalCsv.Length > 3 && originalCsv[0] == 0xEF && originalCsv[1] == 0xBB && originalCsv[2] == 0xBF
+            && File.ReadAllBytes(csvPath).SequenceEqual(originalCsv) && !Directory.EnumerateFiles(root, ".yereldisk-rapor-*.tmp").Any(),
+            "Atomic CSV write preserves existing target and removes temp file after mid-write failure");
+        bool lockRejected = false;
+        using (var pin = new FileStream(csvPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            try { report.Write(csvPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { lockRejected = true; }
+        }
+        Check(lockRejected && File.ReadAllBytes(csvPath).SequenceEqual(originalCsv) && !Directory.EnumerateFiles(root, ".yereldisk-rapor-*.tmp").Any(),
+            "Atomic CSV write preserves locked target and removes temp file");
     }
     sealed class FakeService : IScanService
     {

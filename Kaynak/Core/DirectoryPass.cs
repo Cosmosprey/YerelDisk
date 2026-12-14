@@ -21,7 +21,7 @@ internal sealed class DirectoryPass(NativeDirectory anchor, ScanNode root, int w
             {
                 for (int i = 1; i < workers; i++)
                 {
-                    var thread = new Thread(Worker) { IsBackground = true, Name = "YerelDisk doğrulama " + i };
+                    var thread = new Thread(Worker) { IsBackground = true, Name = L.T("YerelDisk doğrulama ") + i };
                     thread.Start(); threads.Add(thread);
                 }
                 Worker();

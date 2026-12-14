@@ -5,8 +5,8 @@ internal sealed record DistributionSegment(string Title, long Bytes, double? Sha
     DistributionGroup Group, FolderEntry? Folder = null, bool CanEnter = false)
 {
     public string SizeLabel => PresentationText.Size(Bytes);
-    public string ShareLabel => Share is not { } share ? "Pay bilinmiyor"
-        : share > 0 && share < 0.001 ? "< %0,1" : $"%{share * 100:N1}";
+    // Gemini 1.30.3: use shared boundary-aware share formatting.
+    public string ShareLabel => Share is not { } share ? L.T("Pay bilinmiyor") : PresentationText.Share(share);
     public double BarValue => (Share ?? 0) * 100;
     public bool HasFolder => Folder != null;
     public string ToolTip => (Folder?.Path ?? Title) + "\n" + SizeLabel + " · " + ShareLabel + "\n" + Note;
@@ -16,7 +16,11 @@ internal sealed record DistributionSegment(string Title, long Bytes, double? Sha
 internal sealed record SpaceDistribution(string Caption, string Notice, IReadOnlyList<DistributionSegment> Segments)
 {
     internal const int FolderLimit = 12;
-    internal static SpaceDistribution Empty { get; } = new("Bir klasörü taradıktan sonra alan dağılımını açabilirsiniz.", "", []);
+    // One shared instance per language: callers compare against it, and its caption must follow the language.
+    static SpaceDistribution? emptyTurkish, emptyEnglish;
+    internal static SpaceDistribution Empty => L.Language == "en"
+        ? emptyEnglish ??= new(L.T("Bir klasörü taradıktan sonra alan dağılımını açabilirsiniz."), "", [])
+        : emptyTurkish ??= new(L.T("Bir klasörü taradıktan sonra alan dağılımını açabilirsiniz."), "", []);
     internal static SpaceDistribution Create(ScanResult scan, FolderEntry folder, IReadOnlyList<object> visible,
         bool filtered, CancellationToken token)
     {
@@ -61,24 +65,24 @@ internal sealed record SpaceDistribution(string Caption, string Notice, IReadOnl
             if (bytes > 0 && bytes <= long.MaxValue)
                 segments.Add(new(title, (long)bytes, Share((long)bytes), note, kind));
         }
-        Group($"Diğer eşleşen klasörler ({matchingPositive - largest.Count:N0})",
-            matchingBytes - largest.Sum(child => (decimal)child.LogicalBytes), "Tek tek incelemek için Tablo görünümünü kullanın.", DistributionGroup.Remaining);
-        if (filtered) Group($"Arama dışında kalan klasörler ({allPositive - matchingPositive:N0})", knownBytes - matchingBytes,
-            "Bu grup aramaya uymayan klasörlerdir; payların tabanı değişmez.", DistributionGroup.FilteredOut);
+        Group(L.F("Diğer eşleşen klasörler ({0:N0})", matchingPositive - largest.Count),
+            matchingBytes - largest.Sum(child => (decimal)child.LogicalBytes), L.T("Tek tek incelemek için Tablo görünümünü kullanın."), DistributionGroup.Remaining);
+        if (filtered) Group(L.F("Arama dışında kalan klasörler ({0:N0})", allPositive - matchingPositive), knownBytes - matchingBytes,
+            L.T("Bu grup aramaya uymayan klasörlerdir; payların tabanı değişmez."), DistributionGroup.FilteredOut);
         if (!invalid && folder.Measurement != MeasurementState.Unknown)
-            Group("Bu klasördeki dosyalar ve kendi ek akışları", folder.LogicalBytes - allBytes,
-                "Alt klasörlere ait olmayan taranmış veri; ayrı bir klasör değildir.", DistributionGroup.Direct);
-        string caption = folder.Measurement == MeasurementState.Unknown ? "Seçili klasörün toplam boyutu bilinmiyor; paylar gösterilmez."
-            : $"{RowValues.Text(folder, "Size")} · {RowValues.MeasurementOf(folder)}. Paylar seçili klasörün taranan mantıksal toplamına göredir.";
-        string notice = $"En büyük {FolderLimit} eşleşen alt klasör ayrı gösterilir. {unknown:N0} klasörün boyutu bilinmiyor; {zero:N0} klasör 0 bayt ölçüldü. Bunlara çubuk çizilmez. "
-            + (unknownBytes > 0 ? "Bilinmeyen klasörlerden kalan kısmi gözlemler toplamda bulunabilir; bunlar doğrudan dosyalara atanmaz ve payları çizilmez. " : "")
-            + (filtered ? "Arama yalnız eşleşen klasörleri ayırır; arama dışı toplam ayrı gruptadır. " : "")
+            Group(L.T("Bu klasördeki dosyalar ve kendi ek akışları"), folder.LogicalBytes - allBytes,
+                L.T("Alt klasörlere ait olmayan taranmış veri; ayrı bir klasör değildir."), DistributionGroup.Direct);
+        string caption = folder.Measurement == MeasurementState.Unknown ? L.T("Seçili klasörün toplam boyutu bilinmiyor; paylar gösterilmez.")
+            : L.F("{0} · {1}. Paylar seçili klasörün taranan mantıksal toplamına göredir.", RowValues.Text(folder, "Size"), RowValues.MeasurementOf(folder));
+        string notice = L.F("En büyük {0} eşleşen alt klasör ayrı gösterilir. {1:N0} klasörün boyutu bilinmiyor; {2:N0} klasör 0 bayt ölçüldü. Bunlara çubuk çizilmez. ", FolderLimit, unknown, zero)
+            + (unknownBytes > 0 ? L.T("Bilinmeyen klasörlerden kalan kısmi gözlemler toplamda bulunabilir; bunlar doğrudan dosyalara atanmaz ve payları çizilmez. ") : "")
+            + (filtered ? L.T("Arama yalnız eşleşen klasörleri ayırır; arama dışı toplam ayrı gruptadır. ") : "")
             + (folder.Measurement != MeasurementState.Measured || scan.Cancelled || scan.Failed || scan.ScopeChanged || scan.NeedsRetry
-                ? "Kısmi / son gözlemler içerir; güncellik ve eksiksizlik doğrulanmış sayılmaz. " : "")
-            + (folder.ExcludedSubtrees > 0 ? $"{folder.ExcludedSubtrees:N0} yol hariç tutuldu; toplamlar ve paylar bunları içermez. " : "")
-            + (invalid ? "Toplamlar arasında tutarsızlık var; paylar ve doğrudan veri farkı gösterilmez. " : "")
-            + "Silerek kazanılacak alanı göstermez. CSV, filtrelenmiş klasör tablosunun tüm satırlarını kaydeder; çubuk grupları CSV satırı değildir.";
-        if (segments.Count == 0) notice = "Çubukla gösterilebilen pozitif boyut yok. Bu, bilinmeyen veya hariç tutulan alanların boş olduğunu kanıtlamaz. " + notice;
+                ? L.T("Kısmi / son gözlemler içerir; güncellik ve eksiksizlik doğrulanmış sayılmaz. ") : "")
+            + (folder.ExcludedSubtrees > 0 ? L.F("{0:N0} yol hariç tutuldu; toplamlar ve paylar bunları içermez. ", folder.ExcludedSubtrees) : "")
+            + (invalid ? L.T("Toplamlar arasında tutarsızlık var; paylar ve doğrudan veri farkı gösterilmez. ") : "")
+            + L.T("Silerek kazanılacak alanı göstermez. CSV, filtrelenmiş klasör tablosunun tüm satırlarını kaydeder; çubuk grupları CSV satırı değildir.");
+        if (segments.Count == 0) notice = L.T("Çubukla gösterilebilen pozitif boyut yok. Bu, bilinmeyen veya hariç tutulan alanların boş olduğunu kanıtlamaz. ") + notice;
         token.ThrowIfCancellationRequested();
         return new(caption, notice, segments);
     }

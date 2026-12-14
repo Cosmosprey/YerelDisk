@@ -18,7 +18,7 @@
   <local:ReviewAttentionConverter x:Key="ReviewAttention" />
   <local:InventoryHintConverter x:Key="InventoryHint" />
   <DataTemplate x:Key="InventoryHintTemplate">
-    <TextBlock Foreground="{DynamicResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" ToolTip="Kurulum kaydındaki yol örtüşmesi; etkin kullanım veya gereksizlik kanıtı değil. Kaynak ve kapsam için F6.">
+    <TextBlock Foreground="{DynamicResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" ToolTip="{local:Loc 'Kurulum kaydındaki yol örtüşmesi; etkin kullanım veya gereksizlik kanıtı değil. Kaynak ve kapsam için F6.'}">
       <TextBlock.Text><MultiBinding Converter="{StaticResource InventoryHint}"><Binding /><Binding Path="DataContext.Inventory" RelativeSource="{RelativeSource AncestorType=DataGrid}" /><Binding Path="DataContext.Inventory.Revision" RelativeSource="{RelativeSource AncestorType=DataGrid}" /></MultiBinding></TextBlock.Text>
       <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers></Style></TextBlock.Style>
     </TextBlock>
@@ -31,10 +31,10 @@
     </StackPanel>
   </DataTemplate>
   <DataTemplate x:Key="UnrecognizedSignalTemplate">
-    <StackPanel Margin="8,8" ToolTip="Sistem, uygulama veya kişisel veri olabilir. Kural eşleşmesi bulunmaması silme önerisi değildir. Alt klasörler için çift tıklayın; kapsam ve sınırlar için F6.">
-      <TextBlock Text="Amaç / kullanım bilinmiyor" FontWeight="SemiBold" TextWrapping="Wrap" FontSize="12" />
-      <TextBlock Text="Sistem veya kişisel veri olabilir." Foreground="{DynamicResource Muted}" TextWrapping="Wrap" FontSize="11" Margin="0,3,0,0" />
-      <TextBlock Text="Çift tıkla / Enter: alt klasörleri incele." TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0" />
+    <StackPanel Margin="8,8" ToolTip="{local:Loc 'Sistem, uygulama veya kişisel veri olabilir. Kural eşleşmesi bulunmaması silme önerisi değildir. Alt klasörler için çift tıklayın; kapsam ve sınırlar için F6.'}">
+      <TextBlock Text="{local:Loc 'Amaç / kullanım bilinmiyor'}" FontWeight="SemiBold" TextWrapping="Wrap" FontSize="12" />
+      <TextBlock Text="{local:Loc 'Sistem veya kişisel veri olabilir.'}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" FontSize="11" Margin="0,3,0,0" />
+      <TextBlock Text="{local:Loc 'Çift tıkla / Enter: alt klasörleri incele.'}" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0" />
     </StackPanel>
   </DataTemplate>
   <DataTemplate x:Key="ReviewNameTemplate">
@@ -139,8 +139,8 @@
     <Setter Property="Width" Value="12" /><Setter Property="Background" Value="{DynamicResource Soft}" />
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
       <Border Background="{TemplateBinding Background}"><DockPanel>
-        <RepeatButton x:Name="ScrollUp" DockPanel.Dock="Top" Style="{StaticResource ScrollArrow}" Command="{x:Static ScrollBar.LineUpCommand}" AutomationProperties.Name="Bir adım yukarı kaydır"><Path Data="M 0,4 L 4,0 L 8,4 Z" Fill="{DynamicResource Ink}" /></RepeatButton>
-        <RepeatButton x:Name="ScrollDown" DockPanel.Dock="Bottom" Style="{StaticResource ScrollArrow}" Command="{x:Static ScrollBar.LineDownCommand}" AutomationProperties.Name="Bir adım aşağı kaydır"><Path Data="M 0,0 L 4,4 L 8,0 Z" Fill="{DynamicResource Ink}" /></RepeatButton>
+        <RepeatButton x:Name="ScrollUp" DockPanel.Dock="Top" Style="{StaticResource ScrollArrow}" Command="{x:Static ScrollBar.LineUpCommand}" AutomationProperties.Name="{local:Loc 'Bir adım yukarı kaydır'}"><Path Data="M 0,4 L 4,0 L 8,4 Z" Fill="{DynamicResource Ink}" /></RepeatButton>
+        <RepeatButton x:Name="ScrollDown" DockPanel.Dock="Bottom" Style="{StaticResource ScrollArrow}" Command="{x:Static ScrollBar.LineDownCommand}" AutomationProperties.Name="{local:Loc 'Bir adım aşağı kaydır'}"><Path Data="M 0,0 L 4,4 L 8,0 Z" Fill="{DynamicResource Ink}" /></RepeatButton>
         <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
         <Track.DecreaseRepeatButton><RepeatButton x:Name="Decrease" Command="{x:Static ScrollBar.PageUpCommand}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" /></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
         <Track.Thumb><Thumb x:Name="Handle" Margin="3" MinHeight="18"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="{DynamicResource Muted}" CornerRadius="3" Opacity="0.45" /></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>

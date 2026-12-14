@@ -42,7 +42,7 @@ public partial class PopulationWindow : Window
             if (closed) return;
             Analysis = result;
             Heading.Text = result.Heading;
-            Explanation.Text = result.Available ? result.Explanation : "Bu konum için dosya yapısı gösterilemiyor.";
+            Explanation.Text = result.Available ? result.Explanation : L.T("Bu konum için dosya yapısı gösterilemiyor.");
             Coverage.Text = result.Coverage;
             TotalCount.Text = result.Available ? result.CountText : "—";
             SmallCount.Text = result.Available ? result.SmallText : "—";
@@ -51,7 +51,7 @@ public partial class PopulationWindow : Window
             AnalysisTabs.IsEnabled = result.Available;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex) { if (!closed) Explanation.Text = "Analiz hazırlanamadı: " + ex.Message; }
+        catch (Exception ex) { if (!closed) Explanation.Text = L.T("Analiz hazırlanamadı: ") + ex.Message; }
         finally { finished = true; stop.Dispose(); }
     }
 }

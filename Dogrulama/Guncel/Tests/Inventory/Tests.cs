@@ -67,6 +67,14 @@ internal static class InventoryTests
             Check(fakeBackend.Disposals==8&&fakeBackend.Opens==4,"All four source and four entry handles are disposed");
             Check(result.Coverage.Contains("tüm yazılımların eksiksiz listesi değildir")&&!result.Partial,"Completed source collection still disclaims global inventory completeness");
             var limited=await new RegistryInventoryProvider(new FakeBackend(),new(Keys:1)).ReadAsync(default);Check(limited.Sources.Any(s=>s.State==InventoryReadState.Limited)&&limited.Partial,"Key budget exhaustion is partial, not no-registration evidence");
+            // Gemini 1.30.3 (K6): retain collected apps when the first source exhausts the budget; keep 0-app limited unreadable.
+            var firstLimited=await new RegistryInventoryProvider(new FakeBackend{EntryCount=10},new(Keys:3)).ReadAsync(default);
+            var limitedIndex=InventoryPathIndex.Create(scan,firstLimited,default);
+            Check(firstLimited.Applications.Count==3&&firstLimited.Readable&&firstLimited.Partial&&firstLimited.Sources.All(s=>s.State==InventoryReadState.Limited)
+                &&limitedIndex.Details(sibling.Path).Contains("bütçe doldu")&&limitedIndex.Details(sibling.Path).Contains("anlamına gelmez"),
+                "First-source budget exhaustion keeps collected applications readable with budget coverage warning");
+            var emptyLimited=await new RegistryInventoryProvider(new FakeBackend{EntryCount=10,MissingLocation=true},new(Keys:3)).ReadAsync(default);
+            Check(emptyLimited.Applications.Count==0&&!emptyLimited.Readable&&emptyLimited.Partial,"Budget exhaustion with zero usable applications stays unreadable");
             var bytesLimit=await new RegistryInventoryProvider(new FakeBackend(),new(Bytes:4)).ReadAsync(default);Check(bytesLimit.Applications.Count==0&&bytesLimit.Partial,"Text budget bounds reader and prevents partial-path matching");
             var deniedBackend=new FakeBackend{Denied=true};var failed=await new RegistryInventoryProvider(deniedBackend).ReadAsync(default);Check(!failed.Readable&&failed.Partial&&failed.Applications.Count==0,"All denied sources remain failed and contain no application evidence");
             var missing=await new RegistryInventoryProvider(new FakeBackend{MissingLocation=true}).ReadAsync(default);Check(missing.Applications.Count==0&&missing.Sources.All(s=>s.Unusable==1),"Missing locations are counted without inventing paths");
@@ -99,10 +107,10 @@ internal static class InventoryTests
     }
     sealed class FakeBackend:IInventoryRegistryBackend
     {
-        internal List<string> Fields=[];internal int Disposals,Opens;internal bool Denied,MissingLocation;
-        public RegistryReadResult Open(InventorySource source,out IInventoryRegistryKey? key,Action? checkpoint=null){checkpoint?.Invoke();Opens++;key=Denied?null:new Key(this,false);return Denied?RegistryReadResult.Denied:RegistryReadResult.Success;}
-        sealed class Key(FakeBackend owner,bool child):IInventoryRegistryKey
-        {public RegistryReadResult Name(uint i,out string name){name="record";return i==0?RegistryReadResult.Success:RegistryReadResult.End;}public RegistryReadResult OpenChild(string n,out IInventoryRegistryKey? key,Action? checkpoint=null){checkpoint?.Invoke();key=new Key(owner,true);return RegistryReadResult.Success;}public RegistryText ReadText(string field,int cap,Action? checkpoint=null){checkpoint?.Invoke();owner.Fields.Add(field);if(field=="InstallLocation"&&owner.MissingLocation)return new(RegistryReadResult.Missing);string text=field switch{"InstallLocation"=>@"D:\Apps\Editor","DisplayName"=>"PRIVATE-APP-CANARY","Publisher"=>"fixture","DisplayVersion"=>"1",_=>throw new Exception("Unexpected field")};int bytes=Encoding.Unicode.GetByteCount(text)+2;return bytes>cap?new(RegistryReadResult.Invalid):new(RegistryReadResult.Success,text,bytes);}public void Dispose(){_ = child;owner.Disposals++;}}
+        internal List<string> Fields=[];internal int Disposals,Opens,EntryCount=1;internal bool Denied,MissingLocation;
+        public RegistryReadResult Open(InventorySource source,out IInventoryRegistryKey? key,Action? checkpoint=null){checkpoint?.Invoke();Opens++;key=Denied?null:new Key(this,false,"");return Denied?RegistryReadResult.Denied:RegistryReadResult.Success;}
+        sealed class Key(FakeBackend owner,bool child,string entryName):IInventoryRegistryKey
+        {public RegistryReadResult Name(uint i,out string name){name=i==0?"record":"record-"+i;return i<owner.EntryCount?RegistryReadResult.Success:RegistryReadResult.End;}public RegistryReadResult OpenChild(string n,out IInventoryRegistryKey? key,Action? checkpoint=null){checkpoint?.Invoke();key=new Key(owner,true,n);return RegistryReadResult.Success;}public RegistryText ReadText(string field,int cap,Action? checkpoint=null){checkpoint?.Invoke();owner.Fields.Add(field);if(field=="InstallLocation"&&owner.MissingLocation)return new(RegistryReadResult.Missing);string text=field switch{"InstallLocation"=>@"D:\Apps\Editor","DisplayName"=>owner.EntryCount>1?"PRIVATE-APP-CANARY-"+entryName:"PRIVATE-APP-CANARY","Publisher"=>"fixture","DisplayVersion"=>"1",_=>throw new Exception("Unexpected field")};int bytes=Encoding.Unicode.GetByteCount(text)+2;return bytes>cap?new(RegistryReadResult.Invalid):new(RegistryReadResult.Success,text,bytes);}public void Dispose(){_ = child;owner.Disposals++;}}
     }
     sealed class FakeProvider(InventorySnapshot snapshot):IInventoryProvider
     {internal int Calls;internal bool Fail;internal TaskCompletionSource<InventorySnapshot>? Gate;public Task<InventorySnapshot> ReadAsync(CancellationToken token){Calls++;if(Fail)throw new IOException("SECRET-FAILURE");return Gate?.Task??Task.FromResult(snapshot);}}

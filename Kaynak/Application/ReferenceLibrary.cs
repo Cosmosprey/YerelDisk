@@ -50,7 +50,7 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
             library.AddSaved(saved.Recent);
         }
         catch (Exception ex) when (IsStoreError(ex))
-        { library.LoadWarning = "Kayıtlı referans tercihleri okunamadı. Bu oturum boş bir listeyle başladı."; }
+        { library.LoadWarning = L.T("Kayıtlı referans tercihleri okunamadı. Bu oturum boş bir listeyle başladı."); }
         return library;
     }
 
@@ -113,7 +113,7 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
                 if (!consentChanged && saved?.Consent != consent)
                 {
                     Remember = false;
-                    return "Bu bilgisayardaki hatırlama ayarı başka bir oturumda değişti. Bu oturumun listesi bellekte kalacak.";
+                    return L.T("Bu bilgisayardaki hatırlama ayarı başka bir oturumda değişti. Bu oturumun listesi bellekte kalacak.");
                 }
                 if (Remember)
                 {
@@ -134,8 +134,8 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
         catch (Exception ex) when (IsStoreError(ex))
         {
             return Remember
-                ? "Referans tercihleri diske kaydedilemedi. Bu oturumdaki listeyi kullanabilirsin."
-                : "Önceden kaydedilmiş referans tercihleri silinemedi.";
+                ? L.T("Referans tercihleri diske kaydedilemedi. Bu oturumdaki listeyi kullanabilirsin.")
+                : L.T("Önceden kaydedilmiş referans tercihleri silinemedi.");
         }
     }
 
@@ -166,7 +166,8 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
         FileAttributes attributes;
         try { attributes = File.GetAttributes(path); }
         catch (FileNotFoundException) { return false; }
-        if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
+        // Claude 1.30.3: same cloud/recall attribute set as ScanProfiles (Offline | RecallOnOpen | RecallOnDataAccess).
+        if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | NativeDirectory.CloudFlags)) != 0)
             throw new InvalidDataException();
         return true;
     }

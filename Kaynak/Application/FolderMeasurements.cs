@@ -38,11 +38,11 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
     internal static FolderMeasurements Capture(ScanResult scan, DateTimeOffset measuredAt)
     {
         if (scan.HasMixedMeasurementTimes)
-            throw new InvalidDataException("Bu sonuç farklı zamanlarda ölçülen alanlar içeriyor. Referans kaydetmeden önce kapsamın tamamını yeniden ölçün.");
+            throw new InvalidDataException(L.T("Bu sonuç farklı zamanlarda ölçülen alanlar içeriyor. Referans kaydetmeden önce kapsamın tamamını yeniden ölçün."));
         if (!CanCapture(scan))
-            throw new InvalidDataException("Bu tarama yarıda kaldı. Karşılaştırma için yeni bir tarama yapın.");
+            throw new InvalidDataException(L.T("Bu tarama yarıda kaldı. Karşılaştırma için yeni bir tarama yapın."));
         if (scan.RootPaths.Count > MaxScopePaths || scan.ExcludedPaths.Count > MaxScopePaths)
-            throw new InvalidDataException("Ölçüm kapsamındaki yol sayısı sınırı aşıyor. Daha dar bir alanı tarayın.");
+            throw new InvalidDataException(L.T("Ölçüm kapsamındaki yol sayısı sınırı aşıyor. Daha dar bir alanı tarayın."));
 
         var unsafePaths = scan.UnverifiedPaths.Select(path => path.TrimEnd('\\')).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var folders = new List<FolderMeasurement>();
@@ -55,13 +55,13 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
             bool unsafeBranch = item.Unsafe || folder.Measurement is MeasurementState.Unknown or MeasurementState.Previous
                 || (unsafePaths.Count > 0 && unsafePaths.Contains(folder.Path.TrimEnd('\\')));
             bool reliable = !unsafeBranch && folder.Measurement == MeasurementState.Measured && folder.IssueCount == 0;
-            if (folders.Count == MaxFolders) throw new InvalidDataException("Ölçüm bir milyon klasör sınırını aşıyor. Daha dar bir alanı tarayın.");
+            if (folders.Count == MaxFolders) throw new InvalidDataException(L.T("Ölçüm bir milyon klasör sınırını aşıyor. Daha dar bir alanı tarayın."));
             folders.Add(new(folder.Path, folder.LogicalBytes, reliable));
             foreach (var child in folder.Children) pending.Push((child, unsafeBranch));
         }
         var volumes = scan.RootVolumeIds?.Select(pair => new MeasurementVolume(pair.Key, pair.Value)).ToArray() ?? [];
         if (!folders.Any(folder => folder.Reliable))
-            throw new InvalidDataException("Bu sonuçta referans için doğrulanmış klasör ölçümü yok. Yeniden tarayın.");
+            throw new InvalidDataException(L.T("Bu sonuçta referans için doğrulanmış klasör ölçümü yok. Yeniden tarayın."));
         return new(CurrentFormat, measuredAt, scan.RootPaths.ToArray(), scan.ExcludedPaths.ToArray(), folders.ToArray(), volumes);
     }
 
@@ -81,14 +81,14 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
     {
         string path = LocalFile(filename);
         if ((File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
-            throw new InvalidDataException("Bağlantı veya çevrimdışı dosya yerine yerel bir ölçüm dosyası seçin.");
+            throw new InvalidDataException(L.T("Bağlantı veya çevrimdışı dosya yerine yerel bir ölçüm dosyası seçin."));
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         long fileBytes = file.Length;
         if (fileBytes > maximumBytes) throw TooLarge();
         var measurement = CompactMeasurementFile.IsCompact(file)
             ? CompactMeasurementFile.Read(file, maximumBytes, maximumExpandedBytes ?? ExpandedLimit(maximumBytes))
             : JsonSerializer.Deserialize<FolderMeasurements>(file, ReadJson)
-                ?? throw new InvalidDataException("Ölçüm dosyası boş.");
+                ?? throw new InvalidDataException(L.T("Ölçüm dosyası boş."));
         return (measurement, fileBytes);
     }
 
@@ -130,13 +130,13 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
     static string LocalFile(string filename)
     {
         string path = Path.GetFullPath(filename);
-        if (!IsLocalPath(path)) throw new InvalidDataException("Ölçüm için yerel bir dosya seçin.");
+        if (!IsLocalPath(path)) throw new InvalidDataException(L.T("Ölçüm için yerel bir dosya seçin."));
         DiskScanner.ValidateRoot(Path.GetDirectoryName(path)!);
         return path;
     }
 
-    internal static InvalidDataException TooLarge() => new("Ölçüm dosyası 128 MiB sınırını aşıyor. Daha dar bir alanı tarayın.");
-    internal static InvalidDataException ExpandedTooLarge() => new("Açılmış ölçüm verisi 256 MiB sınırını aşıyor. Daha dar bir alanı tarayın.");
+    internal static InvalidDataException TooLarge() => new(L.T("Ölçüm dosyası 128 MiB sınırını aşıyor. Daha dar bir alanı tarayın."));
+    internal static InvalidDataException ExpandedTooLarge() => new(L.T("Açılmış ölçüm verisi 256 MiB sınırını aşıyor. Daha dar bir alanı tarayın."));
 
     internal static bool IsLocalPath(string? path) => path is { Length: >= 3 and <= 32767 }
         && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\'
@@ -181,7 +181,7 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
             while (reader.Read())
             {
                 if (reader.TokenType == JsonTokenType.EndArray) return items.ToArray();
-                if (items.Count == limit) throw new JsonException("Ölçüm dosyasındaki kayıt sayısı sınırı aşıyor.");
+                if (items.Count == limit) throw new JsonException(L.T("Ölçüm dosyasındaki kayıt sayısı sınırı aşıyor."));
                 items.Add(JsonSerializer.Deserialize<T>(ref reader, options)!);
             }
             throw new JsonException();

@@ -36,8 +36,21 @@ internal static class Tests
             Check(linked.Profiles.Count==0 && linked.LoadWarning!=null,"Preference parent junction is rejected before reading the linked payload");
             linked.Save("Blocked write",[@"C:\"],[]);linked.SetRemember(true);
             Check(linked.Persist()!=null && File.ReadAllBytes(store).SequenceEqual(original),"Preference writes cannot replace a payload reached through a parent junction");
+            // Gemini 1.30.3 (K8): opt-out must never delete through a parent junction, directory/reparse point, or cloud file.
+            linked.SetRemember(false);
+            Check(linked.Persist()!=null && File.ReadAllBytes(store).SequenceEqual(original),"Opt-out cannot delete a payload reached through a parent junction");
             var directoryPayload=ScanProfiles.Load(junction);
             Check(directoryPayload.LoadWarning!=null && directoryPayload.Profiles.Count==0,"A directory/reparse item cannot masquerade as a profile JSON file");
+            directoryPayload.SetRemember(true);directoryPayload.SetRemember(false);
+            Check(directoryPayload.Persist()!=null && Directory.Exists(junction),"Opt-out cannot delete a directory or reparse point masquerading as a profile file");
+            string cloudStore=Path.Combine(outside,"cloud-profiles.json");File.WriteAllText(cloudStore,"{bad");
+            File.SetAttributes(cloudStore,FileAttributes.Normal|FileAttributes.Offline);
+            try
+            {
+                var cloudOptOut=new ScanProfiles(cloudStore);cloudOptOut.SetRemember(true);cloudOptOut.SetRemember(false);
+                Check(cloudOptOut.Persist()!=null && File.Exists(cloudStore),"Opt-out cannot delete a cloud/offline profile placeholder");
+            }
+            finally{File.SetAttributes(cloudStore,FileAttributes.Normal);}
             var file=new FileInfo(store);string acl=file.GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access);
             try
             {

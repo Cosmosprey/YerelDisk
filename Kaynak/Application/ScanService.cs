@@ -15,7 +15,7 @@ internal sealed class ScanRequest
         RefreshIndex.ValidateBudget(refreshIndexBudgetBytes);
         roots = paths.ToArray();
         exclusions = excludedPaths?.ToArray() ?? [];
-        if (roots.Length == 0) throw new ArgumentException("Önce klasör seçin.");
+        if (roots.Length == 0) throw new ArgumentException(L.T("Önce klasör seçin."));
         if (workers is < 0 or > 16) throw new ArgumentOutOfRangeException(nameof(workers));
         if (fileLimit < 1) throw new ArgumentOutOfRangeException(nameof(fileLimit));
         Workers = workers; FileLimit = fileLimit;

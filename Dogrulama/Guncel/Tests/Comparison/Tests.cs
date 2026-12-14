@@ -50,6 +50,12 @@ try
     Reject(()=>new FolderComparison(overlapping,overlapping),"Case-insensitive nested roots are rejected");
     var duplicateRoot=current with {Exclusions=[],Roots=[root,root.ToLowerInvariant()],Folders=[new(root,10,true),new(root.ToLowerInvariant(),10,true)]};
     Reject(()=>new FolderComparison(duplicateRoot,duplicateRoot),"Case-insensitive duplicate roots are rejected");
+    // Gemini 1.30.3 (K4): root casing mismatch message explains that root comparison is case-sensitive.
+    string? rootCaseError = null;
+    try { _ = new FolderComparison(reference with { Exclusions = [], Folders = [new(root, 10, true)] }, current with { Exclusions = [], Roots = [root.ToLowerInvariant()], Folders = [new(root.ToLowerInvariant(), 10, true)] }); }
+    catch (InvalidDataException ex) { rootCaseError = ex.Message; }
+    Check(rootCaseError != null && rootCaseError.Contains("Tarama kapsamları farklı") && rootCaseError.Contains("harf büyüklüğü dahil"),
+        "Root casing mismatch explains that root comparison is case-sensitive");
     var impossible=current with {Exclusions=[],Folders=[new(root,10,true),new(root+@"\child",11,true)]};
     Reject(()=>new FolderComparison(impossible,impossible),"Reliable child totals cannot exceed a reliable parent");
     Reject(() => new FolderComparison(reference, current with { Exclusions = [] }), "Changed exclusions rejected");

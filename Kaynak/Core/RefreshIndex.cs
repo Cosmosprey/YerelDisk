@@ -43,11 +43,11 @@ internal sealed class RefreshIndex
         var cursor = files.NewCursor(); int position = 0;
         foreach (var directory in directories.Values())
         {
-            if (directory.FileStart != position) throw new InvalidDataException("İndeks aralığı tutarsız.");
+            if (directory.FileStart != position) throw new InvalidDataException(L.T("İndeks aralığı tutarsız."));
             yield return (directory, cursor.Take(directory.FileCount));
             position += directory.FileCount;
         }
-        if (position != files.Count) throw new InvalidDataException("İndeks dosya sayısı tutarsız.");
+        if (position != files.Count) throw new InvalidDataException(L.T("İndeks dosya sayısı tutarsız."));
     }
 
     RefreshIndex(RefreshIndexState state, long budget) { State = state; BudgetBytes = budget; }
@@ -58,7 +58,7 @@ internal sealed class RefreshIndex
         HasUncertainty = b.Uncertain;
     }
     internal static void ValidateBudget(long bytes)
-    { if (bytes < 0 || bytes > MaxBudgetBytes) throw new ArgumentOutOfRangeException(nameof(bytes), "İndeks bütçesi 0–512 MiB aralığında olmalı."); }
+    { if (bytes < 0 || bytes > MaxBudgetBytes) throw new ArgumentOutOfRangeException(nameof(bytes), L.T("İndeks bütçesi 0–512 MiB aralığında olmalı.")); }
 
     internal static RefreshIndex? Capture(IEnumerable<ScanResult> sources, IEnumerable<RefreshRoot> scope,
         IEnumerable<string> omitted, long budgetBytes, CancellationToken token = default)
@@ -174,7 +174,7 @@ internal sealed class RefreshIndex
                 Page? start = page; int at = offset, remaining = count;
                 while (remaining > 0)
                 {
-                    if (page == null) throw new InvalidDataException("İndeks kesilmiş.");
+                    if (page == null) throw new InvalidDataException(L.T("İndeks kesilmiş."));
                     int step = Math.Min(remaining, page.Count - offset);
                     remaining -= step; offset += step;
                     if (offset == page.Count) { page = page.Next; offset = 0; }

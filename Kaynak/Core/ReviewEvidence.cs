@@ -85,7 +85,7 @@ internal static class ReviewFileEvidence
             candidates[i] = candidate with
             {
                 Kind = candidate.Kind is ReviewKind.Cache or ReviewKind.Temporary ? ReviewKind.Conditional : candidate.Kind,
-                Advice = "Önce ek dosya adı ipuçlarını ilgili uygulamada inceleyin ve veri/yedek ihtiyacını doğrulayın. Konum adına dayanarak toplu temizlik yapmayın. " + candidate.Advice,
+                Advice = L.T("Önce ek dosya adı ipuçlarını ilgili uygulamada inceleyin ve veri/yedek ihtiyacını doğrulayın. Konum adına dayanarak toplu temizlik yapmayın. ") + candidate.Advice,
                 Evidence = evidence with { DataRisks = observed.Risks, ClueCount = observed.Count, Examples = observed.Examples.ToArray() }
             };
         }

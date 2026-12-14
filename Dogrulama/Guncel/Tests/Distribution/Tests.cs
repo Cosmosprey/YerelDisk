@@ -48,6 +48,9 @@ internal static class DistributionTests
             // Claude 1.30.x (mutation C14): the "< %0,1" label starts exactly at one tenth of a percent.
             Check(new DistributionSegment("edge",1,0.0005,"",DistributionGroup.Direct).ShareLabel=="< %0,1"&&new DistributionSegment("edge",1,0.001,"",DistributionGroup.Direct).ShareLabel=="%0,1"&&new DistributionSegment("edge",1,0.002,"",DistributionGroup.Direct).ShareLabel=="%0,2",
                 "Share label threshold sits exactly at one tenth of a percent");
+            // Gemini 1.30.3 (K7): shares strictly below 100% must not round up to %100,0.
+            Check(new DistributionSegment("edge",1,0.9995,"",DistributionGroup.Direct).ShareLabel=="> %99,9"&&new DistributionSegment("edge",1,9_996.0/10_000,"",DistributionGroup.Direct).ShareLabel=="> %99,9"&&new DistributionSegment("edge",1,0.9999996,"",DistributionGroup.Direct).ShareLabel=="> %99,9"&&new DistributionSegment("edge",1,1.0,"",DistributionGroup.Direct).ShareLabel=="%100,0"&&new DistributionSegment("edge",1,0.0,"",DistributionGroup.Direct).ShareLabel=="%0,0",
+                "Share label avoids rounding strictly below-100% shares to 100%");
             var zero=Chart(new(new FolderEntry(@"C:\zero",null)));
             Check(zero.Segments.Count==0&&zero.Notice.Contains("pozitif boyut yok"),"All-zero result avoids divide-by-zero or a fabricated full bar");
             sample.Root.Measurement=MeasurementState.Unknown;var unknown=Chart(sample);

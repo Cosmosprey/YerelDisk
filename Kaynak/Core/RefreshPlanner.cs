@@ -36,10 +36,10 @@ internal sealed class RefreshPlan
     internal bool KeepsOutsideMeasurements => Action is RefreshAction.MeasureSelected or RefreshAction.MergeSelected;
     internal string Explanation => Action switch
     {
-        RefreshAction.MeasureSelected => "Seçili alan ölçülecek; yeni kimlik ve bütçe bilgileriyle karar tekrar kontrol edilecek.",
-        RefreshAction.MergeSelected => "Seçili alanın yeni ölçümü birleştirme için uygun; diğer alanların önceki ölçümü korunacak. Kökler yayımdan önce tekrar doğrulanmalı.",
-        RefreshAction.MeasureScope => "Hızlı yenileme için yeterli güvenilir bilgi veya bütçe yok; mevcut tarama kapsamı yeniden ölçülecek.",
-        _ => "Yenileme güvenle sürdürülemiyor; önceki sonuç korunacak."
+        RefreshAction.MeasureSelected => L.T("Seçili alan ölçülecek; yeni kimlik ve bütçe bilgileriyle karar tekrar kontrol edilecek."),
+        RefreshAction.MergeSelected => L.T("Seçili alanın yeni ölçümü birleştirme için uygun; diğer alanların önceki ölçümü korunacak. Kökler yayımdan önce tekrar doğrulanmalı."),
+        RefreshAction.MeasureScope => L.T("Hızlı yenileme için yeterli güvenilir bilgi veya bütçe yok; mevcut tarama kapsamı yeniden ölçülecek."),
+        _ => L.T("Yenileme güvenle sürdürülemiyor; önceki sonuç korunacak.")
     };
     internal RefreshPlan(RefreshAction action,RefreshReason reason,string[] roots,string[] excluded,string path,string[] selectedExcluded,
         long freshBudget=0,long replacementBudget=0,long reservation=0)

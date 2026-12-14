@@ -42,6 +42,25 @@ Removing a recent entry does not delete its reference file. There is no automati
 expiry or reference-folder sweep. Copies in saved references, exports, backups
 and the clipboard remain separate. Managed memory has no guaranteed secure erasure.
 
+## Interface language and theme
+
+The app remembers two things automatically: the interface language (Turkish or English)
+and the colour theme (light or dark). They are stored in `%LOCALAPPDATA%\YerelDisk-ayarlar.json`,
+which holds only a format version, the language and the theme. It never contains folder
+paths, scan results, measurements, caches or other preferences.
+
+- Nothing is written when the app starts. The file is written only after you change the
+  language or the theme, using a temporary file that atomically replaces the old one
+  (the same safeguards as the profile file: local canonical path, no links followed,
+  cloud placeholders refused).
+- If the file is locked, unwritable, unreadable or corrupt, the app continues silently in
+  memory with the Windows language and the light theme; it does not crash and does not
+  touch other files.
+- **Settings → Restore defaults** (Turkish: *Varsayılanlara dön*) returns language and theme
+  to those defaults and deletes this file.
+
+Profiles and recent references contain paths, so they stay separate and opt-in.
+
 ## Optional application records
 
 Inspection starts off and runs only after a user request in Settings. It reads
@@ -76,5 +95,5 @@ record clues for the selected row. Review all artifacts before sharing them.
 
 Explorer opens only on request and does not execute the selected file. Windows
 may manage recent-item/system records separately. Removing the portable folder
-does not remove opted-in preferences, saved references, exports or clipboard data.
+does not remove opted-in preferences, the language/theme file, saved references, exports or clipboard data.
 Use a small synthetic example rather than personal disk dumps for support.

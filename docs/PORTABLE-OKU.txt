@@ -1,10 +1,10 @@
-YerelDisk 1.30.2 — Windows x64 portable package
+YerelDisk 1.31.0 — Windows x64 portable package
 
 1. Extract the entire ZIP to a folder.
 2. Open YerelDisk.exe.
-3. Choose folders and start a scan. The interface is in Turkish.
+3. Choose folders and start a scan. The interface is in Turkish or English (TR / EN button in the sidebar).
 
-The package includes Microsoft .NET 11.0.0. No SDK, Visual Studio, PowerShell
+The package includes Microsoft .NET 11.0.1. No SDK, Visual Studio, PowerShell
 command, or separate runtime installation is required. Keep all extracted
 files together. Windows 11 x64 is the verified target; the app is unsigned.
 Windows may show an unknown-publisher warning. Keep security software enabled.

@@ -68,7 +68,7 @@ internal sealed class NativeDirectory : IDisposable
     // below. Name the cause instead of reporting a link/cloud folder or a moved location.
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern uint QueryDosDeviceW(string deviceName, StringBuilder target, uint maximum);
-    const string SubstMessage = "Takma (SUBST) sürücü izlenmiyor; sürücünün gösterdiği gerçek klasör yolunu seçin.";
+    static string SubstMessage => L.T("Takma (SUBST) sürücü izlenmiyor; sürücünün gösterdiği gerçek klasör yolunu seçin.");
     static bool IsSubstitutedDrive(string expectedPath)
     {
         if (expectedPath.Length < 6 || !expectedPath.StartsWith(@"\\?\", StringComparison.Ordinal)
@@ -86,7 +86,7 @@ internal sealed class NativeDirectory : IDisposable
         uint access = 0x100080u | (parts.Length == 0 && enumerate ? 1u : 0u);
         SafeFileHandle handle = CreateFileW(canonical, access, 7, IntPtr.Zero, 3,
             0x02000000 | 0x00200000 | 0x00100000, IntPtr.Zero);
-        if (handle.IsInvalid) { handle.Dispose(); throw Error("Yerel sürücü açılamadı"); }
+        if (handle.IsInvalid) { handle.Dispose(); throw Error(L.T("Yerel sürücü açılamadı")); }
         NativeDirectory current = new(handle, canonical);
         try
         {
@@ -115,13 +115,13 @@ internal sealed class NativeDirectory : IDisposable
         {
             using NativeDirectory probe = OpenRoot(displayedPath, false);
             if (NativeMetadata.Identity(probe.Handle) != NativeMetadata.Identity(Handle))
-                throw new ScopeChangedException("Gösterilen yol artık taranan klasör kimliğine bağlı değil; tarama durduruldu.");
+                throw new ScopeChangedException(L.T("Gösterilen yol artık taranan klasör kimliğine bağlı değil; tarama durduruldu."));
         }
         catch (ScopeChangedException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            if (!strict) throw new PathUnavailableException("Klasör tarama sırasında silindi veya taşındı; içeriği kısmi olabilir. " + ex.Message);
-            throw new ScopeChangedException("Klasör yolu / kimliği yeniden doğrulanamadı; tarama durduruldu. " + ex.Message);
+            if (!strict) throw new PathUnavailableException(L.T("Klasör tarama sırasında silindi veya taşındı; içeriği kısmi olabilir. ") + ex.Message);
+            throw new ScopeChangedException(L.T("Klasör yolu / kimliği yeniden doğrulanamadı; tarama durduruldu. ") + ex.Message);
         }
     }
 
@@ -136,11 +136,11 @@ internal sealed class NativeDirectory : IDisposable
         {
             using SafeFileHandle probe = parent.OpenRelative(name, true, false);
             if (NativeMetadata.Identity(probe) != NativeMetadata.Identity(Handle))
-                throw new ScopeChangedException("Gösterilen yol artık taranan klasör kimliğine bağlı değil; tarama durduruldu.");
+                throw new ScopeChangedException(L.T("Gösterilen yol artık taranan klasör kimliğine bağlı değil; tarama durduruldu."));
         }
         catch (ScopeChangedException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { throw new PathUnavailableException("Klasör tarama sırasında silindi veya taşındı; içeriği kısmi olabilir. " + ex.Message); }
+        { throw new PathUnavailableException(L.T("Klasör tarama sırasında silindi veya taşındı; içeriği kısmi olabilir. ") + ex.Message); }
     }
 
     public void EnsureLocation() => CheckLocation(allowDeleted: true);
@@ -168,18 +168,18 @@ internal sealed class NativeDirectory : IDisposable
     {
         var attributes = NativeMetadata.Attributes(Handle);
         if ((attributes & FileAttributes.Directory) == 0)
-            throw new ScopeChangedException("Beklenen klasör artık bir klasör değil; tarama durduruldu.");
+            throw new ScopeChangedException(L.T("Beklenen klasör artık bir klasör değil; tarama durduruldu."));
         if ((attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
             throw new ScopeChangedException(IsSubstitutedDrive(ExpectedPath) ? SubstMessage
-                : "Bağlantı veya bulut klasörü izlenmedi; tarama kapsamı korunamadı.");
+                : L.T("Bağlantı veya bulut klasörü izlenmedi; tarama kapsamı korunamadı."));
         StringBuilder path = new(512);
         uint needed = GetFinalPathNameByHandleW(Handle, path, (uint)path.Capacity, 0);
-        if (needed == 0) throw Error("Klasörün gerçek konumu doğrulanamadı");
+        if (needed == 0) throw Error(L.T("Klasörün gerçek konumu doğrulanamadı"));
         if (needed >= path.Capacity)
         {
             path = new StringBuilder(checked((int)needed + 1));
             needed = GetFinalPathNameByHandleW(Handle, path, (uint)path.Capacity, 0);
-            if (needed == 0 || needed >= path.Capacity) throw Error("Klasörün gerçek konumu doğrulanamadı");
+            if (needed == 0 || needed >= path.Capacity) throw Error(L.T("Klasörün gerçek konumu doğrulanamadı"));
         }
         if (!string.Equals(path.ToString().TrimEnd('\\'), ExpectedPath, StringComparison.OrdinalIgnoreCase))
         {
@@ -191,14 +191,14 @@ internal sealed class NativeDirectory : IDisposable
                 VerifyBinding(ExpectedPath[4..], strict: false);
             }
             throw new ScopeChangedException(IsSubstitutedDrive(ExpectedPath) ? SubstMessage
-                : "Tarama sırasında klasörün konumu değişti. Yeni hedef izlenmeden tarama durduruldu.");
+                : L.T("Tarama sırasında klasörün konumu değişti. Yeni hedef izlenmeden tarama durduruldu."));
         }
     }
 
     SafeFileHandle OpenRelative(string name, bool directory, bool enumerate, bool readData = false)
     {
         if (name is "." or ".." || name.Length == 0 || name.IndexOfAny(['\\', '/', ':', '\0']) >= 0)
-            throw new IOException("Tek bileşenli dosya adı bekleniyordu.");
+            throw new IOException(L.T("Tek bileşenli dosya adı bekleniyordu."));
         IntPtr nameBuffer = Marshal.StringToHGlobalUni(name);
         IntPtr stringBuffer = Marshal.AllocHGlobal(Marshal.SizeOf<UnicodeString>());
         bool addedRef = false;
@@ -223,9 +223,9 @@ internal sealed class NativeDirectory : IDisposable
                 file?.Dispose();
                 int error = (int)RtlNtStatusToDosError(status);
                 if (status == unchecked((int)0xC000050B))
-                    throw new ScopeChangedException("Açılış sırasında bağlantı algılandı; hedef izlenmedi.");
-                if (error == 5) throw new UnauthorizedAccessException("Erişim izni yok; taranmadı.");
-                throw new NativePathException("Dosya / klasör açılamadı: " + new Win32Exception(error).Message, error);
+                    throw new ScopeChangedException(L.T("Açılış sırasında bağlantı algılandı; hedef izlenmedi."));
+                if (error == 5) throw new UnauthorizedAccessException(L.T("Erişim izni yok; taranmadı."));
+                throw new NativePathException(L.T("Dosya / klasör açılamadı: ") + new Win32Exception(error).Message, error);
             }
             return file;
         }
@@ -243,7 +243,7 @@ internal sealed class NativeDirectory : IDisposable
         try
         {
             if (expectedId.HasValue && expectedId != 0 && NativeMetadata.Identity(handle).Id != expectedId.Value)
-                throw new ScopeChangedException("Klasör kimliği tarama sırasında değişti; yeni hedef izlenmedi.");
+                throw new ScopeChangedException(L.T("Klasör kimliği tarama sırasında değişti; yeni hedef izlenmedi."));
             return new NativeDirectory(handle, ExpectedPath + "\\" + name);
         }
         catch { handle.Dispose(); throw; }
@@ -266,24 +266,24 @@ internal sealed class NativeDirectory : IDisposable
                 if (!GetFileInformationByHandleEx(Handle, restart ? 11 : 10, buffer, bufferSize))
                 {
                     if (Marshal.GetLastWin32Error() == 18) yield break; // ERROR_NO_MORE_FILES
-                    throw Error("Klasör içeriği tanıtıcı üzerinden okunamadı");
+                    throw Error(L.T("Klasör içeriği tanıtıcı üzerinden okunamadı"));
                 }
                 restart = false;
                 int offset = 0;
                 while (true)
                 {
-                    if (offset < 0 || offset > bufferSize - 104) throw new IOException("Geçersiz klasör üstverisi.");
+                    if (offset < 0 || offset > bufferSize - 104) throw new IOException(L.T("Geçersiz klasör üstverisi."));
                     IntPtr row = IntPtr.Add(buffer, offset);
                     int next = Marshal.ReadInt32(row, 0), nameLength = Marshal.ReadInt32(row, 60);
                     if (nameLength < 0 || (nameLength & 1) != 0 || nameLength > bufferSize - offset - 104)
-                        throw new IOException("Geçersiz dosya adı üstverisi.");
+                        throw new IOException(L.T("Geçersiz dosya adı üstverisi."));
                     string name = Marshal.PtrToStringUni(IntPtr.Add(row, 104), nameLength / 2)!;
                     if (name is not ("." or ".."))
                         yield return new NativeEntry(name, Math.Max(0, Marshal.ReadInt64(row, 40)),
                             SafeFileTime(Marshal.ReadInt64(row, 24)),
                             (FileAttributes)Marshal.ReadInt32(row, 56), unchecked((ulong)Marshal.ReadInt64(row, 96)));
                     if (next == 0) break;
-                    if (next < 104 || next > bufferSize - offset) throw new IOException("Geçersiz klasör kayıt aralığı.");
+                    if (next < 104 || next > bufferSize - offset) throw new IOException(L.T("Geçersiz klasör kayıt aralığı."));
                     offset += next;
                 }
             }

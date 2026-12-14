@@ -15,7 +15,7 @@ public partial class DetailsWindow : Window
     }
     void CopyText(object sender, RoutedEventArgs e)
     {
-        try { Clipboard.SetText(details.FullText); CopyState.Text = "Tam metin kopyalandı."; }
+        try { Clipboard.SetText(details.FullText); CopyState.Text = L.T("Tam metin kopyalandı."); }
         catch (Exception ex) { CopyState.Text = ex.Message; }
     }
     void CloseWindow(object sender, RoutedEventArgs e) => Close();

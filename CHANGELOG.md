@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.31.0 — Unreleased
+
+This collects the local 1.30.3 audit fixes (never a separate GitHub release), the move to
+.NET 11.0.1 and the English interface since 1.30.2.
+
+### Interface language and theme
+
+- The interface is available in Turkish and English. The Turkish text is the catalog key;
+  `Kaynak/Core/Localization/en.json` (about 1,100 entries, embedded) holds the English text, and a missing
+  entry falls back to Turkish. The **TR / EN** button in the sidebar rebuilds the window for the same
+  view model, so the scan result, selection and session lists are kept. Numbers, percent and dates follow
+  one culture pair (tr-TR or en-US).
+- Language and colour theme are remembered in `%LOCALAPPDATA%\YerelDisk-ayarlar.json` (version,
+  language, theme). The file is written only when the user changes one of them, never at start-up, never
+  holds paths or scan data, and failures are silent (the session continues in memory). *Restore defaults*
+  returns both to the defaults and deletes the file. Profiles and recent references stay opt-in.
+- Known limits: texts already stored in a result (for example scan warnings) keep the language they were
+  written in until the next measurement; the English translation has not been reviewed by a native speaker.
+- English texts agree with their counts ("1 root", "2 roots", "was" / "were"): the catalog uses a `{i?one~other}`
+  marker that `L.F` resolves, and a test rejects a plural noun after a count without one.
+
+### Audit fixes (Gemini findings verified by Claude)
+
+- Closing the window while a scan starts from Settings no longer throws `ObjectDisposedException`.
+- A sibling skipped inside a case-sensitive folder keeps its row; a drive root's name is never empty;
+  collected application records stay readable when the read budget is exhausted; size and percent
+  boundaries are consistent (1,024.00 KiB, 0.0%, 100.0%).
+- A damaged profile file can be switched off with *Remember*; CSV files are written atomically and the
+  header notes are independent of filters; refresh counters accumulate; changed-folder lookup uses a
+  hash set; file standard information is read only when needed; the reference library checks cloud and
+  recall attributes like the profile store.
+
+### Platform
+
+- The portable package includes .NET 11.0.1 (it was 11.0.0). `global.json` still selects SDK 11.0.100 or
+  a later patch in that band.
+
+### Tests
+
+- New suites: Localization, LocalizationUi, Appearance (Normal) and AppearanceNative (Native). Local source
+  runs passed 1,732 Normal and 213 Native checks (1,945 across 51 suites).
+
 ## 1.30.2 — 2026-12-12
 
 This collects the local 1.30.0, 1.30.1 and 1.30.2 changes since 1.29.4. Those local

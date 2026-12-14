@@ -2,7 +2,7 @@
 
 Use Windows x64 and the .NET SDK selected by `global.json`: 11.0.100 or a later
 patch in that feature band. The SDK needs WindowsDesktop reference assemblies.
-The portable release includes .NET 11.0.0 so users need no SDK/runtime install.
+The portable release includes .NET 11.0.1 so users need no SDK/runtime install.
 
 ## Developer build
 
@@ -61,7 +61,7 @@ $package = Get-Content .\artifacts\package.json -Raw | ConvertFrom-Json
 .\Kaynak\Dogrula.ps1 -All -PublishedProductDirectory $package.Package
 ```
 
-The runner matches all 80 current production source/config files against the
+The runner matches all 83 current production source/config files against the
 package's `SOURCE-SHA256SUMS.csv` and checks referenced application DLL hashes.
 Checksums assume a trusted source and local build chain; they are not signatures
 or provenance attestations. The test host needs an SDK. A hands-on test on a
@@ -79,9 +79,9 @@ Windows CI publishes a portable package, then tests those DLLs. Native suites ar
 available through manual workflow input. CI artifacts expire and are not GitHub
 Releases. A local run does not establish that an unrun GitHub workflow passed.
 
-Before publishing `v1.30.2`, extract the final ZIP to an empty folder and check
+Before publishing `v1.31.0`, extract the final ZIP to an empty folder and check
 startup, a small scan, F6, CSV and closing. Also check the first pushed CI result.
-Upload **only** `YerelDisk-1.30.2-win-x64.zip` and `SHA256SUMS.txt` to the Release.
+Upload **only** `YerelDisk-1.31.0-win-x64.zip` and `SHA256SUMS.txt` to the Release.
 Keep the README preparation notice and the changelog's Unreleased marker until
 publication is authorized. Remove the notice and add the actual release date
 when the version becomes available; do not imply it was published during preparation.

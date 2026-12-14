@@ -2,7 +2,11 @@
 
 A local disk space analyzer for Windows. Find large folders and files, compare
 folder measurements over time, and explore what recognized folders may contain.
-**The interface is in Turkish. Review candidates are experimental.**
+**The interface is available in Turkish and English. Review candidates are experimental.**
+
+> **1.31.0 is in preparation** (English interface, remembered language and theme,
+> the 1.30.3 audit fixes and .NET 11.0.1). Until it is published, the latest
+> release is 1.30.2 with .NET 11.0.0.
 
 **[Download for Windows x64 → Releases](https://github.com/Cosmosprey/YerelDisk/releases/latest)**
 
@@ -11,12 +15,12 @@ Download a new portable package to update it.
 
 ## Download and run
 
-1. Download **YerelDisk-1.30.2-win-x64.zip** from Releases. GitHub's **Source code**
+1. Download **YerelDisk-1.31.0-win-x64.zip** from Releases. GitHub's **Source code**
    ZIP is for developers and requires a build.
 2. Extract the **entire ZIP** to a folder.
 3. Open **YerelDisk.exe**, choose folders, and start a scan.
 
-The portable package includes **.NET 11.0.0**. No SDK, Visual Studio, PowerShell
+The portable package includes **.NET 11.0.1**. No SDK, Visual Studio, PowerShell
 command, or separate runtime installation is required. Keep all package files
 together. The app uses standard user permissions and reports inaccessible paths.
 
@@ -31,6 +35,10 @@ download integrity and does not establish publisher identity.
 - Select multiple local roots and exclude specific subfolders.
 - Browse folders and retained large files with search, sorting, light/dark themes,
   and a disk-space distribution view. Unknown sizes stay below measured sizes.
+- Switch the interface between Turkish and English with the **TR / EN** button in
+  the sidebar (the first start follows the Windows display language). The switch
+  keeps the scan result, selection and session lists. The English text is a
+  translation of the Turkish original and has not been reviewed by a native speaker.
 - Scan metadata in parallel, with bounded verification and targeted repair of
   changes discovered during a scan.
 - Save a compressed folder-measurement reference and compare a later scan of the
@@ -62,9 +70,19 @@ scans read names, paths, sizes, timestamps and file-system metadata without
 reading file contents. File-system links and cloud placeholders are not followed.
 CSV, clipboard, Explorer and reference-file actions require a user request.
 
-Most preferences are session-only. Explicit **Remember** options can store scan
-profiles and reference preferences locally. Loading a reference reads that
-selected measurement file. References, CSV, preference files and copied details
+Most preferences are session-only. Two exceptions are stored locally:
+
+- **Interface language and colour theme** are remembered automatically, but only
+  when you change them: the app writes `%LOCALAPPDATA%\YerelDisk-ayarlar.json`
+  (version, language, theme). Nothing is written when the app starts, and the file
+  never holds folder paths, scan data or caches. If it cannot be written or read,
+  the app continues in memory with the Windows language and the light theme.
+  **Settings → Restore defaults** (Turkish: *Varsayılanlara dön*) returns language and theme to the defaults and
+  deletes that file.
+- Explicit **Remember** options can store scan profiles and reference preferences
+  locally. These contain paths, so they stay opt-in and separate.
+
+Loading a reference reads that selected measurement file. References, CSV, preference files and copied details
 can contain private paths; review them before sharing. [Privacy and data scope](docs/PRIVACY.md).
 
 **A review match is not proof of non-use or safe deletion.** Large size, old age,
@@ -104,8 +122,8 @@ band) and the WindowsDesktop references. The ready-to-run package needs no SDK.
 
 Normal builds/tests disable external package sources. The explicit publish
 command downloads Microsoft's runtime packs from nuget.org when missing.
-Development downloads are separate from app activity. Local source runs passed 1,609 Normal and
-195 Native checks (1,804 across 47 suites); CI runs the 1,609 Normal checks against the
+Development downloads are separate from app activity. Local source runs passed 1,732 Normal and
+213 Native checks (1,945 across 51 suites); CI runs the 1,732 Normal checks against the
 published DLLs. Counts describe checks, not independent use cases or real-world accuracy.
 [Coverage and limits](Dogrulama/Guncel/README.md).
 

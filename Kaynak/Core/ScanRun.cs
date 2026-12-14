@@ -62,7 +62,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
             // Anchor BEFORE the first callback. Later lookups use only this object and its descendants.
             anchor = NativeDirectory.OpenRoot(rootPath);
             if (policy != null && NativeMetadata.Identity(anchor.Handle) != policy.RootIdentity)
-                throw new ScopeChangedException("Seçilen kökün kimliği değişti; yeni kök izlenmedi.");
+                throw new ScopeChangedException(L.T("Seçilen kökün kimliği değişti; yeni kök izlenmedi."));
             result.Root.ObservedId = NativeMetadata.Identity(anchor.Handle).Id;
             ScanNode root = new(result.Root, null, anchor, "");
             nodes.Add(root);
@@ -79,7 +79,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                 {
                     for (int i = 1; i < workerCount; i++)
                     {
-                        Thread thread = new(Worker) { IsBackground = true, Name = "YerelDisk tarama " + i };
+                        Thread thread = new(Worker) { IsBackground = true, Name = "YerelDisk scan " + i };
                         thread.Start();
                         threads.Add(thread);
                     }
@@ -230,7 +230,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                 if (!ownStreams.StreamsKnown)
                 {
                     Interlocked.Increment(ref result.UnknownAllocation);
-                    Issue(folder, folder.Path, "Klasörün kendi veri akışları ölçülemedi: " + ownStreams.StreamError);
+                    Issue(folder, folder.Path, L.T("Klasörün kendi veri akışları ölçülemedi: ") + ownStreams.StreamError);
                     if (policy != null) folder.Measurement = MeasurementState.Partial;
                 }
             }
@@ -292,7 +292,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
             {
                 if ((attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
                 {
-                    Issue(folder, entryPath, "Klasör bağlantısı / bulut yer tutucusu; izlenmedi.");
+                    Issue(folder, entryPath, L.T("Klasör bağlantısı / bulut yer tutucusu; izlenmedi."));
                     if (policy != null) UnknownChild(folder, entryPath);
                     return;
                 }
@@ -322,7 +322,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
             uint volume = 0; ulong id = 0;
             if ((attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
             {
-                const string warning = "Bağlantı / bulut dosyası: içerik açılmadı, akışlar ve ayrılan alan ölçülmedi.";
+                string warning = L.T("Bağlantı / bulut dosyası: içerik açılmadı, akışlar ve ayrılan alan ölçülmedi.");
                 hint = " " + warning;
                 Issue(folder, entryPath, warning);
                 Interlocked.Increment(ref result.UnknownAllocation);
@@ -335,9 +335,9 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                     using SafeFileHandle handle = directory.OpenFile(entry.Name);
                     var metadata = NativeMetadata.Read(handle, namedStreams);
                     if ((metadata.Attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
-                        throw new ScopeChangedException("Dosya açılış sırasında bağlantı / bulut yer tutucusuna dönüştü.");
+                        throw new ScopeChangedException(L.T("Dosya açılış sırasında bağlantı / bulut yer tutucusuna dönüştü."));
                     if (entry.Id != 0 && metadata.Id != entry.Id)
-                        throw new ScopeChangedException("Dosya kimliği tarama sırasında değişti; yeni dosya izlenmedi.");
+                        throw new ScopeChangedException(L.T("Dosya kimliği tarama sırasında değişti; yeni dosya izlenmedi."));
                     size = metadata.Size;
                     volume = metadata.Volume; id = metadata.Id;
                     allocated = metadata.Allocated;
@@ -346,8 +346,8 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                     if (!metadata.StreamsKnown)
                     {
                         Interlocked.Increment(ref result.UnknownAllocation);
-                        hint += " Ek veri akışları ölçülemedi; boyut kısmi olabilir.";
-                        Issue(folder, entryPath, "Veri akışları ölçülemedi: " + metadata.StreamError);
+                        hint += L.T(" Ek veri akışları ölçülemedi; boyut kısmi olabilir.");
+                        Issue(folder, entryPath, L.T("Veri akışları ölçülemedi: ") + metadata.StreamError);
                         if (policy != null) { unverified = true; folder.Measurement = MeasurementState.Partial; RememberUnsafe(folder, entryPath); }
                     }
                     hardLinked = metadata.Links > 1;
@@ -371,18 +371,18 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                 {
                     allocated = null; unverified = true; id = 0;
                     Uncertain(folder, entryPath, ex.Message, true);
-                    hint += " Listeleme sırasında gözlenen boyut; dosya kimliği / ölçümü doğrulanamadı.";
+                    hint += L.T(" Listeleme sırasında gözlenen boyut; dosya kimliği / ölçümü doğrulanamadı.");
                 }
                 catch (ScopeChangedException) { throw; }
                 catch (Exception ex) when (DiskScanner.IsFileError(ex))
                 {
                     Interlocked.Increment(ref result.UnknownAllocation);
-                    Issue(folder, entryPath, "Ayrılan alan / akışlar ölçülemedi: " + ex.Message);
+                    Issue(folder, entryPath, L.T("Ayrılan alan / akışlar ölçülemedi: ") + ex.Message);
                     if (policy != null)
                     {
                         unverified = true; folder.Measurement = MeasurementState.Partial; RememberUnsafe(folder, entryPath);
                         if (ShouldRetry(ex)) RequestRetry(folder);
-                        hint += " Listeleme boyutu; ek veri akışları ve güncellik doğrulanamadı.";
+                        hint += L.T(" Listeleme boyutu; ek veri akışları ve güncellik doğrulanamadı.");
                     }
                 }
             }
@@ -396,7 +396,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
             }
             if (policy != null)
             {
-                if (extraStreams > 0) hint += $" {extraStreams:N0} ek veri akışı ({extraStreamBytes:N0} bayt) boyuta dahil.";
+                if (extraStreams > 0) hint += L.F(" {0:N0} ek veri akışı ({1:N0} bayt) boyuta dahil.", extraStreams, extraStreamBytes);
                 node.Files.Add(new(entry.Name, size, allocated, entry.Modified, volume, id, hardLinked,
                     extraStreams, extraStreamBytes, unverified, hint));
                 return;
@@ -404,7 +404,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
             // Once the heap is full, files no larger than its smallest entry skip the lock.
             if (size > Interlocked.Read(ref heapFloor))
             {
-                if (extraStreams > 0) hint += $" {extraStreams:N0} ek veri akışı ({extraStreamBytes:N0} bayt) boyuta dahil.";
+                if (extraStreams > 0) hint += L.F(" {0:N0} ek veri akışı ({1:N0} bayt) boyuta dahil.", extraStreams, extraStreamBytes);
                 FileEntry item = new(entryPath, size, allocated, entry.Modified, hardLinked, hint, extraStreams, extraStreamBytes, unverified);
                 lock (largest)
                 {
@@ -512,13 +512,19 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
     {
         if (retry) RequestRetry(folder);
         folder.Measurement = MeasurementState.Partial;
-        RememberUnsafe(folder, path); Issue(folder, path, "Ölçüm doğrulanamadı: " + reason);
+        RememberUnsafe(folder, path); Issue(folder, path, L.T("Ölçüm doğrulanamadı: ") + reason);
     }
-    void UnknownChild(FolderEntry parent, string path)
+    // Gemini 1.30.3: match case-sensitive sibling paths with Ordinal and return the target entry.
+    FolderEntry UnknownChild(FolderEntry parent, string path)
     {
-        if (!parent.Children.Any(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
-            parent.Children.Add(new(path, parent) { Measurement = MeasurementState.Unknown });
+        var child = parent.Children.FirstOrDefault(f => f.Path.Equals(path, StringComparison.Ordinal));
+        if (child == null)
+        {
+            child = new(path, parent) { Measurement = MeasurementState.Unknown };
+            parent.Children.Add(child);
+        }
         parent.Measurement = MeasurementState.Partial; RememberUnsafe(parent, path);
+        return child;
     }
 
     void VerifyAnchor()

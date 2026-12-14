@@ -20,7 +20,7 @@ static class RecoveryTests
     {
         output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
         fixtures = Path.Combine(output, "fixtures-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(fixtures);
-        foreach (Action test in new Action[] { Fingerprint, Stable, EntryIdentity, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
+        foreach (Action test in new Action[] { Fingerprint, Stable, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
         {
             if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
             try { test(); }
@@ -89,6 +89,52 @@ static class RecoveryTests
                 Check(retained.Single().Unverified && result.UnverifiedPaths.Contains(Path.Combine(root,"file.bin")), "Changed file's listing observation is explicitly unverified");
             }
         }
+    }
+    // Gemini 1.30.3 (Opt-1): verify NTFS FileStreamInfo fast path and FileStandardInfo fallback agree across edge file/folder types.
+    static void MetadataStreamsAndFallback()
+    {
+        string root = Dir("metadata-streams");
+        Data(root, "empty.bin", 0);
+        Data(root, "resident.bin", 50);
+        Data(root, "cluster.bin", 4096);
+        string sparse = Path.Combine(root, "sparse.bin");
+        using (var fs = new FileStream(sparse, FileMode.Create, FileAccess.ReadWrite))
+        {
+            if (!DeviceIoControl(fs.SafeFileHandle, 0x000900C4, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            fs.SetLength(2 * 1024 * 1024);
+        }
+        string withAds = Path.Combine(root, "ads.bin");
+        File.WriteAllBytes(withAds, new byte[500]);
+        using (var s1 = new FileStream(withAds + ":extra", FileMode.Create, FileAccess.Write)) s1.Write(new byte[10_000]);
+        using (var s2 = new FileStream(withAds + ":zero", FileMode.Create, FileAccess.Write)) { }
+        string emptyDir = Path.Combine(root, "empty-dir"); Directory.CreateDirectory(emptyDir);
+        string adsDir = Path.Combine(root, "ads-dir"); Directory.CreateDirectory(adsDir);
+        using (var ds = new FileStream(adsDir + ":dir-extra", FileMode.Create, FileAccess.Write)) ds.Write(new byte[8192]);
+
+        using var dir = NativeDirectory.OpenRoot(root);
+        FileMetadata ReadFile(string name, bool streams) { using var h = dir.OpenFile(name); return NativeMetadata.Read(h, streams); }
+        FileMetadata ReadDir(string name, bool streams) { using var d = dir.OpenDirectory(name, null); return NativeMetadata.Read(d.Handle, streams); }
+
+        var emptyOn = ReadFile("empty.bin", true); var emptyOff = ReadFile("empty.bin", false);
+        var resOn = ReadFile("resident.bin", true); var resOff = ReadFile("resident.bin", false);
+        var cluOn = ReadFile("cluster.bin", true); var cluOff = ReadFile("cluster.bin", false);
+        var spOn = ReadFile("sparse.bin", true); var spOff = ReadFile("sparse.bin", false);
+        var adsOn = ReadFile("ads.bin", true); var adsOff = ReadFile("ads.bin", false);
+        Check(emptyOn is { Size: 0, Allocated: 0, StreamsKnown: true } && emptyOff is { Size: 0, Allocated: 0, StreamsKnown: true }
+            && resOn.Size == 50 && resOn.Allocated == resOff.Allocated && resOn.StreamsKnown
+            && cluOn is { Size: 4096, Allocated: 4096, StreamsKnown: true } && cluOff is { Size: 4096, Allocated: 4096, StreamsKnown: true }
+            && spOn is { Size: 2 * 1024 * 1024, Allocated: 0, StreamsKnown: true } && spOff is { Size: 2 * 1024 * 1024, Allocated: 0, StreamsKnown: true }
+            && adsOn is { Size: 10_500, ExtraStreams: 2, ExtraStreamBytes: 10_000, StreamsKnown: true } && adsOff is { Size: 500, ExtraStreams: 0, StreamsKnown: true },
+            "NativeMetadata.Read agrees between FileStreamInfo fast path and FileStandardInfo fallback across empty, resident, cluster, sparse and ADS files");
+
+        var eDirOn = ReadDir("empty-dir", true); var eDirOff = ReadDir("empty-dir", false);
+        var aDirOn = ReadDir("ads-dir", true); var aDirOff = ReadDir("ads-dir", false);
+        Check(eDirOn is { Size: 0, Allocated: 0, ExtraStreams: 0, StreamsKnown: true }
+            && eDirOff is { Size: 0, Allocated: 0, ExtraStreams: 0, StreamsKnown: true }
+            && aDirOn is { Size: 8192, ExtraStreams: 1, ExtraStreamBytes: 8192, StreamsKnown: true } && aDirOn.Allocated >= 8192
+            && aDirOff is { Size: 0, Allocated: 0, ExtraStreams: 0, StreamsKnown: true },
+            "NativeMetadata.Read handles empty directories and directory alternate streams without FileStandardInfo overhead");
     }
     static void Growth()
     {
@@ -186,6 +232,84 @@ static class RecoveryTests
         Check(result.Root.Children.Single(f => f.Path == child).Measurement == MeasurementState.Unknown, "Skipped junction appears as an unknown-size folder, not an empty folder");
         Check(result.Root.Children.Single(f => f.Path == child).LastObservedBytes == 17, "Unknown replacement retains the prior observed size without treating it as current");
         Check(result.CanUsePath(Path.Combine(root, "moved", "old.bin")) && !result.CanUsePath(child), "Only unverified junction path is blocked after successful restabilization");
+    }
+    // Gemini 1.30.3 (K2): case-sensitive siblings keep distinct Unknown rows and preserve LastObservedBytes on the skipped sibling.
+    static void CaseSensitiveSiblings()
+    {
+        // Always-run engine check (independent of fsutil availability): UnknownChild matches with Ordinal and returns the target child.
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        string unitRoot = Dir("cs-unit");
+        var run = new ScanRun(unitRoot, null, CancellationToken.None, 10, []);
+        var parent = new FolderEntry(unitRoot, null);
+        var upper = new FolderEntry(Path.Combine(unitRoot, "DATA"), parent) { LogicalBytes = 300 };
+        parent.Children.Add(upper);
+        var unknownChild = typeof(ScanRun).GetMethod("UnknownChild", flags)!;
+        object? returned = unknownChild.Invoke(run, [parent, Path.Combine(unitRoot, "data")]);
+        var lower = parent.Children.SingleOrDefault(c => c.Name == "data");
+        Check(parent.Children.Count == 2 && lower is { Measurement: MeasurementState.Unknown }
+            && ReferenceEquals(returned, lower) && ReferenceEquals(unknownChild.Invoke(run, [parent, Path.Combine(unitRoot, "data")]), lower),
+            "UnknownChild uses Ordinal path comparison and returns the skipped sibling entry");
+
+        static string Long(string p) => p.StartsWith(@"\\?\", StringComparison.Ordinal) ? p : @"\\?\" + p;
+        static bool EnableCaseSensitive(string dir, out string msg)
+        {
+            var start = new ProcessStartInfo("fsutil.exe", $"file setCaseSensitiveInfo \"{dir}\" enable")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using var process = Process.Start(start)!;
+            msg = (process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd()).Trim();
+            process.WaitForExit(20000);
+            if (process.ExitCode != 0) return false;
+            string probeLower = Long(Path.Combine(dir, ".cs-probe")), probeUpper = Long(Path.Combine(dir, ".cs-PROBE"));
+            Directory.CreateDirectory(probeLower); Directory.CreateDirectory(probeUpper);
+            bool enabled = Directory.EnumerateFileSystemEntries(Long(dir)).Count() == 2;
+            if (Directory.Exists(probeLower)) Directory.Delete(probeLower);
+            if (Directory.Exists(probeUpper)) Directory.Delete(probeUpper);
+            return enabled;
+        }
+        foreach (var (variant, healthy, skipped) in new[] { ("cs-1", "data", "DATA"), ("cs-2", "DATA", "data") })
+        {
+            string root = Dir(variant);
+            if (!EnableCaseSensitive(root, out string msg)) { log.Add("INFO CaseSensitiveSiblings: fsutil unavailable: " + msg); return; }
+            string healthyDir = Long(Path.Combine(root, healthy));
+            string skippedDir = Long(Path.Combine(root, skipped));
+            Directory.CreateDirectory(healthyDir);
+            File.WriteAllBytes(Path.Combine(healthyDir, "f.bin"), new byte[300]);
+            Directory.CreateDirectory(skippedDir);
+            File.SetAttributes(skippedDir, FileAttributes.Directory | FileAttributes.Offline);
+            try
+            {
+                var result = Scan([root]);
+                var skippedRow = result.Root.Children.SingleOrDefault(c => c.Name == skipped);
+                var healthyRow = result.Root.Children.SingleOrDefault(c => c.Name == healthy);
+                Check(skippedRow is { Measurement: MeasurementState.Unknown } && healthyRow is { LogicalBytes: 300 },
+                    $"Case-sensitive sibling keeps skipped '{skipped}' row alongside healthy '{healthy}'");
+            }
+            finally { File.SetAttributes(skippedDir, FileAttributes.Directory); }
+        }
+        string refreshRoot = Dir("cs-refresh");
+        if (!EnableCaseSensitive(refreshRoot, out string refreshMsg)) { log.Add("INFO CaseSensitiveSiblings refresh: fsutil unavailable: " + refreshMsg); return; }
+        string upperDir = Long(Path.Combine(refreshRoot, "DATA"));
+        string lowerDir = Long(Path.Combine(refreshRoot, "data"));
+        string otherDir = Long(Path.Combine(refreshRoot, "zzz"));
+        Directory.CreateDirectory(upperDir); File.WriteAllBytes(Path.Combine(upperDir, "a.bin"), new byte[300]);
+        Directory.CreateDirectory(lowerDir); File.WriteAllBytes(Path.Combine(lowerDir, "b.bin"), new byte[500]);
+        Directory.CreateDirectory(otherDir); File.WriteAllBytes(Path.Combine(otherDir, "c.bin"), new byte[100]);
+        bool marked = false;
+        try
+        {
+            var refreshed = Scan([refreshRoot], p =>
+            {
+                if (!marked && p.Current.Contains("Doğrulama: " + refreshRoot))
+                { marked = true; File.SetAttributes(lowerDir, FileAttributes.Directory | FileAttributes.Offline); }
+            });
+            var skippedRow = refreshed.Root.Children.SingleOrDefault(c => c.Name == "data");
+            var healthyRow = refreshed.Root.Children.SingleOrDefault(c => c.Name == "DATA");
+            var otherRow = refreshed.Root.Children.SingleOrDefault(c => c.Name == "zzz");
+            Check(refreshed.RetryCount >= 1 && skippedRow is { Measurement: MeasurementState.Unknown, LastObservedBytes: 500 }
+                && healthyRow is { LogicalBytes: 300, LastObservedBytes: null } && otherRow is { LastObservedBytes: null },
+                "Refresh preserves LastObservedBytes on the skipped case-sensitive sibling without corrupting neighbors");
+        }
+        finally { File.SetAttributes(lowerDir, FileAttributes.Directory); }
     }
     static void HardLinks()
     {
@@ -310,4 +434,7 @@ static class RecoveryTests
     sealed class Progress(Action<ScanProgress> action) : IProgress<ScanProgress> { public void Report(ScanProgress value) => action(value); }
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool CreateHardLinkW(string name, string existing, nint security);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code, IntPtr inBuf, int inSize, IntPtr outBuf, int outSize, out int returned, IntPtr overlapped);
 }

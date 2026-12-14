@@ -32,8 +32,8 @@ internal static class ComparisonInspection
             && (path.Length == parent.Length || parent.EndsWith('\\') || path[parent.Length] == '\\');
 
     internal static string Hint(ScanResult scan, FolderChange? change)
-        => change == null ? "Ana listede incelemek için bir fark satırı seçin."
-            : change.After == null ? "Son ölçüm doğrulanamadı; bu satırdan ana listeye geçiş kapalı."
-            : Resolve(scan, change) == null ? "Klasör son ölçümde yok veya doğrulanamadı; ana listede açılamaz."
-            : "Ana listedeki tarama sonucuna geçer; yeniden tarama yapmaz.";
+        => change == null ? L.T("Ana listede incelemek için bir fark satırı seçin.")
+            : change.After == null ? L.T("Son ölçüm doğrulanamadı; bu satırdan ana listeye geçiş kapalı.")
+            : Resolve(scan, change) == null ? L.T("Klasör son ölçümde yok veya doğrulanamadı; ana listede açılamaz.")
+            : L.T("Ana listedeki tarama sonucuna geçer; yeniden tarama yapmaz.");
 }

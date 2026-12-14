@@ -1,4 +1,4 @@
-﻿#requires -Version 7.0
+#requires -Version 7.0
 [CmdletBinding()]
 param([string[]]$Only, [switch]$KeepWork, [ValidateRange(10,600)][int]$TimeoutSeconds=120)
 $ErrorActionPreference='Stop'
@@ -27,9 +27,8 @@ function Get-ProductionHashes {
 } | Sort-Object Path)
 }
 $source=Get-ProductionHashes
-$installed=@('YerelDisk.exe','YerelDisk.dll','YerelDisk.deps.json','YerelDisk.runtimeconfig.json','YerelDisk.Core.dll','YerelDisk.Core.deps.json','YerelDisk.Application.dll','YerelDisk.Application.deps.json') | Where-Object { Test-Path -LiteralPath (Join-Path $disk $_) } | ForEach-Object { [pscustomobject]@{Path=$_;SHA256=(Get-FileHash -LiteralPath (Join-Path $disk $_)).Hash} }
+$installed=@('YerelDisk.exe','YerelDisk.dll','YerelDisk.deps.json','YerelDisk.runtimeconfig.json','YerelDisk.Core.dll','YerelDisk.Core.deps.json','YerelDisk.Application.dll','YerelDisk.Application.deps.json') | ForEach-Object { [pscustomobject]@{Path=$_;SHA256=(Get-FileHash -LiteralPath (Join-Path $disk $_)).Hash} }
 $source | Export-Csv (Join-Path $run 'source-SHA256.csv') @CsvOptions -Encoding UTF8
-$installed = @($installed | Where-Object { $null -ne $_ })
 $installed | Export-Csv (Join-Path $run 'installed-SHA256.csv') @CsvOptions -Encoding UTF8
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Catalog.psd1') -Destination (Join-Path $run 'catalog-snapshot.psd1')
 $harness=Get-ValidationHarnessHashes $validation

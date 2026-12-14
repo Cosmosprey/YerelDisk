@@ -23,12 +23,20 @@ public partial class MainWindow : Window
     bool wheelQueued;
     object? lastSelection;
     ReferenceLibrary? referenceLibrary;
-    readonly Lazy<ScanProfiles> scanProfiles = new(ScanProfiles.LoadDefault);
-    public MainWindow() : this(new WorkspaceViewModel()) { }
-    internal MainWindow(WorkspaceViewModel model)
+    Lazy<ScanProfiles> scanProfiles = new(ScanProfiles.LoadDefault);
+    // Claude 1.31.0 (language branch): language + colour theme are the only remembered preferences (see AppearancePreferences).
+    // A window created without a store keeps them in memory only, so tests and tools never touch %LocalAppData%.
+    readonly AppearancePreferences preferences;
+    public MainWindow() : this(new WorkspaceViewModel(), AppearancePreferences.LoadDefault()) { }
+    internal MainWindow(WorkspaceViewModel model, AppearancePreferences? preferences = null)
     {
         Model = model;
+        this.preferences = preferences ?? AppearancePreferences.None();
         InitializeComponent();
+        if (this.preferences.Dark) SetTheme(true);
+        // Claude 1.31.0 (language pilot): the version card carries the live version number, so its text is built in code.
+        if (VersionCard.Child is TextBlock card && typeof(MainWindow).Assembly.GetName().Version is { } version)
+            card.Text = L.F("YERELDİSK\nSürüm {0}", $"{version.Major}.{version.Minor}.{version.Build}");
         DataContext = Model;
         initialized = true;
         Model.PropertyChanged += ModelChanged;
@@ -71,7 +79,7 @@ public partial class MainWindow : Window
         {
             var column = new DataGridTemplateColumn
             {
-                Header = title, SortMemberPath = key, CellTemplate = (DataTemplate)FindResource(template), MinWidth = minimum,
+                Header = L.T(title), SortMemberPath = key, CellTemplate = (DataTemplate)FindResource(template), MinWidth = minimum,
                 Width = stars > 0 ? new DataGridLength(stars, DataGridLengthUnitType.Star) : new DataGridLength(minimum),
                 SortDirection = Model.SortKey == key ? Model.SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending : null
             };
@@ -87,7 +95,7 @@ public partial class MainWindow : Window
             DataGridColumn column = Model.View == WorkspaceView.Folders && key == "Name"
                 ? new DataGridTemplateColumn { CellTemplate = (DataTemplate)FindResource("FolderNameTemplate") }
                 : new DataGridTextColumn { Binding = new Binding(".") { Converter = converter, ConverterParameter = key }, ElementStyle = textStyle };
-            column.Header = title; column.SortMemberPath = key;
+            column.Header = key == "Count" ? L.C("Sayı sütunu", title) : L.T(title); column.SortMemberPath = key; // "Dosya" is a file name in the Files view but a file count here
             column.Width = fill ? new DataGridLength(1, DataGridLengthUnitType.Star) : new DataGridLength(width);
             column.MinWidth = fill ? width : 70;
             column.SortDirection = Model.SortKey == key ? Model.SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending : null;
@@ -139,6 +147,8 @@ public partial class MainWindow : Window
     async void StartScan(object sender, RoutedEventArgs e)
     {
         if (Model.IsSettings) await NavigateAsync(WorkspaceView.Folders);
+        // Gemini 1.30.3: window close during NavigateAsync disposes the model before ScanAsync runs.
+        if (closing || allowClose || Model.IsDisposed) return;
         await Model.ScanAsync(); ConfigureColumns();
         if (Model.View == WorkspaceView.Folders) FoldersNav.IsChecked = true;
     }
@@ -146,11 +156,17 @@ public partial class MainWindow : Window
     async void Remeasure(object sender, RoutedEventArgs e)
     {
         if (Model.IsSettings) await NavigateAsync(WorkspaceView.Folders);
+        // Gemini 1.30.3: window close during NavigateAsync disposes the model before RemeasureAsync runs.
+        if (closing || allowClose || Model.IsDisposed) return;
         await Model.RemeasureAsync(); ConfigureColumns();
         if (Model.View == WorkspaceView.Folders) FoldersNav.IsChecked = true;
     }
     async void RefreshSelected(object sender, RoutedEventArgs e)
-    { await Model.RefreshSelectedAsync(); ConfigureColumns(); }
+    {
+        // Gemini 1.30.3: match StartScan/Remeasure close guard before calling RefreshSelectedAsync.
+        if (closing || allowClose || Model.IsDisposed) return;
+        await Model.RefreshSelectedAsync(); ConfigureColumns();
+    }
     async void ShowDistribution(object sender, RoutedEventArgs e) => await Model.SetDistributionModeAsync(true);
     void StopScan(object sender, RoutedEventArgs e) => Model.CancelScan();
     async void GoUp(object sender, RoutedEventArgs e) => await Model.GoUpAsync();
@@ -257,15 +273,17 @@ public partial class MainWindow : Window
 
     async void Export(object sender, RoutedEventArgs e)
     {
-        if (!Model.CanExport || exporting) return;
-        var dialog = new SaveFileDialog { Filter = "CSV raporu (*.csv)|*.csv", FileName = "YerelDisk-rapor.csv", AddExtension = true, DefaultExt = ".csv", OverwritePrompt = true };
+        if (closing || allowClose || Model.IsDisposed || !Model.CanExport || exporting) return;
+        var dialog = new SaveFileDialog { Filter = L.T("CSV raporu (*.csv)|*.csv"), FileName = "YerelDisk-rapor.csv", AddExtension = true, DefaultExt = ".csv", OverwritePrompt = true };
         if (dialog.ShowDialog(this) != true) return;
+        // Gemini 1.30.3: window close while SaveFileDialog is open must not touch a disposed model.
+        if (closing || allowClose || Model.IsDisposed || !Model.CanExport) return;
         // Capture the applied view before returning to the message loop. Further navigation
         // or a new scan cannot change the report being written in the background.
         var report = ReportSnapshot.Capture(Model);
         exporting = true;
         try { exportTask = Task.Run(() => report.Write(dialog.FileName)); await exportTask; }
-        catch (Exception ex) { Model.ShowError(ex.Message); }
+        catch (Exception ex) { if (!Model.IsDisposed) Model.ShowError(ex.Message); }
         finally { exporting = false; }
     }
 
@@ -292,7 +310,38 @@ public partial class MainWindow : Window
         ResultsGrid.Focus();
     }
 
-    void ToggleTheme(object sender, RoutedEventArgs e) => SetTheme(!dark);
+    void ToggleTheme(object sender, RoutedEventArgs e) { SetTheme(!dark); preferences.SetDark(dark); }
+    void ToggleLanguage(object sender, RoutedEventArgs e) => SwitchLanguage(L.Language == "tr" ? "en" : "tr");
+
+    // Claude 1.31.0 (language pilot): XAML text is resolved when a window loads, so a language change builds a
+    // new window for the SAME WorkspaceViewModel. Scan result, selection, filters and the session-only profile and
+    // reference lists move with it; the old window lets go of the model's PropertyChanged event and closes
+    // WITHOUT disposing the model (allowClose is already true, so WindowClosing does nothing). Only while idle.
+    // Texts the model stored earlier (status line, notices) keep the language they were written in.
+    internal MainWindow? SwitchLanguage(string language, bool remember = true)
+    {
+        if (closing || allowClose || exporting || Model.IsDisposed || Model.IsBusy || Model.IsRefreshing || Model.IsRemeasuring
+            || Model.Inventory.IsBusy || language == L.Language) return null;
+        L.Use(language);
+        Model.PropertyChanged -= ModelChanged;
+        var next = new MainWindow(Model, preferences)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = ShowActivated, ShowInTaskbar = ShowInTaskbar,
+            MinWidth = MinWidth, MinHeight = MinHeight, Left = Left, Top = Top, Width = Width, Height = Height, WindowState = WindowState
+        };
+        next.referenceLibrary = referenceLibrary; next.scanProfiles = scanProfiles;
+        if (remember) preferences.SetLanguage(language);
+        next.SetTheme(dark);
+        next.SelectNavigation(Model.View);
+        Model.LanguageChanged();
+        next.ConfigureColumns();
+        Application.Current.MainWindow = next;
+        next.Show();
+        allowClose = true; Close();
+        return next;
+    }
+    void SelectNavigation(WorkspaceView view)
+        => (view switch { WorkspaceView.Folders => FoldersNav, WorkspaceView.Files => FilesNav, WorkspaceView.Review => ReviewNav, WorkspaceView.Issues => IssuesNav, _ => SettingsNav }).IsChecked = true;
     async void InspectInventory(object sender, RoutedEventArgs e) { if (!Model.IsRemeasuring) await Model.Inventory.InspectAsync(); }
     void ForgetInventory(object sender, RoutedEventArgs e) { if (!Model.IsRemeasuring) Model.Inventory.Forget(); }
     internal void SetTheme(bool useDark)
@@ -307,6 +356,9 @@ public partial class MainWindow : Window
         if (Model.IsRemeasuring) return;
         Model.Inventory.Forget();
         Model.Workers = 0; Model.FileLimit = 100_000; Model.RefreshCacheMiB = 0; Model.FullFolderPath = false; Model.TechnicalColumns = false; SetTheme(false); ConfigureColumns(); await Model.RefreshAsync();
+        // Language and theme are back to their defaults too (Windows display language, light), and the preference file is removed.
+        preferences.Reset();
+        if (L.Language != L.Detect()) SwitchLanguage(L.Detect(), remember: false);
     }
     void WindowSizeChanged(object sender, SizeChangedEventArgs e) { if (initialized) FitWorkspace(); }
     void FitWorkspace()

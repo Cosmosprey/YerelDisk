@@ -13,7 +13,7 @@ internal static class WindowPlacement
     internal static Layout Calculate(Rect workArea, double width, double height, double minWidth, double minHeight)
     {
         if (workArea.IsEmpty || !double.IsFinite(workArea.Width) || !double.IsFinite(workArea.Height)
-            || workArea.Width <= 0 || workArea.Height <= 0) throw new ArgumentException("Geçersiz ekran çalışma alanı.");
+            || workArea.Width <= 0 || workArea.Height <= 0) throw new ArgumentException(L.T("Geçersiz ekran çalışma alanı."));
         double availableWidth = workArea.Width * .92, availableHeight = workArea.Height * .92;
         double minimumWidth = Math.Min(minWidth, availableWidth), minimumHeight = Math.Min(minHeight, availableHeight);
         width = Math.Clamp(double.IsFinite(width) ? width : availableWidth, minimumWidth, availableWidth);

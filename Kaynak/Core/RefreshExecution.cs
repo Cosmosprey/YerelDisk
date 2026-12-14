@@ -72,7 +72,7 @@ internal sealed class RefreshExecution : IDisposable
                 lease.selectedPin.VerifyBinding(selected.Path); lease.selectedPin.EnsureRootLocation();
             }
             catch (Exception ex) when (ex is ScopeChangedException || DiskScanner.IsFileError(ex)) { return Full(RefreshReason.SelectedUncertain); }
-            progress?.Report(new(0, 0, 0, 0, "Seçili alan yeniden ölçülüyor: " + selected.Path, watch.Elapsed, ScanPhase.Refresh));
+            progress?.Report(new(0, 0, 0, 0, L.T("Seçili alan yeniden ölçülüyor: ") + selected.Path, watch.Elapsed, ScanPhase.Refresh));
             bool scratchExceeded = false; int maxPath = admission.MaxPath; var monitorLock = new object();
             using var nativeCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
             var monitor = new Forward(p =>
@@ -97,7 +97,7 @@ internal sealed class RefreshExecution : IDisposable
             try
             {
                 progress?.Report(new(fresh.Root.FileCount, fresh.Folders, fresh.Root.LogicalBytes, fresh.IssueCount,
-                    "Yeni sonuç bellekten hazırlanıyor; dış alanın eski ölçümü korunuyor.", watch.Elapsed, ScanPhase.Finalizing));
+                    L.T("Yeni sonuç bellekten hazırlanıyor; dış alanın eski ölçümü korunuyor."), watch.Elapsed, ScanPhase.Finalizing));
                 lease.prepared = RefreshRebuild.Build(previous, fresh, plan, live, fileLimit, scratchBudgetBytes, DateTimeOffset.UtcNow, token);
             }
             catch (RefreshPreparationException ex) { return Full(ex.Reason); }
@@ -110,7 +110,7 @@ internal sealed class RefreshExecution : IDisposable
             {
                 lease.selectedPin?.Dispose(); lease.selectedPin = null; lease.selectedPath = null;
                 var identities = lease.VerifyRoots(token);
-                progress?.Report(new(0, 0, 0, 0, "Mevcut kapsamın tamamı yeniden ölçülüyor.", watch.Elapsed, ScanPhase.Refresh, reason));
+                progress?.Report(new(0, 0, 0, 0, L.T("Mevcut kapsamın tamamı yeniden ölçülüyor."), watch.Elapsed, ScanPhase.Refresh, reason));
                 var completed = VerifiedScan.Scan(scopeRoots, progress, token, fileLimit, workers,
                     scopeExclusions, limits.IndexBytes, identities);
                 token.ThrowIfCancellationRequested();
@@ -136,13 +136,13 @@ internal sealed class RefreshExecution : IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         preparationToken.ThrowIfCancellationRequested();
         token.ThrowIfCancellationRequested();
-        if (prepared == null) throw new InvalidOperationException("Yayımlanabilir yeni sonuç yok.");
+        if (prepared == null) throw new InvalidOperationException(L.T("Yayımlanabilir yeni sonuç yok."));
         VerifyRoots(token);
         foreach (var root in roots)
         {
             var current = prepared.Root.Path == root.Identity.Path ? prepared.Root : prepared.Root.Children.FirstOrDefault(folder => folder.Path == root.Identity.Path);
             if (current?.ObservedId != root.Identity.Id || prepared.RootVolumeIds?.TryGetValue(root.Identity.Path, out var volume) != true || volume != root.Identity.VolumeId)
-                throw new RootScopeChangedException("Hazırlanan sonucun kök kimliği eşleşmiyor.");
+                throw new RootScopeChangedException(L.T("Hazırlanan sonucun kök kimliği eşleşmiyor."));
         }
         if (selectedPin != null) { selectedPin.VerifyBinding(selectedPath!); selectedPin.EnsureRootLocation(); }
         preparationToken.ThrowIfCancellationRequested();
@@ -157,7 +157,7 @@ internal sealed class RefreshExecution : IDisposable
             token.ThrowIfCancellationRequested();
             item.Pin.VerifyBinding(item.Identity.Path); item.Pin.EnsureRootLocation();
             if (NativeMetadata.Identity(item.Pin.Handle) != (item.Identity.Volume, item.Identity.Id) || item.Pin.TryGetVolumeId() != item.Identity.VolumeId)
-                throw new RootScopeChangedException("İşlem kökü değişti; önceki sonuç korunmalı.");
+                throw new RootScopeChangedException(L.T("İşlem kökü değişti; önceki sonuç korunmalı."));
         }
         return roots.Select(item => item.Identity).ToArray();
     }
