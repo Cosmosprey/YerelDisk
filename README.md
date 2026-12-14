@@ -4,10 +4,6 @@ A local disk space analyzer for Windows. Find large folders and files, compare
 folder measurements over time, and explore what recognized folders may contain.
 **The interface is available in Turkish and English. Review candidates are experimental.**
 
-> **1.31.0 is in preparation** (English interface, remembered language and theme,
-> the 1.30.3 audit fixes and .NET 11.0.1). Until it is published, the latest
-> release is 1.30.2 with .NET 11.0.0.
-
 **[Download for Windows x64 → Releases](https://github.com/Cosmosprey/YerelDisk/releases/latest)**
 
 Source changes do not automatically update an already downloaded app.

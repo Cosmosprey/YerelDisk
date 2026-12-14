@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.31.0 — Unreleased
+## 1.31.0 — 2026-12-15
 
 This collects the local 1.30.3 audit fixes (never a separate GitHub release), the move to
 .NET 11.0.1 and the English interface since 1.30.2.

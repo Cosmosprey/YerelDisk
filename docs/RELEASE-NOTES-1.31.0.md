@@ -52,6 +52,17 @@ text in every main view, dialog and CSV output while English is selected. The ma
 tried the English interface, the dark theme, the restart and the *Restore defaults* button by
 hand on one Windows 11 machine.
 
+GitHub Windows CI for commit d576c31 succeeded (run 49390524980): SDK setup from `global.json` (11.0.101),
+self-contained ZIP publication, and 1,732 Normal assertions (39 suites) against the published DLLs. The
+213 Native assertions ran on the source locally, not in CI. An earlier CI run on the previous commit
+(0f2fc9f) failed because the local sync had overwritten this repository's own verification scripts
+(`-PublishedProductDirectory` was missing); d576c31 restored them. The CI package was downloaded and
+checked before this release: the ZIP matches SHA256SUMS.txt (SHA256
+2FB314C061227AFCFB1130B0034FCEE6873340C9F22AD17412293845D56D1753, 68,286,210 bytes), all 417 file hashes
+in the package match, the source manifest equals the repository's 83 production sources, and
+YerelDisk.exe started from the extracted folder with the bundled .NET 11.0.1 runtime, showed the 1.31.0
+window and closed normally. The checking machine also has .NET installed.
+
 Earlier source audits reviewed 1.29.x and 1.30.x. The 1.30.3 fixes and the language work were
 reviewed by AI-assisted audits with generated-fixture probes and mutation tests; this is not
 independent validation of every change.
