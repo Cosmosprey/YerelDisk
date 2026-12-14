@@ -14,7 +14,7 @@ if(!$cases.Count){throw 'No cases match the requested filters'}
 $requiredWorkloads=@($cases.Workload|Select-Object -Unique)
 $dataset=$null;$fixtureFiles=$null;$generatedFiles=$null
 $disk=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-$product=if($ProductDirectory){[IO.Path]::GetFullPath($ProductDirectory)}else{$disk}
+$product=if($ProductDirectory){[IO.Path]::GetFullPath($ProductDirectory)}else{Join-Path $disk 'Kaynak/Derleme'}
 $run=Join-Path $disk ('Dogrulama/Olcum-Kosular/'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,8))
 New-Item -ItemType Directory -Path $run | Out-Null
 $root=Join-Path $run 'own-fixtures';$fixtureOwner=$run;$token=[Guid]::NewGuid().ToString('N');$exitCode=1;$fixtureLock=$null
@@ -30,7 +30,7 @@ if($ExistingFixtureRun){
 $files=@('YerelDisk.exe','YerelDisk.dll','YerelDisk.deps.json','YerelDisk.runtimeconfig.json','YerelDisk.Core.dll','YerelDisk.Core.deps.json','YerelDisk.Application.dll','YerelDisk.Application.deps.json')
 $manifest=@($files|ForEach-Object{[pscustomobject]@{Path=$_;SHA256=(Get-FileHash -LiteralPath (Join-Path $product $_)).Hash}})
 $manifest|Export-Csv (Join-Path $run 'product-SHA256.csv') @CsvOptions -Encoding UTF8
-$installed=@($files|ForEach-Object{[pscustomobject]@{Path=$_;SHA256=(Get-FileHash -LiteralPath (Join-Path $disk $_)).Hash}})
+$installed=@($files|Where-Object{Test-Path -LiteralPath (Join-Path $disk $_)}|ForEach-Object{[pscustomobject]@{Path=$_;SHA256=(Get-FileHash -LiteralPath (Join-Path $disk $_)).Hash}})
 $installed|Export-Csv (Join-Path $run 'installed-before.csv') @CsvOptions -Encoding UTF8
 $harness=@(Get-ChildItem -LiteralPath $PSScriptRoot -File |ForEach-Object{[pscustomobject]@{Path=$_.Name;SHA256=(Get-FileHash -LiteralPath $_.FullName).Hash}})
 $harness|Export-Csv (Join-Path $run 'probe-source-SHA256.csv') @CsvOptions -Encoding UTF8
@@ -97,7 +97,7 @@ finally {
     try{if($null -ne $fixtureLock){$fixtureLock.Dispose()}}catch{$exitCode=1;$_|Out-String|Add-Content (Join-Path $run 'error.txt')}
     foreach($item in $installed){if((Get-FileHash -LiteralPath (Join-Path $disk $item.Path)).Hash -ne $item.SHA256){$exitCode=1}}
     foreach($item in $harness){if((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $item.Path)).Hash -ne $item.SHA256){$exitCode=1}}
-    [pscustomobject]@{ExitCode=$exitCode;Measurements=$results.Count;Rounds=$Rounds;FixtureFiles=$fixtureFiles;GeneratedFiles=$generatedFiles;RequestedWorkloads=$requiredWorkloads;ReusedFixtureRun=$ExistingFixtureRun;PhysicalSsdReadBytesMeasured=$false;Source='recorded product DLL hashes; optional candidate pair';Cache='filesystem cache not flushed; fresh warmed child process per case';RenderingMeasured=$false;CpuIncludesSampler=$true;MemoryPeak='sampled every 50 ms; not an exact maximum';ProcessorCount=[Environment]::ProcessorCount;Runtime=[System.Runtime.InteropServices.RuntimeInformation]::FrameworkDescription;InstalledVersion=(Get-Item -LiteralPath (Join-Path $disk 'YerelDisk.dll')).VersionInfo.ProductVersion}|ConvertTo-Json|Set-Content (Join-Path $run 'summary.json') -Encoding UTF8
+    [pscustomobject]@{ExitCode=$exitCode;Measurements=$results.Count;Rounds=$Rounds;FixtureFiles=$fixtureFiles;GeneratedFiles=$generatedFiles;RequestedWorkloads=$requiredWorkloads;ReusedFixtureRun=$ExistingFixtureRun;PhysicalSsdReadBytesMeasured=$false;Source='recorded product DLL hashes; optional candidate pair';Cache='filesystem cache not flushed; fresh warmed child process per case';RenderingMeasured=$false;CpuIncludesSampler=$true;MemoryPeak='sampled every 50 ms; not an exact maximum';ProcessorCount=[Environment]::ProcessorCount;Runtime=[System.Runtime.InteropServices.RuntimeInformation]::FrameworkDescription;ProductVersion=(Get-Item -LiteralPath (Join-Path $product 'YerelDisk.dll')).VersionInfo.ProductVersion}|ConvertTo-Json|Set-Content (Join-Path $run 'summary.json') -Encoding UTF8
     if($exitCode -eq 0 -and !$KeepFixtures){. (Join-Path $disk 'Dogrulama/Guncel/FixtureCleanup.ps1');Move-ValidationFixturesToRecycleBin $fixtureOwner 'Capabilities' 'PASS'}
     Write-Output "Finished exit=$exitCode; $run"
 }

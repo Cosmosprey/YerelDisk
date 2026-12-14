@@ -1,149 +1,120 @@
-# Güncel YerelDisk doğrulaması
+# Current verification
 
-Tek giriş: `Kaynak/Dogrula.cmd` veya `Kaynak/Dogrula.ps1`. Bu klasör geliştirici
-testleridir; uygulamayı kullanmak için çalıştırılması gerekmez. Windows x64,
-.NET 11 SDK (global.json: 11.0.100, latestPatch) ve WindowsDesktop referansları gerekir. Ağdan paket indirilmez.
-
-Kaynak klasöründe:
+Run `Kaynak/Dogrula.cmd` or `Kaynak/Dogrula.ps1` on Windows x64 with the selected
+.NET SDK and WindowsDesktop references. Normal build/test package sources are
+empty. User app startup does not run these developer tests.
 
 ```powershell
-.\Dogrula.cmd                 # Normal: güncel asgari kontroller Suites.psd1 içinde
-.\Dogrula.cmd -Native         # Ek ortam özellikleri isteyen motor kontrolleri: asgari 201
-.\Dogrula.cmd -All            # Her iki grup
-.\Dogrula.cmd -All -List      # Çalıştırmadan paketleri göster
-.\Dogrula.cmd -All -KeepFixtures # Başarılı testlerin örnek dosyalarını da sakla
+.\Kaynak\Dogrula.cmd
+.\Kaynak\Dogrula.cmd -Native
+.\Kaynak\Dogrula.cmd -All
+.\Kaynak\Dogrula.cmd -All -List
+.\Kaynak\Dogrula.cmd -All -KeepFixtures
 ```
 
-PowerShell yürütme ilkesi PS1'i engellerse CMD başlatıcısını kullanın. Başlatıcı
-ilkeyi yalnız kendi PowerShell süreci için ayarlar; sistem ayarını değiştirmez.
-Native seçimi otomatik yükseltme istemez. Sandbox veya dosya sistemi özellikleri
-testi engelleyebilir; bu her zaman yönetici olmayı gerektirdiği anlamına gelmez.
+The latest local main-build run recorded 1,732 Normal + 213 Native = 1,945 passing
+assertions in 51 suites. Counts include related checks and theme/size repetitions;
+they are not independent bug scenarios, an accuracy score or a coverage percentage.
+The package must be verified against its own published DLLs as described in
+[development](../../docs/DEVELOPMENT.md). Normal includes some real filesystem
+fixtures; Native requires hard-link/junction/stream/ACL capabilities. Real user
+C:/D: scans, installed-app inventories and arbitrary file contents are not the corpus.
 
-Başarılı paketlerin ürettiği `fixtures`, `own-fixtures`, `native-fixture-*`
-gibi tanınan örnek dosya ağaçları Windows Geri Dönüşüm Kutusu'na taşınır.
-Sonuçlar, ekran görüntüleri, CSV'ler, test/ürün derlemeleri ve hash kayıtları
-korunur. Başarısız veya atlanan paketlerin girdileri otomatik temizlenmez.
-`-KeepFixtures` bütün örnek girdileri saklar. Taşıma kaydı koşu klasöründeki
-`fixture-cleanup.csv` dosyasındadır. Kutuya taşıma doğrulanamazsa kalıcı silme
-denenmez; uyarı verilir. Alanı geri almak için kutuyu ayrıca boşaltmak gerekir.
-Bu davranış yalnız geliştirici testleri içindir.
+## Catalog
 
-## Seçilen kapsam
+The minimum column is the runner's floor; suites can legitimately report more.
 
-| Paket | Grup | Asgari PASS | Kapsam |
+| Suite | Group | Minimum checks | Scope |
 |---|---|---:|---|
-| AccountingOracle | Normal | 84 | Bağımsız beklenen toplamlar, hard link/disk kimliği/kimliksiz dosyalar, top-K, akışlar, iptal ve 64 sabit tohumlu metadata ağacı |
-| SelectedRefresh | Normal | 48 | İndeks tercihi, scope/ayar dondurma, lease/yayın/iptal/hata/kapanış, karma zaman/CSV/referans, gerçek native UI hizmeti ve cache bırakma |
-| SelectedRefreshUi | Normal | 54 | Gerçek ayar/düğme, hedef, kilitler, satır/tooltip/F6/banner, iki tema/boyut, iptal/tam kapsam ve binding |
-| RefreshExecution | Normal | 43 | Gerçek seçili tarama, yeni nesil/top-K/kanıt/sayaç aktarımı, eski sonuç ve iptal, geç yayın denetimi, fallback, sayfa dilimleri ve büyüme bütçesi |
-| RefreshExecutionNative | Native | 20 | Tam tarama eşliği, hard link/ADS/junction, çoklu kök, sınır aşan hareket, beklenen kök ve zaman kaydı sınırı |
-| RefreshPlanner | Normal | 51 | İki aşamalı karar, sabit kapsam, kimlik/cache tutarlılığı, dış kimlik ilişkisi, seçili/eski/yeni bütçeler, iptal ve bozuk veri |
-| RefreshPlannerNative | Native | 13 | Gerçek yeni/eski hard link, seçili değişiklik, hariç, çoklu kök, bilinmeyen junction ve kök değiştirme |
-| RefreshIndex | Normal | 40 | Varsayılan kapalı yol, değişmez snapshot, sayfalar ve owner aralıkları, tek/global bütçe, tam sınır ve bırakma, eksik/bozuk kaynak, iptal, belirsizlik ve 100 bin benzersiz adda tahsis hesabı |
-| RefreshIndexNative | Native | 20 | Gerçek tek/çoklu kök, hard link, dosya/klasör ADS, hariçler, bütçe geri dönüşü, eski ölçüm/top-K eşliği, referans gizliliği, application opt-in/default, junction belirsizliği ve iptal |
-| Remeasure | Normal | 46 | Sonuç kapsamını dondurma, eski ölçümü koruma, iptal/geç yanıt/servis ve hazırlama hatası, kök/disk kimliği, normal kısmi ölçüm, query/CSV/Inventory nesli, çoklu kök gezinme, disposal ve kendi gerçek dosya ağacı |
-| RemeasureUi | Normal | 39 | Gerçek düğme, iki tema/boyut, eski tablo/kartlar, ilerleme ve geç ilerleme engeli, eylem/gezinti/inceleme filtresi engeli, başarı/iptal sonrası filtre-sorgu eşliği, normal filtre değişimi, kapatma ve binding |
-| ScanProfiles | Normal | 77 | Oturum / açık hatırlama, immutable kapsam, lexical yollar, ad/sayı/boyut sınırları, iki pencere birleştirmesi, taban içerikle çakışma denetimi, taslağı koruyan iki çözüm, gerçek iki süreç, kapatılmış onayın yeniden açılmaması, bozuk/kilitli kayıt, bozuk dosyada hatırlamayı kapatma ve atomik koruma |
-| ScanProfilesUi | Normal | 34 | Ekle/güncelle/kaldır/kullan, iki tema/boyut, hatırlama seçimi, yazma/kapatma, mevcut sonuç koruma, çakışma eylemleri, dar görünüm ve binding |
-| Appearance | Normal | 32 | Dil + tema tercih dosyası: açılışta yazma yok, yalnız iki değer (yol/tarama verisi yok), değerlerin birleşmesi, iki pencere, sıfırlama dosyayı kaldırır, bozuk/yanlış/aşırı büyük içerik varsayılana düşer ve dokunulmaz, kilitli dosya/eksik klasör/kurallara uymayan yol sessiz, klasör adındaki hedef korunur |
-| AppearanceNative | Native | 9 | Aynı dosya için parent junction, dizin/junction taklidi, bulut/offline yer tutucu ve ReadData ACL koruması |
-| ScanProfilesNative | Native | 14 | Kendi tercih dosyasında veri okuma, tarama metadata yetkisinin değişmemesi, parent junction/dizin/bulut kapatma koruması, ReadData ACL ve dosya bütünlüğü |
-| Population | Normal | 35 | Tüm metadata / top-K ayrımı, küçük ve boş dosyalar, uzantı / alan eşliği, sürücü kökü adı ve pay sınırları, belirsiz / önceki / hariç kapsam, Diğer grubu belirsizliği regresyonu, sayı sınırı, owner / tür bütçeleri, iptal ve 200 bin sentetik girdide tahsis kontrolü |
-| PopulationUi | Normal | 22 | Seçili / gezinilen klasör, iki tema / boyut, F6 kısa özeti, iki tablo ve metrikler, eksik veri, kapanış / iptal ve binding |
-| PopulationNative | Native | 10 | Gerçek hard link, çoklu kök, hariç tutma, junction, ADS, hedefli onarım ve iptal; yalnız kendi girdileri |
-| CompactMeasurements | Normal | 39 | JSON uyumluluğu, sıkıştırılmış kayıt, uzun yollar, bozulma, kayıt ve genişleme sınırları, kilitli hedef ve geçici dosya temizliği |
-| Comparison | Normal | 70 | Kapsam, harf büyüklüğü uyarısı, birim kimliği, eski biçim, derin dal, erken yazma sınırı, gerçek örnek taramalar ve referans tercihleri |
-| ComparisonUi | Normal | 52 | Referans kaydetme/açma, son referanslar, iki boyut/tema, farktan ana klasöre geçiş, eksik/önceki/hariç konum engelleri, eski sorgu yarışı, eski biçim, birim uyuşmazlığı ve hata durumları |
-| Inventory | Normal | 63 | Fake/shim ile dört alan/kaynak, bütçe sınırında toplanan kayıtların korunması, bağlantı/boyut/tür sınırı, yol gözlemi, iptal/geç sonuç ve varsayılan kapalı/yalnız ilgili CSV; gerçek registry okunmaz |
-| InventoryUi | Normal | 27 | İki tema/boyut, açık düğme, tablo/F6 risk/kapsamı, CSV tercihi, unutma/yeni tarama/kapatma yarışları; gerçek registry okunmaz |
-| Filtering | Normal | 24 | Uygun/gizlenen kayıt ve tekil nedenler, scope sınırı, tek adımda temizleme, pending-query yarışı, scan reset ve immutable CSV |
-| FilteringUi | Normal | 27 | İki tema/boyut, erişilebilir footer, gerçek düğme/routed-key eventleri, başlık/aday/ölçülemeyen satırda Enter engeli, gezinme ve binding |
-| ClassificationCorpus | Normal | 44 | Gözden geçirilebilir JSON senaryoları; paylaşılan veri, yanıltıcı konum, koruma, kapsam ve bilinmeyen tür. Sentetik örnekler, gerçek doğruluk yüzdesi değil |
-| OtherAreas | Normal | 40 | Ayrık alt ağaçlar, tanınan/korunan/kapsam dışı dallar, doğrudan dosya sınırı, filtre/CSV, mode yarışı, cache yenileme ve 100 bin klasör maliyeti |
-| OtherAreasUi | Normal | 30 | İki tema/boyut, uyarılı dar pencerede görünür satır, kontrol gizleme, seçim/F6/CSV, gezinme, mode geçişi ve 2002 klasörde sanallaştırma |
-| ReviewGuidance | Normal | 31 | Adaya özel ilk kontrol, dört tür riski, koruma/kısmi/hariç/eksik dayanak ve F6/CSV uyumu |
-| ReviewTable | Normal | 58 | Satırda amaç/sinyal/etki/ilk adım, ortak kullanım belirsizliği, iki tema/boyut, bilinmeyen riskin dar tabloda/F6/CSV'de görünürlüğü ve 2006 adayda sanallaştırma |
-| ReviewMetadata | Normal | 55 | K dışı tür ipuçları, son snapshot, onarım/taşıma/iptal, kanıt alanları ve çok sayıda riskli owner tahsisi |
-| ReviewMetadataUi | Normal | 26 | İki tema/boyut, başlıkta kullanım belirsizliği, F6/yan panel ve 19 alanlı CSV |
-| ReviewMetadataNative | Native | 6 | Hard link adları ile fiziksel sayım ayrımı, junction/ACL kapsamı ve veri koruma |
-| Distribution | Normal | 45 | Paylar ve sınır etiketleri, gruplar, bilinmeyen/son gözlem, arama/CSV, gezinme ve 100 bin klasörde sınırlı sunum modeli |
-| DistributionUi | Normal | 28 | İki tema/boyut, ilk çubuk görünürlüğü, kaydırma, seçim, gezinme ve tabloya dönüş |
-| Exclusions | Normal | 61 | Yol sınırları, tek/çoklu kök, taşıma/yenileme, iptal, aday kapsamı, CSV ve tahsis yapmayan giriş kontrolü |
-| ExclusionsUi | Normal | 26 | İki tema/boyut, kapsam listelerini düzenleme, hata, özet ve F6 |
-| ExclusionsNative | Native | 9 | Hariç tutulan hard link/junction/ACL hedefleri, fiziksel sayım ve içerik koruma |
-| Application | Normal | 61 | UI bağımsız akış, boyut yuvarlama sınırları, sorgu/atomik CSV rapor, seçim, iptal, kapanış durumu ve küçük gerçek fixture |
-| Summary | Normal | 41 | Aşama süreleri, yerel onarım, iptal, çoklu kök, özet ve CSV |
-| IdentityCapacity | Normal | 10 | Bayat kimliklerin rezervi, 40 bin ID'de büyüme, sıfır/null tahsis ve erken çıkış |
-| Review | Normal | 140 | Tanıma dayanağı, alt kapsam, SDK işaretleri, dosya adı riskleri, CSV/filtre ve olumsuz örnekler |
-| ReviewUi | Normal | 19 | İki tema, dar/geniş pencere, uzun yol, F6 ve aday ipuçları |
-| SummaryUi | Normal | 39 | İki tema ve pencere boyutu, uyarı bandı, CSV ipucu, kapanış korumaları, boyut sıralaması, kaydırma okları ve küçük tekerlek olayları |
-| Localization | Normal | 33 | Dil kataloğu: yer tutucu ve Türkçe harf denetimi, koddan/XAML'den (tüm XAML dosyaları) kataloğa ve kataloğdan koda eşlik, sarılmamış Türkçe metin taraması (yalnız ASCII yazılmış Türkçe sözcükler dahil), Türkçe varsayılanın değişmemesi, İngilizce yüzde/sıralama/çoğul biçimleri, baştaki/sondaki boşluk ve dosya iletişim kutusu süzgeci eşliği, "elle silme" uyarısının her kural/tür/risk birleşiminde Türkçe ve İngilizcede aynı sayıda çıkması, Windows dilinin L.Use ile değişmemesi, sayıya bağlı İngilizce metinlerde (1 root / 2 roots, was / were) tekil-çoğul işaretleri ve işaretsiz çoğul ad taraması |
-| LocalizationUi | Normal | 38 | TR / EN geçişi: model, oturumluk listeler ve olay aboneliği korunur; İngilizce pencere, sütun başlıkları, kapsam penceresi iki boyutta kenar çubuğu sığması ve İngilizce modda tüm görünümlerde ile altı pencerede Türkçe metin kalmadığı taraması; TR→EN→TR gidiş-dönüşte yedi seçim listesi ve kişisel not kutusu dile uyar ve seçili notu korur; geçici dosyayla dil/tema kaydı (kullanıcı değişikliğinde yazılır, açılışta yazılmaz, yeniden açılışta okunur, Varsayılanlara dön dosyayı kaldırır, gerçek %LocalAppData% dosyasına dokunulmaz); İngilizce ilk açılan modelde korumalı aday + dosya türü ipuçları, tarama uyarısı, uygulama kaydı ve üç CSV çıktısında Türkçe metin kalmadığı taraması |
-| Movement | Native | 20 | Kökler arası taşıma-küçülme, top-K tamamlama, gerçek hard link |
-| Recovery | Native | 60 | Yenileme, kararsız ağaç, iptal, kök/klasör değişimi, harfe duyarlı kardeşler, metadata akış/fallback eşliği, ACL ve hard link |
-| Regression | Native | 17 | NTFS akışları, hard link, kök/alt klasör junction yarışı |
-| Errors | Native | 12 | Hata önceliği, kök hatası, iptal, çoklu kök |
+| AccountingOracle | Normal | 84 | Independent declared-value accounting, 64 seeded cases, alias/volume/unknown-allocation/top-K checks, cancellation and bounded reservations |
+| SelectedRefresh | Normal | 48 | Session index preference, frozen result scope, lease/commit/rollback, mixed times, CSV, native service flow |
+| SelectedRefreshUi | Normal | 54 | Actual controls and table cells, target labels, fallback reasons, locks, mixed-time details and theme/size checks |
+| RefreshExecution | Normal | 43 | Real selected scans, cloned generations, top-K refill, cancellation, final identity checks, fallback and growth limits |
+| RefreshExecutionNative | Native | 20 | Hard links, streams, junctions, multi-root replay, boundary moves and full-scan parity |
+| RefreshPlanner | Normal | 51 | Two-stage decisions, scope/identity/index consistency, prefix siblings, cross-boundary IDs, budgets and OOM policy |
+| RefreshPlannerNative | Native | 13 | Real alias creation, exclusions, multi-root scope, unknown junctions and root replacement |
+| RefreshIndex | Normal | 40 | Opt-in defaults, immutable pages/slices, budgets, incomplete inputs, cancellation and long-name accounting |
+| RefreshIndexNative | Native | 20 | Real metadata capture, links/streams, exclusions, parity, privacy boundaries and cancellation |
+| Remeasure | Normal | 46 | Original-scope transaction, old result preservation, cancellation, failures, query/report generations and native fixtures |
+| RemeasureUi | Normal | 39 | Actual action, old rows/cards during replacement, controls, rollback, navigation and bindings |
+| ScanProfiles | Normal | 77 | Bounded profiles, opt-in persistence, conflicts and multi-process merges, corrupt/locked storage |
+| ScanProfilesUi | Normal | 34 | Profile editing/reuse, remember choice, conflict actions, themes and compact layouts |
+| ScanProfilesNative | Native | 14 | Owned preference data, unchanged scan access, parent links, read-data ACLs and integrity |
+| Population | Normal | 35 | Metadata-wide counts independent of top-K, empty files, type/owner bounds and synthetic allocation cases |
+| PopulationUi | Normal | 22 | Selection/navigation summaries, F6, both tables, missing data, close/cancel and bindings |
+| PopulationNative | Native | 10 | Real links, roots, exclusions, junctions, streams, repair and cancellation |
+| CompactMeasurements | Normal | 39 | Legacy JSON, compressed format, long paths, corruption, read/write/expanded-size bounds and atomic writes |
+| Comparison | Normal | 70 | Scopes, volume identity, supported formats, deep trees, bounded writes and reference preferences |
+| ComparisonUi | Normal | 52 | Save/open/recent references, differences navigation, partial/old/excluded boundaries, async races and errors |
+| Inventory | Normal | 63 | Fake/shim local record provider, bounded fields/traversal, path clues, cancellation and CSV opt-in; no real inventory |
+| InventoryUi | Normal | 27 | Explicit action, scopes/risks in table/F6, export choice, forgetting, generations and bindings |
+| Filtering | Normal | 24 | Visible/hidden reasons, scope boundaries, clear filters, pending query races and report snapshots |
+| FilteringUi | Normal | 27 | Actual controls/keys, footer, unsafe-row navigation guards, themes and bindings |
+| ClassificationCorpus | Normal | 44 | Reviewable synthetic JSON scenarios; misleading contexts, shared stores, protection, unknown risks; not real-world accuracy |
+| OtherAreas | Normal | 40 | Non-overlapping unknown subtrees, protected/recognized branches, direct-file boundaries, races and bounded large-tree presentation |
+| OtherAreasUi | Normal | 30 | Compact/large themes, warnings, selection/F6/CSV, navigation and virtualization |
+| ReviewGuidance | Normal | 31 | Candidate-specific first checks, risk types, incomplete/excluded evidence and F6/CSV agreement |
+| ReviewTable | Normal | 58 | Purpose/signal/effect/first-step cells, uncertainty, compact risk text and virtualization |
+| ReviewMetadata | Normal | 55 | Evidence outside top-K, repaired/moved/cancelled snapshots, risk fields and owner allocation bounds |
+| ReviewMetadataUi | Normal | 26 | Usage uncertainty, F6/side details, report fields, theme/size checks |
+| ReviewMetadataNative | Native | 6 | Alias names versus physical allocation, junction/ACL coverage and fixture data preservation |
+| Distribution | Normal | 45 | Shares, groups, unknown/previous observations, search/CSV, navigation and bounded presentation |
+| DistributionUi | Normal | 28 | Bars, scrolling, selection, navigation and return to table in both themes/sizes |
+| Exclusions | Normal | 61 | Path boundaries, roots, moves/repair/cancel, review scope, CSV and bounded setup |
+| ExclusionsUi | Normal | 26 | Actual scope editor, errors, summary and F6 across themes/sizes |
+| ExclusionsNative | Native | 9 | Excluded links/junctions/ACL targets, physical totals and content preservation |
+| Application | Normal | 61 | UI-independent scan/query/selection/report/cancel flows and small real fixtures |
+| Summary | Normal | 41 | Phase timing, local repair, cancellation, multi-root summary and report fields |
+| IdentityCapacity | Normal | 10 | Bounded identity reservation, growth, null/zero allocation and early stop |
+| Review | Normal | 140 | Rule evidence, scope, SDK markers, type risks, filters/CSV and negative examples |
+| ReviewUi | Normal | 19 | Long paths, themes, compact/large layouts, F6 and clues |
+| SummaryUi | Normal | 39 | Warning visibility, size ordering, scroll arrows and small wheel events |
+| Movement | Native | 20 | Cross-root moves/shrinkage, top-K refill and real hard links |
+| Recovery | Native | 60 | Stable/changing trees, repair, cancellation, root/folder replacement, ACLs and aliases |
+| Regression | Native | 17 | NTFS streams, hard links and root/descendant junction races |
+| Errors | Native | 12 | Error priority, inaccessible roots, cancellation and multiple roots |
+| Appearance | Normal | 32 | Language/theme preference file: no write at start-up, only the two values (no paths or scan data), merging of two windows, reset removes the file, corrupt/oversized/wrong content falls back to defaults untouched, locked file/missing folder/non-canonical path stay silent, a folder with the file's name is never replaced |
+| AppearanceNative | Native | 9 | The same file against parent junctions, folder/junction masquerading, cloud/offline placeholders and read-data ACLs |
+| Localization | Normal | 33 | Language catalog: placeholder and Turkish-letter checks, code/XAML to catalog parity in both directions (all XAML files), unwrapped Turkish text scan (ASCII-only Turkish words included), unchanged Turkish defaults, English percent/sort/plural forms, leading/trailing whitespace and file-dialog filter parity, count markers and plural agreement, the manual-deletion warning count, Windows language detection |
+| LocalizationUi | Normal | 38 | TR / EN switch: model, session lists and event subscription are kept; English window, column headers, scope dialog and sidebar fit in two sizes; no Turkish text in any main view, dialog or CSV while English is selected; TR to EN to TR round trip of the seven choice lists and the personal-note box; language/theme saved on user change, read on restart, cleared by Restore defaults, real %LocalAppData% untouched |
+## Evidence and limits
 
-Normal grupta da yalnız testin ürettiği sıradan klasörler taranır. Native grup
-kendi test klasörlerinde bağlantı ve ACL değişiklikleri yapar; kullanıcının
-gerçek klasörlerinde izin değiştirmez veya gerçek C:/D: tam taraması yapmaz.
-Recovery içindeki 12 bin dosya kontrolü toplam eşliğini sınar; bir performans
-garantisi veya kapsamlı kaynak tüketimi benchmark'ı değildir.
+Each run has isolated product/test outputs, source and test-support manifests,
+actual DLL dependency checks, raw results and summary JSON/CSV. A source or test
+set change during the run invalidates it. A catalog/README mismatch and 17 result
+classification counterexamples are checked before tests. Framework-dependent
+source tests build a product; `-PublishedProductDirectory` checks a source-matching
+self-contained package without rebuilding its DLLs.
 
-Bu seçim bütün tarihsel testlerin birleşimi değildir. Özellikle tüm eski WPF
-akışları, geniş stres/bellek paketleri, gerçek bulut sağlayıcısı ve fiziksel
-DPI/çoklu monitör doğrulaması dahil sayılmaz. İlgili alana dokunulduğunda bu
-paketlere ayrıca başvurulabilir. Test kaynaklarının kökeni KAYNAK-GECMISI.csv
-içindedir; aktif kopyalar Tests altındadır, tarihli klasörlere referans vermez.
+PASS requires a successful process, expected ending marker, enough real PASS
+records and no error/skip records. Exit 1 means failure or infrastructure error.
+Exit 2 reports missing environment capabilities or skipped checks and is not an
+all-pass result. Only the selected suites passing yields exit 0; omitted suites
+are listed separately. An ACL restoration failure is an infrastructure failure.
 
-## PASS / FAIL / SKIP
+Successful owned fixture trees are moved to the Recycle Bin when available.
+Failed/skipped/incomplete fixtures stay for diagnosis; no permanent-delete
+fallback exists. `fixture-cleanup.csv` records outcomes. Run logs, images,
+manifests and build outputs remain local. `-KeepFixtures` also keeps successful
+inputs. Empty the Recycle Bin separately if you want to release that space.
 
-- **PASS:** Süreç başarılı çıktı, beklenen kapanış satırı var, FAIL/FINDING
-  bulunmadı ve asgari sayıda gerçek PASS satırı üretildi.
-- **FAIL (çıkış 1):** Derleme/SDK/altyapı hatası, eksik sonuç, başarısız kontrol
-  veya test sırasında değişen ürün kaynağı. İzin testi geçtikten sonra gerçek
-  regresyonun başarısız olması SKIP'e çevrilmez.
-- **SKIP (çıkış 2):** Ayrı ortam probunda gereken hard link/junction/ACL/NTFS
-  akışı kullanılamadı veya paket açıkça kontrol atladı. Atlanan paket sıfır
-  geçen kontrolle ve nedeniyle raporlanır. Bu sonuç bütün seçimin geçtiği değildir.
-- **Çıkış 0:** Yalnız seçilen paketlerin hepsi geçti. Seçilmeyen grup ayrıca
-  NotSelected alanındadır; varsayılan komut native kontrolleri geçmiş saymaz.
+The 12,000-file recovery example checks accounting parity, not a speed guarantee.
+Synthetic reference expectations reduce shared-implementation blind spots but
+cannot prove every path/race correct. UI tests use actual WPF controls and
+synthetic metadata, with limited themes/sizes; physical touchpads, DPI/monitor
+combinations, long sessions, cold-cache disks and cloud providers need separate
+validation. The classification corpus does not measure real-world safe-deletion
+accuracy. Historical local audits and personal run reports are not included.
 
-Native proba ait ACL geri yüklenemezse altyapı hatasıdır; SKIP sayılmaz.
-Çalıştırıcı kendiliğinden yetki yükseltmez veya SDK/iş yükü güncellemez.
+## Optional developer tools
 
-## Koşu ve derleme düzeni
+PowerShell 7: `Dogrulama/Guncel/Mutasyon/Run.ps1` checks ten curated semantic
+faults in separate source copies, after an unchanged baseline passes. A mapped
+expected assertion must reject each fault; a crash, build error or timeout does
+not count. [Mutation scope](Mutasyon/README.md). It is not run automatically on
+every Normal test and does not establish a general mutation coverage percentage.
 
-Her çağrı `Kosular/<tarih-saat-rastgele-id>/` altında yeni bir klasör açar.
-Güncel uygulama kaynağı bu koşunun `product` klasörüne derlenir; ana EXE/DLL'ler
-kurulmaz veya değiştirilmez. Testler bu ürünün DLL'lerine bağlanır. Bağımlılık
-hash'leri karşılaştırılır; aynı friend assembly adını kullanan testlerin `obj`
-ve çıktı dizinleri ayrı tutulur. Önceki koşudan test EXE'si kullanılmaz.
-
-- `summary.json` / `summary.csv`: seçilenler, sonuçlar, sayılar ve nedenler.
-- `InstalledPackageMatches`: test derlemesinin sekiz kurulu dosyayla eşitliği.
-  False ise başarılı test kurulu EXE için kanıt değildir.
-  Sonradan kurulum yapıldıysa ayrı kurulum hash kaydı eşitliği gösterebilir;
-  önceki koşu JSON'u geriye dönük değiştirilmez.
-- `product-SHA256SUMS.csv`, `source-SHA256SUMS.csv`: test edilen ürün/kaynak.
-- `capabilities.json`: native ortam probu; native seçilmemişse bulunmaz.
-- `build-*.txt`, `results/<paket>/results.txt`, `console.txt`: ham kanıtlar.
-- `SON-KOSU.txt`: en son koşunun kimliği; başarılı olduğu anlamına gelmez.
-
-Koşu klasörleri otomatik silinmez. Test verileri, günlük ve PNG'ler yalnız bu
-açık geliştirici komutuyla oluşturulur; ürünün gizlilik davranışı değişmez.
-Eski doğrulama ve kurulum betiklerini bu komutun yerine çalıştırmayın.
-
-## Testlerin yakalama gücü
-
-`Mutasyon/Run.ps1` ayrı PowerShell 7 geliştirici komutudur; normal testlerin
-parçası olarak her seferinde bozuk ürün derlemez. On kontrollü semantik
-hatanın testler tarafından reddedilmesini sınar. Uygulama kaynaklarına veya
-kurulu dosyalara yazmaz; yalnız ayrı kopyaları bozar. `Mutasyon/README.md`.
-Genel koşu başında 17 altyapı karşı örneği ve bu tablonun katalog ile tutarlılığı
-kontrol edilir. Üretim kaynaklarına ek olarak test/destek dosyalarının başlangıç
-ve bitiş hash'leri de karşılaştırılır; ekleme/silme/değişiklik sonucu geçersiz kılar.
-AccountingOracle, motorun tam tarama sonucunu beklenen değer olarak kullanmaz;
-bildirilen örneklerden bağımsız LINQ gruplama/sıralama ile sayısal beklenti üretir.
-Bu, gerçek dosya sistemi testlerinin yerini almaz. Sınıflandırma doğruluğu,
-fiziksel DPI/donanım çeşitliliği veya genel hata yakalama yüzdesi ölçümü değildir.
+`Dogrulama/Olcum-Araci/Run.ps1` measures controlled workloads separately. Build a
+developer product first. [Resource measurement method](../Olcum-Araci/README.md).
+Do not publish `Kosular`, `Mutasyon-Kosular`, `Olcum-Kosular`, preferences,
+references or raw personal run evidence with source or release assets.

@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch]$Native, [switch]$All, [switch]$List, [switch]$KeepFixtures)
+param([switch]$Native, [switch]$All, [switch]$List, [switch]$KeepFixtures, [string]$PublishedProductDirectory)
 $ErrorActionPreference = 'Stop'
 # Claude 1.30.0: Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
 $CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }
@@ -17,11 +17,12 @@ New-Item -ItemType Directory -Path $runsDir -Force | Out-Null
 $runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8)
 $runDir = Join-Path $runsDir $runId
 New-Item -ItemType Directory -Path $runDir | Out-Null
-$productDir = Join-Path $runDir 'product'
+$productDir = if ($PublishedProductDirectory) { [IO.Path]::GetFullPath($PublishedProductDirectory) } else { Join-Path $runDir 'product' }
 $rows = [Collections.Generic.List[object]]::new()
 $exitCode = 0
 $capabilities = $null
 $productFiles = @('YerelDisk.exe','YerelDisk.dll','YerelDisk.deps.json','YerelDisk.runtimeconfig.json','YerelDisk.Core.dll','YerelDisk.Core.deps.json','YerelDisk.Application.dll','YerelDisk.Application.deps.json')
+if ($PublishedProductDirectory) { $productFiles = @('YerelDisk.exe','YerelDisk.dll','YerelDisk.deps.json','YerelDisk.runtimeconfig.json','YerelDisk.Core.dll','YerelDisk.Application.dll') }
 $installedMatch = $false
 function Invoke-Dotnet([string[]]$Arguments, [string]$Log) {
     # Encode argv for CreateProcess, not for a shell. Works on Windows PowerShell 5.1 too.
@@ -68,9 +69,17 @@ try {
     $sourceBefore = Source-Hashes
     $sourceBefore | Export-Csv -LiteralPath (Join-Path $runDir 'source-SHA256SUMS.csv') @CsvOptions -Encoding UTF8
     Write-Output "Doğrulama: $runDir"
-    Write-Output 'Güncel kaynak derleniyor; ana uygulama dosyaları değiştirilmez.'
-    $buildExit=Invoke-Dotnet @('build',(Join-Path $diskDir 'Kaynak/Wpf/YerelDisk.Wpf.csproj'),'-c','Release','--configfile',(Join-Path $diskDir 'Kaynak/NuGet.Config'),'-p:NuGetAudit=false','-p:UseSharedCompilation=false','-m:1','-o',$productDir) (Join-Path $runDir 'build-product.txt')
-    if ($buildExit -ne 0) { throw "Ürün derlenemedi: $(Join-Path $runDir 'build-product.txt')" }
+    if ($PublishedProductDirectory) {
+        $publishedSources = @(Import-Csv -LiteralPath (Join-Path $productDir 'SOURCE-SHA256SUMS.csv'))
+        if ($publishedSources.Count -ne $sourceBefore.Count -or (Compare-Object @($sourceBefore | ForEach-Object { $_.Path+':'+$_.SHA256 }) @($publishedSources | ForEach-Object { $_.Path+':'+$_.SHA256 }))) { throw 'Published package source manifest does not match the current source.' }
+        $runtime = Get-Content -LiteralPath (Join-Path $productDir 'YerelDisk.runtimeconfig.json') -Raw | ConvertFrom-Json
+        if (!$runtime.runtimeOptions.includedFrameworks -or $runtime.runtimeOptions.frameworks -or $runtime.runtimeOptions.framework) { throw 'Expected a self-contained package.' }
+        Write-Output 'Testing the published package DLLs; the package is not rebuilt.'
+    } else {
+        Write-Output 'Building the current source into an isolated test directory.'
+        $buildExit=Invoke-Dotnet @('build',(Join-Path $diskDir 'Kaynak/Wpf/YerelDisk.Wpf.csproj'),'-c','Release','--configfile',(Join-Path $diskDir 'Kaynak/NuGet.Config'),'-p:NuGetAudit=false','-p:UseSharedCompilation=false','-m:1','-o',$productDir) (Join-Path $runDir 'build-product.txt')
+        if ($buildExit -ne 0) { throw "Product build failed: $(Join-Path $runDir 'build-product.txt')" }
+    }
     $hashes = foreach ($name in $productFiles) { [pscustomobject]@{Path=$name; SHA256=(Get-FileHash -LiteralPath (Join-Path $productDir $name)).Hash} }
     $hashes | Export-Csv -LiteralPath (Join-Path $runDir 'product-SHA256SUMS.csv') @CsvOptions -Encoding UTF8
     $installedMatch = @($hashes | Where-Object { !(Test-Path -LiteralPath (Join-Path $diskDir $_.Path)) -or (Get-FileHash -LiteralPath (Join-Path $diskDir $_.Path)).Hash -ne $_.SHA256 }).Count -eq 0

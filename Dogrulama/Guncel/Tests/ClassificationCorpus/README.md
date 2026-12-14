@@ -1,51 +1,53 @@
-# Sınıflandırma karşı örnekleri
+# Classification counterexamples
 
-02.11.2026 — v1, 44 sentetik metadata senaryosu. Bu dosyalar geliştirici
-doğrulaması içindir; normal YerelDisk uygulaması bunları yüklemez veya okumaz.
+Version 1, November 2, 2026: 44 synthetic metadata scenarios for developer
+verification. The normal YerelDisk application does not load these fixtures.
 
-`Cases.json` beklenen sonuçların gözden geçirilebilir kaydıdır. `Facts` yalnız
-senaryoda bilinen olayı anlatır; uygulamanın bulduğu kanıt değildir ve ürün
-metotlarına verilmez. Örneğin aynı Gradle konumu hem kullanılan hem bırakılmış
-bir proje senaryosunda aynı belirsiz kullanım sonucunu üretmelidir. Bu ayrım
-uygulamanın göremediği durumu tahmin etmiş gibi sunmasını engeller.
+`Cases.json` is the reviewable record of expected outcomes. `Facts` describes
+information known to the test author; it is neither evidence discovered by the
+application nor an input to product methods. For example, the same Gradle path
+must yield the same uncertain usage result in both active-project and abandoned-
+project scenarios. This distinction prevents claims about unobservable facts.
 
-## Alanlar ve kapsam
+## Fields and coverage
 
-- `Id`, `Theme`, `Facts`: kimlik, değerlendirme grubu ve fixture senaryosu.
-- `Path`: test kullanıcısı / konumları; `$HOME`, `$LOCAL`, `$DATA`, `$WINDOWS`
-  yalnız test harness'inde genişletilir. Kullanıcının gerçek yolu kullanılmaz.
-- `Rule`, `Kind`, `Risks`: beklenen amaç kuralı, karar koşulu ve isim/uzantı riski.
-  Rule yoksa eşleşme beklenmez; bu, gereksizliğe dair bir etiket değildir.
-- `Files`, `Markers`: in-memory dosya / klasör metadata'sı. İçerik oluşturulmaz,
-  okunmaz ve gerçek kullanıcı diski taranmaz. `Unverified` dosya kimliği belirsizdir.
-- `Source`: `final`, `retained`, `empty-final`. Final gözlemler top-K listesinden
-  bağımsız; empty-final bayat retained risk adını belirleyici kanıt saymaz.
-- `Excluded`, `Unverified`, `Partial`, `ScopeChanged`, `Cancelled`: kapsam ve
-  ölçüm koşulları. Hariç ad, pozitif risk kanıtına dönüşmemelidir.
-- `Consequence`, `Guidance`, `Signal`: kaybolmaması gereken sonuç / kontrol / uyarı
-  anlamları. Ürün çıktısından otomatik üretilen bir altın etiket yoktur.
-- `FutureRisk`: yalnız sunum dayanıklılığı testi. Bugünkü motorun üretmediği
-  enum bitini mevcut modele ekler; gerçek bir yeni tespit kabiliyeti değildir.
+- `Id`, `Theme`, `Facts`: identity, evaluation group and fixture scenario.
+- `Path`: synthetic user/locations; `$HOME`, `$LOCAL`, `$DATA` and `$WINDOWS`
+  expand only inside the test harness. No real user path is used.
+- `Rule`, `Kind`, `Risks`: expected purpose rule, decision condition and
+  name/extension risk. A missing rule means no match, not an unnecessary-file label.
+- `Files`, `Markers`: in-memory file/folder metadata. No content is created or
+  read, and no real user disk is scanned. `Unverified` means uncertain file identity.
+- `Source`: `final`, `retained`, `empty-final`. Final observations are independent
+  of top-K retention; empty-final must not treat stale retained risk names as
+  decisive evidence.
+- `Excluded`, `Unverified`, `Partial`, `ScopeChanged`, `Cancelled`: scope and
+  measurement conditions. An excluded name must not become positive risk evidence.
+- `Consequence`, `Guidance`, `Signal`: consequence/check/warning meanings that
+  must survive presentation. There are no golden labels derived automatically
+  from current product output.
+- `FutureRisk`: presentation resilience only. It adds an enum bit not produced
+  by today's engine, rather than a real new detection capability.
 
-Dokuz grup: paylaşılan kullanım, kaldırılmış uygulama, karışmış kişisel veri,
-korunan alan, yanıltıcı ad/konum, yapı benzerliği, kapsam/gözlem, kültür ve harf,
-geleceğe uyum. Çıktı: `matrix.csv` (tek senaryo başına bir satır), `corpus.txt`
-(örnek kümesi hash'i ve kapsam), `results.txt` (44 senaryonun sonucu).
+Nine groups cover shared usage, uninstalled applications, mixed personal data,
+protected locations, misleading names/paths, structural similarity, scope and
+observation, culture/case, and future compatibility. Outputs are `matrix.csv`
+(one scenario per row), `corpus.txt` (corpus hash and scope) and `results.txt`
+(the 44 scenario results).
 
-## Kabul ve sınır
+## Acceptance and limits
 
-Yeni örnek eklerken önce gözlenebilir veriyi ve testin dışarıdan bildiği olayı
-ayırın. Beklentiyi ürünün o anki çıktısına göre değiştirmeyin; nedenini açıklayın.
-Yanlış amaç, kaybolan kişisel veri riski, korunan alana temizlik yönlendirme,
-kapsam dışı kanıt ve bilinmeyeni kesinmiş gibi sunma ayrı hata sınıflarıdır.
-Yeni bir dosya adının gerçek biçim/içerik kanıtı olmadığını koruyun.
+When adding cases, first separate observable data from facts known externally to
+the test. Do not change expectations to fit current output; explain the reasoning.
+Wrong purpose, lost personal-data risk, cleanup guidance in protected locations,
+out-of-scope evidence and false certainty are separate failure classes. A new
+filename remains a clue, not proof of actual format or content.
 
-Bu küme bağımsız etiketlenmiş gerçek kullanıcı verisi değildir. 44/44 geçmesi
-genel doğruluk, precision/recall veya güvenli silme yüzdesi vermez. Kural kapsamı
-dışında kalan taşınmış / portable konumlar burada özellikle gösterilebilir;
-amacı bilinen bir fixture'ın kural bulamaması ilan edilen destek sınırıdır.
-Gerçek kullanıcı doğrulaması ve yeni bilgi kaynakları ayrı çalışmadır.
+This corpus is not independently labelled real user data. Passing 44/44 does not
+establish general accuracy, precision/recall or a safe-deletion percentage.
+Moved/portable locations outside rule coverage can be represented explicitly;
+failure to identify a known-purpose fixture can reflect a declared support limit.
+Real user validation and new evidence sources require separate work.
 
-Çalıştırma: ana geliştirici girişi `Kaynak/Dogrula.cmd` veya `-All`.
-Geçmiş başarısız baseline ve düzeltme karşılaştırması:
-`Dogrulama/Dogruluk-1.16.1-2026-11-02/`.
+Run through `Kaynak/Dogrula.cmd` or `Kaynak/Dogrula.ps1 -All` from the repository
+root. Historical local audit fixtures are intentionally excluded from this repo.
