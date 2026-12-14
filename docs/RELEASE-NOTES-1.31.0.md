@@ -30,7 +30,7 @@ The application is unsigned.
   readable when the read budget runs out; consistent size and percent boundaries; a damaged
   profile file can be switched off; atomic CSV writes with filter-independent header notes;
   refresh counters accumulate; cloud and recall attributes are refused for the reference library
-  too. See the [changelog](../CHANGELOG.md).
+  too. See the [changelog](https://github.com/Cosmosprey/YerelDisk/blob/main/CHANGELOG.md).
 - **.NET 11.0.1** replaces 11.0.0 in the portable package.
 
 ## Privacy
@@ -40,7 +40,7 @@ code. Saving/opening references, CSV, clipboard and Explorer are explicit action
 writes `YerelDisk-ayarlar.json` (language and theme only) when you change them; optional
 Remember preferences for profiles and references are local and contain paths. References and
 exports can contain private paths; references are not encrypted. Review clues do not prove safe
-deletion or current use. [Data scope](PRIVACY.md).
+deletion or current use. [Data scope](https://github.com/Cosmosprey/YerelDisk/blob/main/docs/PRIVACY.md).
 
 ## Verification and publication status
 

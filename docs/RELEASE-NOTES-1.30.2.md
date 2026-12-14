@@ -25,8 +25,8 @@ runtime installation is not required. The application is unsigned.
   real folder path. Behavior is unchanged: they were already refused.
 - All assemblies load native libraries from System32 only. An unused property was removed.
 - Twelve new test checks cover gaps found by 27 extra mutation tests, plus six for the
-  items above. See the [changelog](../CHANGELOG.md), [usage](USAGE.md) and
-  [refresh scopes](REFRESH.md).
+  items above. See the [changelog](https://github.com/Cosmosprey/YerelDisk/blob/main/CHANGELOG.md), [usage](https://github.com/Cosmosprey/YerelDisk/blob/main/docs/USAGE.md) and
+  [refresh scopes](https://github.com/Cosmosprey/YerelDisk/blob/main/docs/REFRESH.md).
 
 Known limits (documented, not changed): exclusions ignore letter case, including inside
 Windows case-sensitive folders, where a sibling that differs only by case is excluded as
@@ -39,7 +39,7 @@ Normal scans read metadata. There is no app networking, telemetry, account or
 automatic update code. Saving/opening references, CSV, clipboard and Explorer
 are explicit actions. Optional Remember preferences are local. References and
 exports can contain private paths; references are not encrypted. Review clues
-do not prove safe deletion or current use. [Data scope](PRIVACY.md).
+do not prove safe deletion or current use. [Data scope](https://github.com/Cosmosprey/YerelDisk/blob/main/docs/PRIVACY.md).
 
 ## Verification and publication status
 
