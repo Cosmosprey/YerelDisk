@@ -23,6 +23,9 @@ internal sealed partial class WorkspaceViewModel
         : L.F("En fazla {0} MiB ek dosya indeksi bellekte tutulur; diske kaydedilmez. İşlem sırasında eski/yeni indeks ve çalışma alanı birlikte daha fazla RAM kullanır; bu toplam RAM sınırı değildir. İndeks sığmazsa klasör yenileme özgün kapsamın tamamını ölçebilir. Kapatmak mevcut indeksi bırakır.", refreshCacheMiB);
     public string RefreshCacheStatus => refreshCacheMiB == 0 ? L.T("İndeks kapalı.")
         : scan?.RefreshIndex is { Captured: true } ready ? L.F("İndeks hazır · {0:N0} dosya kaydı ve klasör bilgileri bellekte.", ready.FileCount)
+        // Only a verified scan prepares the index; a folder refresh always runs one.
+        : singlePass ? (scan?.RefreshIndex?.State == RefreshIndexState.BudgetExceeded ? L.T("Son indeks bütçeye sığmadı.") : L.T("Bu sonuç için hazır indeks yok."))
+            + L.T(" Tek geçişli tarama indeks hazırlamaz. Klasör yenileme, tüm kapsamı doğrulamalı olarak ölçer ve indeksi hazırlamayı dener.")
         : scan?.RefreshIndex?.State == RefreshIndexState.BudgetExceeded ? L.T("Son indeks bütçeye sığmadı. Daha yüksek bütçe seçip yeniden ölçebilirsiniz; hızlı yol hazır olana kadar tüm kapsam ölçülür.")
         : L.T("Bu sonuç için hazır indeks yok. Sonraki tarama veya klasör yenilemenin tam kapsam turu indeksi hazırlamayı dener.");
     FolderEntry? RefreshTarget => IsFolderView ? selection is FolderEntry selected && rows.Contains(selected) ? selected : folder : null;
@@ -40,10 +43,11 @@ internal sealed partial class WorkspaceViewModel
             + (scan?.RefreshIndex is { Captured: true } ? "" : L.T("İlk kullanım / hazır indeks yok: ") + RefreshCacheStatus + " ")
             + L.T("Kök seçildiğinde veya hızlı yol uygun değilse sonucun özgün kökleri/hariçleriyle tam ölçüm yapılır. İptalde eski sonuç korunur."))
             + (RefreshDecisionNotice.Length == 0 ? "" : L.T("\nSon tamamlanan klasör yenileme: ") + RefreshDecisionNotice);
-    internal static string FullRefreshExplanation(RefreshReason reason, RefreshIndexState? previousIndexState) => reason switch
+    internal static string FullRefreshExplanation(RefreshReason reason, RefreshIndexState? previousIndexState, bool previousSinglePass = false) => reason switch
     {
         RefreshReason.WholeScope => L.T("Kök / tüm kapsam hedeflendi; alt klasör seçilmedi."),
         RefreshReason.MissingIndex when previousIndexState == RefreshIndexState.BudgetExceeded => L.T("Önceki indeks bellek bütçesine sığmadı."),
+        RefreshReason.MissingIndex when previousSinglePass => L.T("Önceki tarama tek geçişliydi; indeks hazırlanmamıştı."),
         RefreshReason.MissingIndex => L.T("Bu sonuç için kullanılabilir dosya indeksi yok."),
         RefreshReason.IndexMismatch => L.T("Önceki indeks mevcut kapsamla eşleşmiyor."),
         RefreshReason.SelectedUncertain => L.T("Hedef klasörün önceki ölçümü veya konumu doğrulanamadı."),

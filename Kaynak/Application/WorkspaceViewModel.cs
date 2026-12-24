@@ -161,7 +161,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
 
     public string Search { get => search; set { if (!remeasuring && Set(ref search, value)) { Notify(nameof(EmptyMessage)); FiltersChanged(); } } }
     public int Workers { get => workers; set { if (Set(ref workers, value)) Notify(nameof(WorkerHint)); } }
-    public bool SinglePass { get => singlePass; set { if (!disposed && !busy && Set(ref singlePass, value)) Notify(nameof(SinglePassHint)); } }
+    public bool SinglePass { get => singlePass; set { if (!disposed && !busy && Set(ref singlePass, value)) { Notify(nameof(SinglePassHint)); Notify(nameof(RefreshCacheStatus)); Notify(nameof(RefreshSelectionHint)); } } }
     public string SinglePassHint => singlePass
         ? L.T("Doğrulama adımı atlanır; ilk tarama bitince sonuç hemen gösterilir. Tarama sırasında değişen dosyalar yeniden ölçülmez; referans karşılaştırması ve hızlı klasör yenileme için doğrulamalı tarama gerekir. Yalnız bu oturumda geçerlidir.")
         : L.T("Varsayılan: doğrulamalı tarama. İlk taramadan sonra klasörler yeniden kontrol edilir ve tarama sırasında değişen alanlar hedefli olarak tekrar ölçülür.");

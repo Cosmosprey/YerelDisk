@@ -50,7 +50,7 @@ internal sealed partial class WorkspaceViewModel
         var progress = new Progress<ScanProgress>(p =>
         {
             if (disposed || !remeasuring || source.IsCancellationRequested || version != scanVersion) return;
-            if (p.FullRefreshReason is { } reason) fullRefreshExplanation = FullRefreshExplanation(reason, previousIndexState);
+            if (p.FullRefreshReason is { } reason) fullRefreshExplanation = FullRefreshExplanation(reason, previousIndexState, previous.VerificationSkipped);
             string operation = fullRefreshExplanation.Length == 0 ? L.T("Yeniden ölçülüyor") : L.T("Tüm mevcut kapsam ölçülüyor · Neden: ") + fullRefreshExplanation;
             status = L.F("{0} · {1} · {2} · {3:N0} dosya · Eski sonuç gösteriliyor · {4}", operation, ScanSummary.PhaseName(p.Phase), ScanSummary.Duration(p.Elapsed), p.Files, p.Current);
             Notify(nameof(Status));
@@ -97,7 +97,7 @@ internal sealed partial class WorkspaceViewModel
             FileCount = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : scan.Root.FileCount.ToString("N0");
             RefreshDecisionNotice = refreshTarget == null ? "" : scan.HasMixedMeasurementTimes
                 ? L.T("Yalnız hedef klasör ölçüldü: ") + refreshTarget.Path
-                : L.T("Tüm mevcut kapsam ölçüldü · Neden: ") + FullRefreshExplanation(refreshLease!.Reason, previousIndexState);
+                : L.T("Tüm mevcut kapsam ölçüldü · Neden: ") + FullRefreshExplanation(refreshLease!.Reason, previousIndexState, previous.VerificationSkipped);
             status = scan.HasMixedMeasurementTimes ? L.T("Klasör yenilendi · Karma ölçüm; dış alanlar önceki ölçümünü korur · ") + refreshTarget!.Path
                 : L.F("Yeniden ölçüldü · {0}{1} · {2:N2} sn · {3:N0} klasör · {4:N0} uyarı", (refreshTarget == null ? "" : RefreshDecisionNotice + " · "), ResultStatus(scan), scan.Elapsed.TotalSeconds, scan.Folders, scan.IssueCount);
             Inventory.Bind(scan); // Drops old hints only after the replacement succeeded.

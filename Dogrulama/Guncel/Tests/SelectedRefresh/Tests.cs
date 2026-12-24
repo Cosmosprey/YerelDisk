@@ -9,7 +9,7 @@ static class Tests
     static async Task<int> Main(string[] args)
     {
         Directory.CreateDirectory(args[0]);
-        try { await Workflow(); await Rollback(); await Lifetime(); await Native(args[0]); Provenance(); log.Add($"ALL CHECKS PASSED ({log.Count})"); return 0; }
+        try { await Workflow(); await SinglePass(); await Rollback(); await Lifetime(); await Native(args[0]); Provenance(); log.Add($"ALL CHECKS PASSED ({log.Count})"); return 0; }
         catch (Exception ex) { log.Add("FAIL " + ex); return 1; }
         finally { File.WriteAllLines(Path.Combine(args[0], "results.txt"), log); foreach (string line in log) Console.WriteLine(line); }
     }
@@ -57,6 +57,17 @@ static class Tests
         Check(model.RefreshSelectionHint.Contains(model.RefreshDecisionNotice) && model.RefreshDecisionNotice.Contains("Kök / tüm kapsam"), "Last completed refresh decision remains available after progress ends");
         await model.SetViewAsync(WorkspaceView.Files); int calls = refresh.Calls; await model.RefreshSelectedAsync(); Check(!model.CanRefreshSelected && refresh.Calls == calls, "Files view cannot accidentally refresh a file as a directory");
         using var other = new WorkspaceViewModel(new ScanFake(), new InventoryFake(), new RefreshFake()); Check(other.RefreshCacheMiB == 0, "Index preference is session-only and defaults off in another workspace");
+    }
+    // A single-pass scan never prepares the refresh index, so the texts must not promise it for the next scan.
+    static async Task SinglePass()
+    {
+        var refresh = new RefreshFake(); using var model = new WorkspaceViewModel(new ScanFake(), new InventoryFake(), refresh); model.Roots.Add(@"C:\scope"); model.RefreshCacheMiB = 64; await model.ScanAsync();
+        Check(model.RefreshCacheStatus.Contains("Sonraki tarama"), "With verification on, the next scan is announced as the one that prepares the index");
+        var notified = new HashSet<string?>(); model.PropertyChanged += (_, e) => notified.Add(e.PropertyName); model.SinglePass = true;
+        Check(model.RefreshCacheStatus.Contains("Tek geçişli tarama indeks hazırlamaz") && !model.RefreshCacheStatus.Contains("Sonraki tarama") && model.RefreshSelectionHint.Contains("doğrulamalı"), "With single pass on, only a folder refresh is announced as a verified measurement that prepares the index");
+        Check(notified.IsSupersetOf([nameof(model.SinglePass), nameof(model.SinglePassHint), nameof(model.RefreshCacheStatus), nameof(model.RefreshSelectionHint)]), "Texts that depend on single pass are refreshed with the setting");
+        await model.ScanAsync(); model.Scan!.VerificationSkipped = true; refresh.Next = () => new LeaseFake(Data.Outcome(12), reason: RefreshReason.MissingIndex); await model.RefreshSelectedAsync();
+        Check(refresh.Calls == 1 && model.RefreshDecisionNotice.Contains("tek geçişliydi"), "A refresh after a single-pass scan names that scan as the reason for measuring the whole scope");
     }
     static async Task Rollback()
     {
