@@ -55,7 +55,7 @@ public partial class MainWindow : Window
         TreemapChart.SetTheme(dark);
         TreemapChart.UpdateModel(Model.Treemap, Model.SelectedRow);
         ConfigureColumns();
-        WindowPlacement.Attach(this);
+        WindowPlacement.Attach(this, maximizeOnSmallScreen: true);
     }
 
     async void Navigate(object sender, RoutedEventArgs e)

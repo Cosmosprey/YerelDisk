@@ -14,6 +14,11 @@
           <TextBlock Text="{local:Loc 'Yalnızca bu bilgisayarda'}" Foreground="{StaticResource SideMuted}" FontSize="11" Margin="4,16,0,3" />
           <TextBlock Text="{local:Loc 'Ağ ve telemetri yok'}" Foreground="{StaticResource SideMuted}" FontSize="11" Margin="4,0,0,0" />
         </StackPanel>
+        <!-- On a small or scaled screen the window is lower than its content; without scrolling the last page, Settings, lay behind the fixed buttons below. -->
+        <ScrollViewer x:Name="SidebarScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <ScrollViewer.Resources>
+          <Style TargetType="ScrollBar" BasedOn="{StaticResource {x:Type ScrollBar}}"><Style.Resources><SolidColorBrush x:Key="Ink" Color="#A4B1CE" /><SolidColorBrush x:Key="Muted" Color="#DAE2F3" /></Style.Resources><Setter Property="Width" Value="10" /><Setter Property="Background" Value="Transparent" /></Style>
+        </ScrollViewer.Resources>
         <StackPanel>
           <TextBlock Text="{local:Loc 'ÇALIŞMA ALANI'}" Foreground="{StaticResource SideMuted}" FontSize="10" Margin="26,3,0,13" />
           <RadioButton x:Name="FoldersNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '▤   Klasörler'}" Tag="Folders" IsChecked="True" Click="Navigate" />
@@ -25,6 +30,7 @@
           <RadioButton x:Name="SettingsNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '⚙   Ayarlar'}" Tag="Settings" Click="Navigate" />
           <Border x:Name="VersionCard" CornerRadius="8" Background="#202E4A" Padding="13" Margin="18,28,18,0"><TextBlock Text="YERELDİSK&#10;Sürüm 1.31.0" Foreground="{StaticResource SideMuted}" FontSize="11" LineHeight="20" /></Border>
         </StackPanel>
+        </ScrollViewer>
       </DockPanel>
     </Border>
     <Grid Grid.Column="1" Margin="26,24,26,18">

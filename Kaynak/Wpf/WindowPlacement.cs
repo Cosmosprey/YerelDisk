@@ -22,7 +22,11 @@ internal static class WindowPlacement
             workArea.Top + (workArea.Height - height) / 2, width, height), minimumWidth, minimumHeight);
     }
 
-    internal static void Attach(Window window)
+    // True when a normal window would have to be smaller than the layout is designed for.
+    internal static bool IsSmall(Rect workArea, double minWidth, double minHeight)
+        => workArea.Width * .92 < minWidth || workArea.Height * .92 < minHeight;
+
+    internal static void Attach(Window window, bool maximizeOnSmallScreen = false)
     {
         bool fitted = false;
         window.SourceInitialized += (_, _) =>
@@ -30,12 +34,15 @@ internal static class WindowPlacement
             // Explicit manual placement is intentional (including offscreen UI test
             // fixtures); only automatically centered application windows are fitted.
             if (window.WindowStartupLocation == WindowStartupLocation.Manual) return;
-            var layout = Calculate(WorkArea(window), window.Width, window.Height, window.MinWidth, window.MinHeight);
+            var screen = WorkArea(window); bool small = IsSmall(screen, window.MinWidth, window.MinHeight);
+            var layout = Calculate(screen, window.Width, window.Height, window.MinWidth, window.MinHeight);
             window.MinWidth = layout.MinWidth; window.MinHeight = layout.MinHeight;
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.Width = layout.Bounds.Width; window.Height = layout.Bounds.Height;
             window.Left = layout.Bounds.Left; window.Top = layout.Bounds.Top;
             fitted = true;
+            // After the bounds, so that restoring the window gives the fitted size.
+            if (maximizeOnSmallScreen && small) window.WindowState = WindowState.Maximized;
         };
         window.Loaded += (_, _) =>
         {
