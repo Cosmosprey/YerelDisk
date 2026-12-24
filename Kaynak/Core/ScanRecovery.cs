@@ -33,10 +33,7 @@ internal sealed partial class ScanRun
             var active = ActiveNodes();
             validationSelection = recheckPaths == null ? null : active.Where(node => !node.ValidationVisited || recheckPaths.Contains(node.Folder.Path)).ToHashSet();
             validationTotal = validationSelection?.Count ?? active.Count; validationDone = 0;
-            foreach (var node in validationSelection ?? active.AsEnumerable())
-            {
-                node.ValidationIssues.Clear(); node.ValidationIssueCount = 0; node.ValidationUnsafe.Clear(); node.Folder.Measurement = node.ScanMeasurement;
-            }
+            foreach (var node in validationSelection ?? active.AsEnumerable()) ForgetValidation(node);
             storedIssues = active.Sum(node => node.ScanIssues.Count + node.ValidationIssues.Count);
             validating = true;
             VerifyAnchor(); Report(L.T("Doğrulama: ") + result.Root.Path, force: true);
@@ -47,6 +44,7 @@ internal sealed partial class ScanRun
             string[] changed; lock (issueLock) changed = retryFolders.ToArray();
             result.NeedsRetry = changed.Length != 0;
             result.VerificationHistory.Add(L.F("Doğrulama {0}: {1:N0}/{2:N0} klasör; {3:N0} değişen alan.", validationPass, validationDone, validationTotal, changed.Length));
+            if (validationPass == VerifiedScan.MaxAttempts) result.ChangingFolders.UnionWith(changed);
             if (changed.Length == 0 || validationPass == VerifiedScan.MaxAttempts) break;
             BeginPhase(ScanPhase.Refresh);
             result.VerificationHistory.Add(L.F("Hedefli yenileme {0}: ", validationPass) + string.Join(" | ", changed.Take(12)));
@@ -121,7 +119,7 @@ internal sealed partial class ScanRun
             var own = NativeMetadata.Read(directory.Handle, namedStreams);
             if (own.Size != node.OwnStreams.Size || own.Allocated != node.OwnStreams.Allocated
                 || own.ExtraStreams != node.OwnStreams.ExtraStreams || own.StreamsKnown != node.OwnStreams.StreamsKnown)
-            { Uncertain(node.Folder, node.Folder.Path, L.T("Klasörün kendi veri akışları değişti."), true); return Selected(node); }
+                return ListChanged(node, L.T("Klasörün kendi veri akışları değişti."));
             DirectoryFingerprint observed = default; int count = 0;
             foreach (var entry in directory.Entries())
             {
@@ -130,9 +128,9 @@ internal sealed partial class ScanRun
             }
             // Constructor + worker ticks check location; the lease verifies the
             // parent-relative binding after the whole subtree, before closing.
-            if (!node.SameList(observed))
-            { Uncertain(node.Folder, node.Folder.Path, L.T("Klasörün dosya listesi / üstverisi ilk ölçümden sonra değişti."), true); return Selected(node); }
-            return Selected(node);
+            if (!node.SameList(observed)) return ListChanged(node, L.T("Klasörün dosya listesi / üstverisi ilk ölçümden sonra değişti."));
+            node.Confirmed = true;
+            return validationSelection == null ? node.Children : node.Children.Where(validationSelection.Contains);
         }
         catch (RootScopeChangedException) { throw; }
         catch (ScopeChangedException) when (node.Parent == null) { throw; }
@@ -142,8 +140,25 @@ internal sealed partial class ScanRun
     // A folder whose own list changed still leads to its subfolders in the same round. Each of them is opened relative to its parent
     // and must have the identity from the first pass, so a removed or replaced subfolder is reported instead of followed. Waiting
     // for the next round left whole quiet branches unchecked for that long and gave them more time to change.
-    IEnumerable<ScanNode> Selected(ScanNode node)
-        => validationSelection == null ? node.Children : node.Children.Where(validationSelection.Contains);
+    // All direct subfolders are opened, also those checked in an earlier round: the change may be that one of them is gone.
+    IEnumerable<ScanNode> ListChanged(ScanNode node, string reason)
+    {
+        node.ListChanged = node.Confirmed = true;
+        RequestRetry(node.Folder); node.Folder.Measurement = MeasurementState.Partial;
+        Issue(node.Folder, node.Folder.Path, L.T("Ölçüm doğrulanamadı: ") + reason);
+        if (validationSelection == null) return node.Children;
+        foreach (var child in node.Children.Where(child => !validationSelection.Contains(child)))
+        {
+            lock (issueLock) { storedIssues -= child.ValidationIssues.Count; ForgetValidation(child); }
+            Interlocked.Increment(ref validationTotal);
+        }
+        return node.Children;
+    }
+    static void ForgetValidation(ScanNode node)
+    {
+        node.ValidationIssues.Clear(); node.ValidationIssueCount = 0; node.ValidationUnsafe.Clear();
+        node.ListChanged = node.Confirmed = false; node.Folder.Measurement = node.ScanMeasurement;
+    }
     void ValidationTick(ScanNode node, NativeDirectory directory)
     {
         if (watch.ElapsedMilliseconds - Interlocked.Read(ref lastReport) < 200) return;
@@ -155,7 +170,7 @@ internal sealed partial class ScanRun
     }
     void UnavailableDirectory(ScanNode node, Exception error)
     {
-        node.ValidationVisited = true;
+        node.ValidationVisited = true; node.Confirmed = false;
         bool retry = error is ScopeChangedException || ShouldRetry(error);
         if (node.Parent == null && !retry) result.Failed = true;
         // Binding loss requires re-reading its parent's name/identity list. Access
@@ -259,6 +274,22 @@ internal sealed partial class ScanRun
             result.UnverifiedPaths.UnionWith(node.ScanUnsafe); result.UnverifiedPaths.UnionWith(node.ValidationUnsafe);
             if (!node.OwnStreams.StreamsKnown) result.UnknownAllocation++;
             result.UnknownAllocation += node.Files.Count(file => file.Unverified || !file.Allocated.HasValue);
+        }
+    }
+    // A folder whose list changed is blocked together with everything below it, unless the last round ended normally and confirmed
+    // some of its subfolders: then only its own files and its other entries stay blocked. Children come before parents, because a
+    // subfolder that ends up blocked confirms nothing for the folder above it.
+    void MarkChangedFolders()
+    {
+        for (int i = nodes.Count - 1; i >= 0; i--)
+        {
+            var node = nodes[i]; string path = node.Folder.Path;
+            if (!node.ListChanged) continue;
+            var confirmed = result.ChangingFolders.Count == 0 || node.Invalid || node.ScanUnsafe.Contains(path) ? []
+                : node.Children.Where(child => child.Confirmed && !result.UnverifiedPaths.Contains(child.Folder.Path)).ToList();
+            if (confirmed.Count == 0) { result.UnverifiedPaths.Add(path); continue; }
+            result.ChangedFolders.Add(path);
+            result.ConfirmedFolders.UnionWith(confirmed.Select(child => child.Folder.Path));
         }
     }
     void StaleDuplicate(FolderEntry owner, string? name)

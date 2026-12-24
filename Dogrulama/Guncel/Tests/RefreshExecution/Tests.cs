@@ -141,6 +141,20 @@ static class Tests
                     && merged.VerifiedFolders >= prior.VerifiedFolders + 1,
                     "Incremental refresh preserves prior retry and refreshed-folder counters");
             }
+            // The full fallback follows the same acceptance rule as "Remeasure all".
+            RefreshExecution WhileChanging(ScanResult previous, FolderEntry target, string root, string folder)
+            {
+                int round = 0;
+                return RefreshExecution.Prepare(previous, target, 10, 1, Limits, progress: new Forward(p =>
+                { if (p.Current == "Doğrulama: " + root) File.WriteAllBytes(Path.Combine(folder, "log-" + ++round), new byte[round]); }));
+            }
+            var moving = Tree(output, "changing"); var calm = Scan([moving.Root], 10, budget: 0);
+            using (var full = WhileChanging(calm, Find(calm, moving.B), moving.Root, moving.A))
+                Check(full.Action == RefreshAction.MeasureScope && full.ValidateForCommit() is { NeedsRetry: true, RefreshIndex.Captured: false } partial && Find(partial, moving.B).Measurement == MeasurementState.Measured,
+                    "Full fallback publishes a partial result when it knows which folder kept changing, still without an index");
+            string flat = Path.Combine(output, "own-fixtures", "changing-flat"); Directory.CreateDirectory(flat); File.WriteAllBytes(Path.Combine(flat, "a.bin"), new byte[10]); var settled = Scan([flat], 10);
+            using (var refused = WhileChanging(settled, settled.Root, flat, flat))
+                Check(refused.PreparedResult == null && refused.Reason == RefreshReason.UnsafeEvidence, "Full fallback keeps a verified root instead of one where nothing could be verified");
             Check(Throws<ArgumentOutOfRangeException>(() => RefreshExecution.Prepare(old, selected, 0, 1)), "Invalid retained-file limit is rejected");
             Check(Throws<ArgumentOutOfRangeException>(() => RefreshExecution.Prepare(old, selected, 1, 17)), "Invalid worker limit is rejected");
             Check(Throws<ArgumentOutOfRangeException>(() => RefreshExecution.Prepare(old, selected, 1, 1, scratchBudgetBytes: -1)), "Invalid scratch budget is rejected");

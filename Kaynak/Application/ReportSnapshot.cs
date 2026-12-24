@@ -39,6 +39,8 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
         metadata.Add([L.T("Yeniden ölçüm sayısı"), scan.RetryCount.ToString(CultureInfo.InvariantCulture), L.T("Doğrulanamayan konum sayısı"), scan.UnverifiedPaths.Count.ToString(CultureInfo.InvariantCulture)]);
         metadata.Add([L.T("Yenilenen klasör sayısı"), scan.RefreshedFolders.ToString(CultureInfo.InvariantCulture), L.T("Kontrol edilen klasör (turlar toplamı)"), scan.VerifiedFolders.ToString(CultureInfo.InvariantCulture), L.T("Doğrulama turu"), scan.VerificationRounds.ToString(CultureInfo.InvariantCulture)]);
         foreach (string path in scan.UnverifiedPaths.Order(StringComparer.OrdinalIgnoreCase)) metadata.Add([L.T("Doğrulanamayan konum"), path, L.T("Not"), L.T("Ölçüm eksik veya güncelliği doğrulanamadı; sıfır boyut değildir.")]);
+        if (scan.ChangingFolders.Count > 0) metadata.Add([L.T("Son turda hâlâ değişen klasör sayısı"), scan.ChangingFolders.Count.ToString(CultureInfo.InvariantCulture)]);
+        foreach (string path in scan.ChangingFolders.Order(StringComparer.OrdinalIgnoreCase)) metadata.Add([L.T("Son turda hâlâ değişen klasör"), path, L.T("Not"), L.T("Ölçümü kısmidir. İçindeki dosyalar doğrulanmadı; aynı turda doğrulanan alt klasörler kullanılabilir.")]);
         foreach (string item in scan.VerificationHistory) metadata.Add([L.T("Doğrulama geçmişi"), item]);
         if (query.View == WorkspaceView.Folders && query.Folder is { } folder)
         {

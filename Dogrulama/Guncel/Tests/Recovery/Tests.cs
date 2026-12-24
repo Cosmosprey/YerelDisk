@@ -20,7 +20,7 @@ static class RecoveryTests
     {
         output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
         fixtures = Path.Combine(output, "fixtures-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(fixtures);
-        foreach (Action test in new Action[] { Fingerprint, Stable, LockedFile, SinglePassOpenErrorTest, ChangedParent, ListingLag, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
+        foreach (Action test in new Action[] { Fingerprint, Stable, LockedFile, SinglePassOpenErrorTest, ChangedParent, ChangingFolder, ChangingRoot, ChangingSubfolders, ChangingCancelled, ListingLag, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
         {
             if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
             try { test(); }
@@ -125,6 +125,77 @@ static class RecoveryTests
         Check(result.RetryCount == 1 && result.VerificationRounds == 2 && !result.HasUnverified, "Changes in a folder and below it are found and remeasured in the same round");
         Check(result.Root.LogicalBytes == 10 + 5 + 100 + 7 + 3 + 9 * 100 && result.Root.Children.All(f => f.Name != "gone") && result.Files.Any(f => f.Path.EndsWith(@"swap\other.bin")) && !result.Files.Any(f => f.Path.EndsWith(@"swap\x.bin")),
             "A removed subfolder disappears and a replacement with the same name is measured as a new folder");
+    }
+    // Changes the tree at the start of every verification round, so the last round still finds a change.
+    static ScanResult ScanWhileChanging(string[] roots, string root, Action<int> change, long index = 0)
+    {
+        int round = 0;
+        var result = VerifiedScan.Scan(roots, new Progress(p => { if (p.Current == "Doğrulama: " + root) change(++round); }), CancellationToken.None, 100, 4, refreshIndexBudgetBytes: index);
+        Check(round == 3 && result.NeedsRetry, "Fixture still changes in the third round: " + Path.GetFileName(root)); return result;
+    }
+    static FolderEntry Folder(ScanResult result, string path)
+    {
+        var pending = new Stack<FolderEntry>([result.Root]);
+        while (pending.TryPop(out var next)) { if (next.Path == path) return next; foreach (var child in next.Children) pending.Push(child); }
+        throw new Exception("Folder not in result: " + path);
+    }
+    static bool Verified(ScanResult result, string file) => result.CanUsePath(file) && !result.Files.Single(f => f.Path == file).Unverified;
+    static bool Blocked(ScanResult result, string file) => !result.CanUsePath(file) && result.Files.Single(f => f.Path == file).Unverified;
+    static string Tree(string root, string relative, int size) { string file = Path.Combine(root, relative); Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file, new byte[size]); return file; }
+    static void ChangingFolder()
+    {
+        string root = Dir("changing"), healthy = Dir("changing-healthy"), busy = Path.Combine(root, "busy"); Data(healthy, "healthy.bin", 40);
+        string old = Tree(root, @"busy\old.bin", 30), keep = Tree(root, @"busy\inner\keep.bin", 70), deep = Tree(root, @"busy\inner\deep\deep.bin", 5), quiet = Tree(root, @"quiet\x.bin", 200);
+        var result = ScanWhileChanging([root], root, n => Data(busy, "log-" + n + ".bin", n), 4 << 20);
+        Check(result.RetryCount == 2 && result.RefreshIndex is { Captured: false }, "A folder that changes in every round ends the scan after three rounds and without a refresh index");
+        Check(Verified(result, keep) && Verified(result, deep) && Folder(result, Path.Combine(busy, "inner")).Measurement == MeasurementState.Measured, "Subfolders confirmed in the last round stay verified below a changing folder");
+        Check(Folder(result, busy).Measurement == MeasurementState.Partial && Blocked(result, old) && Blocked(result, Path.Combine(busy, "log-1.bin")) && !result.CanUsePath(Path.Combine(busy, "log-3.bin")),
+            "The changing folder is partial and its own files stay unverified and blocked");
+        Check(Verified(result, quiet) && result.Root.Measurement == MeasurementState.Partial && result.Root.LogicalBytes == 30 + 70 + 5 + 200 + 1 + 2, "Totals keep the latest measurement and the scan stays explicitly partial");
+        Check(result.ChangingFolders.SetEquals([busy]) && result.UnverifiedPaths.Count == 0 && result.Issues.Any(i => i.Path == busy) && result.Issues.Any(i => i.Reason.Contains("CSV raporunda")), "The result names the changing folder and warns about it instead of calling the whole scan unstable");
+        var (status, report) = Shown(result);
+        Check(status.Contains("1 klasör tarama sırasında değişmeye devam etti") && status.Contains("kısmi sonuç") && report.Contains("\"Son turda hâlâ değişen klasör\";\"" + busy + "\""), "Status and CSV say how many folders kept changing and which ones");
+        var both = ScanWhileChanging([root, healthy], root, n => Data(busy, "again-" + n + ".bin", n));
+        Check(Verified(both, keep) && Blocked(both, old) && Verified(both, Path.Combine(healthy, "healthy.bin")), "The place of a change survives the merge of several roots");
+    }
+    static (string Status, string Report) Shown(ScanResult result)
+    {
+        using var model = new WorkspaceViewModel(new FakeService(new(result, []))); model.Roots.Add(result.RootPaths[0]); model.ScanAsync().GetAwaiter().GetResult();
+        using var writer = new StringWriter(); ReportSnapshot.Capture(model).Write(writer); return (model.Status, writer.ToString());
+    }
+    static void ChangingRoot()
+    {
+        string root = Dir("changing-root"), page = Tree(root, "page.bin", 50), file = Tree(root, @"a\x.bin", 10);
+        var result = ScanWhileChanging([root], root, n => Data(root, "page.bin", 100 * n));
+        Check(result.Root.Measurement == MeasurementState.Partial && result.CanUsePath(root) && Verified(result, file) && Blocked(result, page), "A changing file directly in the root leaves the confirmed folders below it verified");
+        string flat = Dir("changing-flat"); Data(flat, "a.bin", 10); var nothing = ScanWhileChanging([flat], flat, n => Data(flat, "page.bin", 100 * n));
+        Check(nothing.Root.Measurement == MeasurementState.Previous && Shown(nothing).Status.Contains("Kararlı ölçüm alınamadı") && nothing.Issues.Any(i => i.Reason.Contains("kararlı ölçüm alınamadı")), "A scan that could confirm nothing below its root is still reported as not stable");
+    }
+    static void ChangingSubfolders()
+    {
+        string root = Dir("changing-swap"), busy = Path.Combine(root, "busy"), keep = Tree(root, @"busy\inner\keep.bin", 70), gone = Tree(root, @"busy\gone\x.bin", 20), swap = Tree(root, @"busy\swap\x.bin", 25);
+        // The third round has no reason of its own to look at these subfolders. Only opening them again because their parent changed
+        // can show that they are not the same any more.
+        var result = ScanWhileChanging([root], root, n =>
+        {
+            Data(busy, "log-" + n + ".bin", n); if (n != 3) return;
+            Directory.Move(Path.Combine(busy, "gone"), Path.Combine(fixtures, "changing-gone")); Directory.Move(Path.Combine(busy, "swap"), Path.Combine(fixtures, "changing-swapped"));
+            Tree(root, @"busy\swap\other.bin", 3); Tree(root, @"busy\late\new.bin", 4);
+        });
+        Check(Verified(result, keep), "A folder with the same identity stays usable beside replaced and removed ones");
+        Check(Blocked(result, gone) && Blocked(result, swap) && !result.CanUsePath(Path.Combine(busy, "swap")) && !result.CanUsePath(Path.Combine(busy, "swap", "other.bin")) && !result.CanUsePath(Path.Combine(busy, "late")),
+            "A subfolder removed, replaced or added in the last round is blocked");
+        Check(result.Files.All(f => f.Name is not ("other.bin" or "new.bin")) && Folder(result, Path.Combine(busy, "swap")).Measurement == MeasurementState.Previous, "The replacement is never adopted; the old observation is marked as the previous one");
+    }
+    static void ChangingCancelled()
+    {
+        string root = Dir("changing-cancel"), busy = Path.Combine(root, "busy"), old = Tree(root, @"busy\old.bin", 30), keep = Tree(root, @"busy\inner\keep.bin", 70); using var cts = new CancellationTokenSource(); bool changed = false;
+        var result = Scan([root], p =>
+        {
+            if (!changed && p.Current.Contains("Doğrulama: ")) { changed = true; Data(busy, "new.bin", 9); }
+            if (p.Current.StartsWith("Değişen alanlar")) cts.Cancel();
+        }, cts.Token);
+        Check(result.Cancelled && Blocked(result, old) && Blocked(result, keep) && Folder(result, busy).Measurement == MeasurementState.Previous, "Stopping before a changed folder is measured again keeps everything below it blocked");
     }
     static long ListedSize(string directory, string name) { using var d = NativeDirectory.OpenRoot(directory); return d.Entries().Single(e => e.Name == name).Size; }
     // NTFS brings the size and date in a folder listing up to date when a handle to the file closes. The scan opens every file, so it

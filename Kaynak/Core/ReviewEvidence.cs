@@ -58,7 +58,7 @@ internal static class ReviewFileEvidence
         }
         else
         {
-            bool checkBindings = scan.ScopeChanged || scan.UnverifiedPaths.Count != 0 || scan.ExcludedPaths.Count != 0;
+            bool checkBindings = scan.ScopeChanged || scan.UnverifiedPaths.Count != 0 || scan.ChangedFolders.Count != 0 || scan.ExcludedPaths.Count != 0;
             int visited = 0;
             foreach (var file in scan.Files)
             {

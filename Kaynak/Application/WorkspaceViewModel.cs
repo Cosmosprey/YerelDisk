@@ -451,7 +451,8 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null) { if (EqualityComparer<T>.Default.Equals(field, value)) return false; field = value; Notify(name); return true; }
     internal static string ResultStatus(ScanResult s) => s.ScopeChanged ? L.T("Kapsam değişti · kısmi sonuç") : s.Cancelled ? L.T("Durduruldu · kısmi sonuç")
-        : s.NeedsRetry ? L.T("Kararlı ölçüm alınamadı · son ölçüm · kısmi sonuç") : s.Failed ? L.T("Ölçülemeyen kök var · kısmi sonuç")
+        : s.NeedsRetry && !s.ChangesLocated ? L.T("Kararlı ölçüm alınamadı · son ölçüm · kısmi sonuç") : s.Failed ? L.T("Ölçülemeyen kök var · kısmi sonuç")
+        : s.NeedsRetry ? L.F("Tamamlandı · {0:N0} klasör tarama sırasında değişmeye devam etti · kısmi sonuç", s.ChangingFolders.Count)
         : s.HasUnverified ? L.T("Tamamlandı · doğrulanamayan alanlar var · kısmi sonuç")
         : s.VerificationSkipped ? s.IssueCount > 0 || s.UnknownAllocation > 0 ? L.T("Tek geçişli · doğrulama atlandı · ölçüm uyarıları var")
             : s.ExcludedPaths.Count > 0 ? L.T("Tek geçişli · doğrulama atlandı · hariç tutulan alanlar var") : L.T("Tek geçişli · doğrulama atlandı")

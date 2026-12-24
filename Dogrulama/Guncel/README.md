@@ -29,13 +29,13 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | AccountingOracle | Normal | 84 | Independent declared-value accounting, 64 seeded cases, alias/volume/unknown-allocation/top-K checks, cancellation and bounded reservations |
 | SelectedRefresh | Normal | 48 | Session index preference, frozen result scope, lease/commit/rollback, mixed times, CSV, native service flow |
 | SelectedRefreshUi | Normal | 54 | Actual controls and table cells, target labels, fallback reasons, locks, mixed-time details and theme/size checks |
-| RefreshExecution | Normal | 43 | Real selected scans, cloned generations, top-K refill, cancellation, final identity checks, fallback and growth limits |
+| RefreshExecution | Normal | 45 | Real selected scans, cloned generations, top-K refill, cancellation, final identity checks, fallback, folders that keep changing and growth limits |
 | RefreshExecutionNative | Native | 20 | Hard links, streams, junctions, multi-root replay, boundary moves and full-scan parity |
 | RefreshPlanner | Normal | 52 | Two-stage decisions, scope/identity/index consistency, single-pass results as an unusable base, prefix siblings, cross-boundary IDs, budgets and OOM policy |
 | RefreshPlannerNative | Native | 13 | Real alias creation, exclusions, multi-root scope, unknown junctions and root replacement |
 | RefreshIndex | Normal | 40 | Opt-in defaults, immutable pages/slices, budgets, incomplete inputs, cancellation and long-name accounting |
 | RefreshIndexNative | Native | 20 | Real metadata capture, links/streams, exclusions, parity, privacy boundaries and cancellation |
-| Remeasure | Normal | 46 | Original-scope transaction, old result preservation, cancellation, failures, query/report generations and native fixtures |
+| Remeasure | Normal | 69 | Original-scope transaction, old result preservation, cancellation, failures, which partial results may replace the shown one, query/report generations and native fixtures |
 | RemeasureUi | Normal | 39 | Actual action, old rows/cards during replacement, controls, rollback, navigation and bindings |
 | ScanProfiles | Normal | 77 | Bounded profiles, opt-in persistence, conflicts and multi-process merges, corrupt/locked storage |
 | ScanProfilesUi | Normal | 34 | Profile editing/reuse, remember choice, conflict actions, themes and compact layouts |
@@ -72,7 +72,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | ReviewUi | Normal | 19 | Long paths, themes, compact/large layouts, F6 and clues |
 | SummaryUi | Normal | 42 | Single-pass setting, warning card and reset, warning visibility, size ordering, scroll arrows and small wheel events |
 | Movement | Native | 20 | Cross-root moves/shrinkage, top-K refill and real hard links |
-| Recovery | Native | 81 | Stable/changing trees, changes in a folder and below it, stale listings (hard link, open file, extra stream), files that never open, single-pass open errors and multi-root totals, repair, cancellation, root/folder replacement, ACLs and aliases |
+| Recovery | Native | 99 | Stable/changing trees, changes in a folder and below it, folders that never stop changing, stale listings (hard link, open file, extra stream), files that never open, single-pass open errors and multi-root totals, repair, cancellation, root/folder replacement, ACLs and aliases |
 | Regression | Native | 17 | NTFS streams, hard links and root/descendant junction races |
 | Errors | Native | 12 | Error priority, inaccessible roots, cancellation and multiple roots |
 | Appearance | Normal | 32 | Language/theme preference file: no write at start-up, only the two values (no paths or scan data), merging of two windows, reset removes the file, corrupt/oversized/wrong content falls back to defaults untouched, locked file/missing folder/non-canonical path stay silent, a folder with the file's name is never replaced |

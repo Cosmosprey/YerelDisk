@@ -131,7 +131,7 @@ internal sealed partial class WorkspaceViewModel
         if (next.Cancelled) throw new IOException(L.T("Yeni ölçüm durdurulmuş veya tamamlanmamış."));
         if (next.RefreshIndex?.State == RefreshIndexState.AllocationFailed)
             throw new OutOfMemoryException(L.T("İndeks için bellek ayrılamadı. Önceki sonuç korundu."));
-        if (next.Failed || next.ScopeChanged || next.NeedsRetry) throw new IOException(L.T("Kök veya kararlı ölçüm doğrulanamadı. Önceki sonuç değiştirilmedi."));
+        if (!ReplacementRules.Allows(previous, next)) throw new IOException(L.T("Kök veya kararlı ölçüm doğrulanamadı. Önceki sonuç değiştirilmedi."));
         if (!request.Roots.ToHashSet(StringComparer.Ordinal).SetEquals(next.RootPaths)
             || !request.Exclusions.ToHashSet(StringComparer.Ordinal).SetEquals(next.ExcludedPaths))
             throw new InvalidDataException(L.T("Yeni ölçümün kapsamı önceki kapsamla eşleşmiyor."));
@@ -140,14 +140,13 @@ internal sealed partial class WorkspaceViewModel
             if (previous.RootVolumeIds?.TryGetValue(root, out var volume) == true
                 && (next.RootVolumeIds?.TryGetValue(root, out var current) != true || current != volume))
                 throw new IOException(L.T("Bir kökün disk kimliği değişti veya doğrulanamadı."));
-            var before = RootFolder(previous, root); var after = RootFolder(next, root);
+            var before = ReplacementRules.RootFolder(previous, root); var after = ReplacementRules.RootFolder(next, root);
             if (before?.ObservedId is > 0 && before.ObservedId != after?.ObservedId)
                 throw new IOException(L.T("Bir kök klasörün kimliği değişti veya doğrulanamadı."));
         }
         // Ordinary inaccessible descendants remain explicitly partial, just as
         // on a normal C: scan; they are not a fatal root/transaction failure.
     }
-    static FolderEntry? RootFolder(ScanResult result, string path) => result.Root.Path == path ? result.Root : result.Root.Children.FirstOrDefault(f => f.Path == path);
     static FolderEntry FindReplacementFolder(ScanResult result, FolderEntry? previous, CancellationToken token)
     {
         var wanted = new Dictionary<string, int>(StringComparer.Ordinal);

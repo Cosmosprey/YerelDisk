@@ -3,13 +3,13 @@
         @{ Name='AccountingOracle'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=84; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='SelectedRefresh'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=48; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='SelectedRefreshUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=54; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
-        @{ Name='RefreshExecution'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=43; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
+        @{ Name='RefreshExecution'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=45; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='RefreshExecutionNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=20; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('HardLink','Junction','Streams') }
         @{ Name='RefreshPlanner'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=52; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='RefreshPlannerNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=13; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('HardLink','Junction') }
         @{ Name='RefreshIndex'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=40; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='RefreshIndexNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=20; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('HardLink','Junction','Streams') }
-        @{ Name='Remeasure'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=46; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
+        @{ Name='Remeasure'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=69; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='RemeasureUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=39; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ScanProfiles'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=77; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ScanProfilesUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=34; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
@@ -50,7 +50,7 @@
         @{ Name='Localization'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=33; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='LocalizationUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=38; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='Movement'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=20; ResultKind='Directory'; Success='^RESULT PASS=\d+; Failures=0$'; Capabilities=@('HardLink') }
-        @{ Name='Recovery'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=81; ResultKind='Directory'; Success='^RESULT PASS=\d+; Failures=0$'; Capabilities=@('HardLink','Junction','Acl') }
+        @{ Name='Recovery'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=99; ResultKind='Directory'; Success='^RESULT PASS=\d+; Failures=0$'; Capabilities=@('HardLink','Junction','Acl') }
         @{ Name='Regression'; Group='Native'; Assembly='YerelDisk.Native.Regression'; MinimumPass=17; ResultKind='CoreAndLog'; Success='^Failures=0$'; Capabilities=@('HardLink','Junction','Streams') }
         @{ Name='Errors'; Group='Native'; Assembly='YerelDisk.Native.Errors'; MinimumPass=12; ResultKind='CoreLogAndFixtures'; Success='^Failures=0$'; Capabilities=@('Acl') }
     )

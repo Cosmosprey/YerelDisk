@@ -20,6 +20,13 @@ unusable fast path can fall back to the original scope, with the actual reason
 shown during progress and after completion. Identity uncertainty can instead
 stop replacement and preserve the old result. Links/placeholders are not followed.
 
+A drive in use rarely stands still, so *Remeasure all* and the full-scope fallback
+accept a partial result when it names the folders that kept changing. The old
+result stays when the place of a change is unknown, when a root is worse off than
+before (nothing in it could be verified, or it is missing now), and always when a
+root or disk identity changed. A root that was missing in both measurements does
+not hold back the others. No refresh index is kept while a folder is changing.
+
 A successful incremental refresh remeasures its target and rebuilds global totals,
 risk evidence and top-K metadata in memory. Outside areas keep their older
 observations. Changes outside the target need not appear until full remeasurement.

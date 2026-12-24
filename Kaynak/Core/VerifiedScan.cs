@@ -41,10 +41,11 @@ internal static class VerifiedScan
 
                 if (result.NeedsRetry)
                 {
-                    if (result.UnverifiedPaths.Count == 0) MarkPrevious(result);
+                    if (result.UnverifiedPaths.Count == 0 && result.ChangedFolders.Count == 0) MarkPrevious(result);
                     else if (result.Root.Measurement == MeasurementState.Measured) result.Root.Measurement = MeasurementState.Partial;
                     AddIssue(result, state.Path, token.IsCancellationRequested
                         ? L.T("Yeniden doğrulama kullanıcı tarafından durduruldu; son ölçümün güncelliği doğrulanamadı.")
+                        : result.ChangesLocated && result.CanUsePath(state.Path) ? L.F("{0:N0} klasör {1} kontrol turunun sonuncusunda da değişiyordu. Bu klasörlerin ölçümü kısmidir; yolları CSV raporunda yazar.", result.ChangingFolders.Count, result.VerificationRounds)
                         : L.F("{0} kontrol turundan sonra kararlı ölçüm alınamadı. Son ölçüm gösteriliyor; yeniden doğrulayın.", result.RetryCount + 1));
                 }
                 result.Cancelled |= token.IsCancellationRequested;
@@ -93,6 +94,8 @@ internal static class VerifiedScan
                 next.RetainedFileLimit = fileLimit;
                 state.Result = next;
                 if (next.ScopeChanged || next.Failed) MarkPrevious(next);
+                if (next.Failed && !next.ScopeChanged && next.Root.Measurement == MeasurementState.Unknown) next.UnmeasuredRoots.Add(state.Path);
+                else next.RootLost = next.Failed || next.ScopeChanged;
                 state.Blocked = next.ScopeChanged;
                 state.History.Add(verifyDirectories
                     ? L.F("{0} · ilk tarama; {1} hedefli yenileme: ", state.Path, next.RetryCount) +
@@ -100,7 +103,7 @@ internal static class VerifiedScan
                     : L.F("{0} · tek geçişli tarama: ", state.Path) +
                         (next.ScopeChanged ? L.T("Kök kimliği doğrulanamadı; yeni hedef izlenmedi.") : next.HasUnverified ? L.T("Ölçülemeyen alanlar var; doğrulama adımı atlandı.") : L.T("Doğrulama adımı kullanıcı tercihiyle atlandı.")));
             }
-            catch (Exception ex) when (ex is ScopeChangedException || DiskScanner.IsFileError(ex)) { Block(state, ex.Message); }
+            catch (Exception ex) when (ex is ScopeChangedException || DiskScanner.IsFileError(ex)) { Block(state, ex.Message, unmeasured: ex is not ScopeChangedException); }
         }
     }
 
@@ -110,10 +113,11 @@ internal static class VerifiedScan
             throw new IOException(L.T("Yerel sürücü kullanılamıyor veya desteklenmiyor; ağ / yeni hedef izlenmedi."));
     }
 
-    static void Block(RootState state, string reason)
+    static void Block(RootState state, string reason, bool unmeasured = false)
     {
         state.Blocked = true;
-        state.Result ??= Missing(state.Path, reason);
+        if (state.Result != null || !unmeasured) (state.Result ??= Missing(state.Path, reason)).RootLost = true;
+        else { state.Result = Missing(state.Path, reason); state.Result.UnmeasuredRoots.Add(state.Path); }
         state.Result.ScopeChanged = true; state.Result.NeedsRetry = false;
         MarkPrevious(state.Result);
         AddIssue(state.Result, state.Path, L.T("Kök yeniden doğrulanamadı; yeni hedef taranmadı. ") + reason);
@@ -148,7 +152,8 @@ internal static class VerifiedScan
         var pending = new Stack<FolderEntry>(); pending.Push(result.Root);
         while (pending.TryPop(out var folder))
         {
-            bool safe = result.CanUsePath(folder.Path); safeDirectories[folder.Path.TrimEnd('\\')] = safe;
+            // The files directly in a changed folder are not verified, although the folder itself and its confirmed subfolders are usable.
+            bool safe = result.CanUsePath(folder.Path); safeDirectories[folder.Path.TrimEnd('\\')] = safe && !result.ChangedFolders.Contains(folder.Path);
             if (!safe && folder.Measurement != MeasurementState.Unknown) folder.Measurement = MeasurementState.Previous;
             foreach (var child in folder.Children) pending.Push(child);
         }
@@ -249,6 +254,8 @@ internal static class VerifiedScan
             combined.NeedsRetry |= part.NeedsRetry; combined.RetryCount += part.RetryCount;
             combined.RefreshedFolders += part.RefreshedFolders; combined.VerifiedFolders += part.VerifiedFolders;
             combined.VerificationRounds += part.VerificationRounds;
+            combined.ChangedFolders.UnionWith(part.ChangedFolders); combined.ConfirmedFolders.UnionWith(part.ConfirmedFolders);
+            combined.ChangingFolders.UnionWith(part.ChangingFolders); combined.UnmeasuredRoots.UnionWith(part.UnmeasuredRoots); combined.RootLost |= part.RootLost;
             combined.UnverifiedPaths.UnionWith(part.UnverifiedPaths); combined.VerificationHistory.AddRange(part.VerificationHistory);
             combined.Issues.AddRange(part.Issues.Take(ScanResult.IssueLimit - combined.Issues.Count));
             if (part.Root.Measurement != MeasurementState.Measured) combined.Root.Measurement = MeasurementState.Partial;

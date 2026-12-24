@@ -58,6 +58,17 @@ internal sealed class ScanResult(FolderEntry root)
     internal IReadOnlyDictionary<string, Guid>? RootVolumeIds { get; set; }
     public IReadOnlyList<string> ExcludedPaths { get; internal set; } = Array.Empty<string>();
     public HashSet<string> UnverifiedPaths { get; } = new(StringComparer.OrdinalIgnoreCase);
+    // Folders whose own list still differed in the last round while some of their subfolders were confirmed in that same round. The
+    // folder's own files stay unverified; of what lies below it, only the confirmed subfolders can be used. A changed folder without
+    // a confirmed subfolder is in UnverifiedPaths instead.
+    internal HashSet<string> ChangedFolders { get; } = new(StringComparer.OrdinalIgnoreCase);
+    internal HashSet<string> ConfirmedFolders { get; } = new(StringComparer.OrdinalIgnoreCase);
+    // Every folder that still changed in the last round. NeedsRetry with an empty set means that the place of the change is unknown.
+    internal HashSet<string> ChangingFolders { get; } = new(StringComparer.OrdinalIgnoreCase);
+    // Roots without any observation: not connected or not readable from the start. RootLost: a root was open and then failed or
+    // turned into another folder.
+    internal HashSet<string> UnmeasuredRoots { get; } = new(StringComparer.OrdinalIgnoreCase);
+    internal bool RootLost;
     public List<string> VerificationHistory { get; } = [];
     public int RetryCount;
     public long RefreshedFolders, VerifiedFolders;
@@ -73,14 +84,19 @@ internal sealed class ScanResult(FolderEntry root)
     internal bool HasMixedMeasurementTimes => RefreshedAreas.Count > 0;
     internal IEnumerable<(FolderEntry Owner, RefreshDirectoryData Data)>? RefreshDirectoryCandidates;
     public bool HasUnverified => UnverifiedPaths.Count > 0 || Root.Measurement != MeasurementState.Measured;
+    internal bool ChangesLocated => NeedsRetry && ChangingFolders.Count != 0 && Root.Measurement is MeasurementState.Measured or MeasurementState.Partial;
     public bool CanUsePath(string? path)
     {
         if (path == null || (ScopeChanged && UnverifiedPaths.Count == 0)) return false;
         for (int i = 0; i < ExcludedPaths.Count; i++)
             if (ScanExclusions.SameOrBelow(path, ExcludedPaths[i])) return false;
-        if (UnverifiedPaths.Count == 0) return true;
+        if (UnverifiedPaths.Count == 0 && ChangedFolders.Count == 0) return true;
         for (string? current = path; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current.TrimEnd('\\')))
+        {
             if (UnverifiedPaths.Contains(current) || UnverifiedPaths.Contains(current.TrimEnd('\\')) || UnverifiedPaths.Contains(current.TrimEnd('\\') + "\\")) return false;
+            if (ChangedFolders.Count != 0 && Path.GetDirectoryName(current.TrimEnd('\\')) is { } parent && ChangedFolders.Contains(parent)
+                && !ConfirmedFolders.Contains(current.TrimEnd('\\'))) return false;
+        }
         return true;
     }
     public const int FileLimit = 100_000;

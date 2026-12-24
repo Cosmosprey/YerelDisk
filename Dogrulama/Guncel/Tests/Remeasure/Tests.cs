@@ -11,7 +11,7 @@ static class Tests
     static async Task<int> Main(string[] args)
     {
         Directory.CreateDirectory(args[0]);
-        try{await Workflow();await Failures();await MultiRoot();await Lifetime();await Native(args[0]);log.Add($"ALL CHECKS PASSED ({log.Count})");return 0;}
+        try{await Workflow();await Failures();await Acceptance();await MultiRoot();await Lifetime();await Native(args[0]);await NativePartial(args[0]);log.Add($"ALL CHECKS PASSED ({log.Count})");return 0;}
         catch(Exception ex){log.Add("FAIL "+ex);return 1;}
         finally{File.WriteAllLines(Path.Combine(args[0],"results.txt"),log);foreach(var line in log)Console.WriteLine(line);}
     }
@@ -80,6 +80,40 @@ static class Tests
         var gate=new TaskCompletionSource<InventorySnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);var provider=new Inventory{Gate=gate};using var blocked=new WorkspaceViewModel(new Fake(),provider);blocked.Roots.Add(@"C:\scan");await blocked.ScanAsync();var reading=blocked.Inventory.InspectAsync();
         Check(!blocked.CanRemeasure,"Replacement waits while an explicit inventory read is in flight");await blocked.RemeasureAsync();gate.SetResult(provider.Snapshot);await reading;Check(blocked.CanRemeasure,"Inventory completion restores replacement availability");
     }
+    // Which partial results may replace the shown one. Every refused case differs from an accepted one in a single respect.
+    static async Task Acceptance()
+    {
+        async Task<bool> Replaces(Func<ScanOutcome> first,Func<ScanOutcome> second,params string[] roots)
+        {
+            var before=first();var after=second();var service=new Fake{Next=(_,_,_)=>Task.FromResult(before)};using var vm=new WorkspaceViewModel(service,new Inventory());
+            foreach(string root in roots)vm.Roots.Add(root);if(roots.Length==1)vm.Exclusions.Add(Scope+@"\skip");await vm.ScanAsync();service.Next=(_,_,_)=>Task.FromResult(after);await vm.RemeasureAsync();
+            Check(vm.HasError!=ReferenceEquals(vm.Scan,after.Scan)&&(vm.HasError==ReferenceEquals(vm.Scan,before.Scan)),"A refused replacement reports an error and an accepted one does not");return ReferenceEquals(vm.Scan,after.Scan);
+        }
+        ScanOutcome Moving(MeasurementState root,ulong id=11)
+        {
+            var next=Example(200);next.Scan.NeedsRetry=true;next.Scan.ChangingFolders.Add(Scope+@"\child");next.Scan.Root.Measurement=root;next.Scan.Root.ObservedId=id;return next;
+        }
+        Check(await Replaces(()=>Example(),()=>Moving(MeasurementState.Partial),Scope),"A result that names its changing folders replaces a verified one as a partial result");
+        Check(!await Replaces(()=>Example(),()=>Moving(MeasurementState.Previous),Scope),"A root where nothing could be verified does not replace a verified one");
+        Check(!await Replaces(()=>Moving(MeasurementState.Partial),()=>Moving(MeasurementState.Previous),Scope),"Nor does it replace a partial one");
+        Check(await Replaces(()=>Moving(MeasurementState.Previous),()=>Moving(MeasurementState.Previous),Scope),"A root that was just as uncertain before accepts the newer observation");
+        Check(!await Replaces(()=>Example(),()=>Moving(MeasurementState.Partial,12),Scope),"A changed root identity is refused even when the changing folders are known");
+        // Two roots: C:\ is healthy, D:\ gave no measurement.
+        ScanOutcome Pair(bool absent,Action<ScanResult>? edit=null)
+        {
+            var pair=Multi(new([@"C:\",@"D:\"],0,100,[]));var scan=pair.Scan;
+            if(absent){var d=scan.Root.Children.Single(f=>f.Path==@"D:\");d.Measurement=MeasurementState.Unknown;d.ObservedId=0;scan.ScopeChanged=scan.Failed=true;scan.UnmeasuredRoots.Add(d.Path);scan.UnverifiedPaths.Add(d.Path);scan.Root.Measurement=MeasurementState.Partial;}
+            edit?.Invoke(scan);return pair;
+        }
+        string[] both=[@"C:\",@"D:\"];
+        Check(await Replaces(()=>Pair(true),()=>Pair(true),both),"A root missing in both measurements does not hold back the healthy one");
+        Check(!await Replaces(()=>Pair(false),()=>Pair(true),both),"A root that is missing only now keeps the previous result");
+        Check(await Replaces(()=>Pair(true),()=>Pair(false),both),"A root that is available again is accepted");
+        Check(!await Replaces(()=>Pair(true),()=>Pair(true,scan=>scan.RootLost=true),both),"A root lost while it was measured is refused beside a missing one");
+        void Stale(ScanResult scan)=>scan.Root.Children.Single(f=>f.Path==@"C:\").Measurement=MeasurementState.Previous;
+        Check(!await Replaces(()=>Pair(true,Stale),()=>Pair(true,Stale),both),"Without a healthy root there is nothing to replace the result with");
+    }
+    const string Scope=@"C:\scan";
     static async Task MultiRoot()
     {
         var service=new Fake();using var vm=new WorkspaceViewModel(service,new Inventory());service.Next=(r,_,_)=>Task.FromResult(Multi(r));vm.Roots.Add(@"C:\");vm.Roots.Add(@"D:\");await vm.ScanAsync();
@@ -105,6 +139,31 @@ static class Tests
         var latest=vm.Scan;Directory.Move(root,Path.Combine(fixtures,"old-tree"));Directory.CreateDirectory(root);Directory.CreateDirectory(skip);File.WriteAllBytes(Path.Combine(root,"different.bin"),new byte[55]);await vm.RemeasureAsync();
         Check(ReferenceEquals(vm.Scan,latest)&&vm.HasError,"Native root identity replacement cannot silently replace the previous scan");
     }
+    // Real scans that end partially: a folder that is written to in every verification round, and a selected root that does not exist.
+    static async Task NativePartial(string output)
+    {
+        string fixtures=Path.Combine(output,"own-fixtures"),root=Path.Combine(fixtures,"changing"),busy=Path.Combine(root,"busy"),quiet=Path.Combine(root,"quiet"),absent=Path.Combine(fixtures,"absent");
+        Directory.CreateDirectory(busy);Directory.CreateDirectory(quiet);File.WriteAllBytes(Path.Combine(busy,"log.bin"),new byte[1]);string file=Path.Combine(quiet,"file.bin");File.WriteAllBytes(file,new byte[11]);
+        int size=1;using(var vm=new WorkspaceViewModel(new Changing(root,()=>File.WriteAllBytes(Path.Combine(busy,"log.bin"),new byte[++size])),new Inventory()))
+        {
+            vm.Roots.Add(root);await vm.ScanAsync();var old=vm.Scan!;File.WriteAllBytes(file,new byte[22]);await vm.RemeasureAsync();
+            Check(size==7&&!vm.HasError&&!ReferenceEquals(vm.Scan,old)&&vm.Scan!.Files.Single(f=>f.Path==file).Size==22,"Remeasuring a drive with one folder that never stops changing publishes the new partial result");
+        }
+        using(var vm=new WorkspaceViewModel(new NativeScanService(),new Inventory()))
+        {
+            vm.Roots.Add(quiet);vm.Roots.Add(absent);await vm.ScanAsync();var old=vm.Scan!;File.WriteAllBytes(file,new byte[33]);await vm.RemeasureAsync();
+            Check(!vm.HasError&&!ReferenceEquals(vm.Scan,old)&&vm.Scan!.Root.LogicalBytes==33,"A root that is missing in both measurements does not block the other root");
+            var latest=vm.Scan;Directory.Move(quiet,quiet+"-moved");await vm.RemeasureAsync();
+            Check(vm.HasError&&ReferenceEquals(vm.Scan,latest),"A root that was measured before and is missing now keeps the previous result");
+        }
+    }
+    sealed class Changing(string root,Action change):IScanService
+    {
+        readonly NativeScanService native=new();
+        public string[] NormalizeRoots(IEnumerable<string> paths)=>native.NormalizeRoots(paths);
+        public Task<ScanOutcome> ScanAsync(ScanRequest r,IProgress<ScanProgress>? p,CancellationToken t)=>native.ScanAsync(r,new Forward(value=>{if(value.Current=="Doğrulama: "+root)change();p?.Report(value);}),t);
+    }
+    sealed class Forward(Action<ScanProgress> action):IProgress<ScanProgress>{public void Report(ScanProgress value)=>action(value);}
     static ScanOutcome Example(long bytes=100,bool nested=true)
     {
         var root=new FolderEntry(@"C:\scan",null){ObservedId=11,LogicalBytes=bytes,AllocatedBytes=4096,FileCount=1};var child=new FolderEntry(root.Path+@"\child",root){ObservedId=22,LogicalBytes=bytes,AllocatedBytes=4096,FileCount=1};root.Children.Add(child);

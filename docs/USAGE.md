@@ -28,6 +28,9 @@ the next measurement. The English names below describe the corresponding actions
 Verification and bounded repair run over a live filesystem. This is neither an
 atomic snapshot nor continuous monitoring. Watch status and warning labels.
 Unknown/partial/previous measurements are not zero-sized or empty folders.
+A folder that still changes in the last round is partial and its own files stay
+unverified. Subfolders confirmed in that round stay usable. The status shows how
+many folders kept changing; the CSV report lists them.
 
 ## Views
 

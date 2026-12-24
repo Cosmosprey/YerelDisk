@@ -129,6 +129,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         {
             PruneNodes();
             RebuildDiagnostics();
+            MarkChangedFolders();
             MarkUnfinished();
             AggregateObservations();
         }
@@ -653,6 +654,8 @@ internal sealed class ScanNode(FolderEntry folder, ScanNode? parent, NativeDirec
     public FileMetadata OwnStreams;
     public bool IsRefresh;
     public bool ValidationVisited;
+    // Both describe the current round: the folder's own list differed; the folder was opened with its first identity and read.
+    public bool ListChanged, Confirmed;
     public int ScanIssueCount, ValidationIssueCount;
     public List<ScanNode> Children = [];
     public List<FileObservation> Files = [];

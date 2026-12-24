@@ -116,7 +116,7 @@ internal sealed class RefreshExecution : IDisposable
                 token.ThrowIfCancellationRequested();
                 if (completed.RefreshIndex?.State == RefreshIndexState.AllocationFailed)
                     return lease.Stop(RefreshReason.AllocationFailed);
-                if (completed.Failed || completed.Cancelled || completed.ScopeChanged || completed.NeedsRetry || completed.VerificationSkipped)
+                if (completed.Cancelled || completed.VerificationSkipped || !ReplacementRules.Allows(previous, completed))
                     return lease.Stop(RefreshReason.UnsafeEvidence);
                 lease.prepared = completed; lease.Action = RefreshAction.MeasureScope; lease.Reason = reason;
                 completed.Elapsed = watch.Elapsed;
