@@ -30,6 +30,7 @@ public partial class ComparisonWindow : Window
         InitializeComponent();
         Dates.Text = L.F("Son ölçüm · {0:g}", measuredAt.ToLocalTime());
         Feedback.Text = L.T("İlk kullanımda bu ölçümü kaydedin. Sonraki taramadan sonra aynı dosyayı burada açın.");
+        WindowPlacement.Attach(this);
     }
 
     FolderMeasurements Current() => current ??= FolderMeasurements.Capture(scan, measuredAt);

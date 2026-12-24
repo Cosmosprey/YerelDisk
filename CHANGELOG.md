@@ -32,6 +32,8 @@
 
 - **Small and scaled screens:** at 150% on a 1920x1080 screen the Settings page lay behind the language button. The pages in
   the sidebar now scroll, and the main window opens maximized where it would be lower than its design.
+- File structure, Scan comparison and Recent references are fitted to the work area like the other windows; the Close button
+  of File structure lay behind the taskbar at 150%.
 - The result cards, summary, distribution and treemap follow a TR / EN switch at once. The cards kept the number
   format of the old language until the next measurement (`4.39 MiB` next to `2,96 MiB`).
 - Search finds names with `i`, `I`, `ı` and `İ` in both interface languages. In the Turkish interface `intel`

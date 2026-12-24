@@ -33,7 +33,7 @@ internal static class PlacementUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<Task> test in new Func<Task>[] { Sidebar, SmallScreen })
+            foreach (Func<Task> test in new Func<Task>[] { Sidebar, SmallScreen, SecondaryWindows })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { await test(); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -95,6 +95,25 @@ internal static class PlacementUiTests
         }
         var details = new DetailsWindow(new SelectionDetails("", "", "", [], "")) { MinHeight = area.Height, ShowInTaskbar = false }; new WindowInteropHelper(details).EnsureHandle();
         Check(details.WindowState == WindowState.Normal, "Secondary windows are fitted, never maximized"); details.Close(); return Task.CompletedTask;
+    }
+    // Creates the native window without showing it: that is when the size is fitted to the screen.
+    static Rect Fit(Window window)
+    {
+        window.Width = 4000; window.Height = 4000; window.ShowInTaskbar = false; new WindowInteropHelper(window).EnsureHandle();
+        var result = new Rect(window.Left, window.Top, window.Width, window.Height); window.Close(); return result;
+    }
+    static async Task SecondaryWindows()
+    {
+        using var model = new WorkspaceViewModel(new Fake()); model.Roots.Add(@"C:\example"); await model.ScanAsync(); model.SelectedRow = model.Rows[0]; var scan = model.Scan!;
+        foreach (var create in new Func<Window>[]
+        {
+            () => new PopulationWindow(scan, scan.Root), () => new ComparisonWindow(scan, DateTimeOffset.Now, ReferenceLibrary.Load(null)), () => new ReferenceLibraryWindow(ReferenceLibrary.Load(null)),
+            () => new DetailsWindow(model.Details), () => new ProfilesWindow(new ScanProfiles(), model.Roots, model.Exclusions), () => new RootsWindow(model.Roots, model.NormalizeRoots, model.Exclusions, () => new ScanProfiles())
+        })
+        {
+            var window = create(); string name = window.GetType().Name; var area = SystemParameters.WorkArea; var bounds = Fit(window);
+            Check(bounds.Width <= area.Width && bounds.Height <= area.Height && area.Contains(bounds), $"{name} opens inside the work area ({bounds.Width:F0}x{bounds.Height:F0} of {area.Width:F0}x{area.Height:F0})");
+        }
     }
     sealed class Fake : IScanService
     {

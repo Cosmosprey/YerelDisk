@@ -18,6 +18,7 @@ public partial class ReferenceLibraryWindow : Window
         RememberOption.IsChecked = library.Remember;
         RefreshFolder();
         RefreshList();
+        WindowPlacement.Attach(this);
     }
 
     void RefreshList()
