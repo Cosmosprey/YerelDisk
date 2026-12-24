@@ -13,6 +13,8 @@
 - Optional **single-pass fast scan** (Settings, this session only): the verification step after the first scan is
   skipped. The result, CSV and summary say so, and a single-pass result cannot be used as a comparison reference
   or as the base of a fast folder refresh. The verified scan stays the default.
+- A file that fails to open twice in the same way, such as `hiberfil.sys` while Windows runs, counts as unmeasurable
+  instead of as a change. It keeps its warning, but it no longer uses up the verification rounds of a drive scan.
 
 ### Fixes
 

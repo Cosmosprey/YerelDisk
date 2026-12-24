@@ -382,7 +382,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                     if (policy != null)
                     {
                         unverified = true; folder.Measurement = MeasurementState.Partial; RememberUnsafe(folder, entryPath);
-                        if (ShouldRetry(ex)) RequestRetry(folder);
+                        if (ShouldRetry(ex) && !FailedTheSameWayBefore(frame, entry, ex)) RequestRetry(folder);
                         hint += L.T(" Listeleme boyutu; ek veri akışları ve güncellik doğrulanamadı.");
                     }
                 }
@@ -473,6 +473,17 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
     // Permanent access failures do not justify repeating an entire selected root.
     internal static bool ShouldRetry(Exception error) => error is PathUnavailableException
         or NativePathException { MayBeTransient: true };
+
+    // Windows keeps some files locked for as long as it runs, so every open returns the same error. One failure is worth another
+    // try; the same error for the same file again means that the file cannot be measured, not that its folder keeps changing.
+    // Remembers this failure for the next measurement of the folder and compares it with the previous one.
+    static bool FailedTheSameWayBefore(Frame frame, NativeEntry entry, Exception error)
+    {
+        if (error is not NativePathException open) return false;
+        var failure = (entry.Id, open.NativeError);
+        (frame.Node.OpenErrors ??= new(StringComparer.Ordinal))[entry.Name] = failure;
+        return frame.PreviousOpenErrors != null && frame.PreviousOpenErrors.TryGetValue(entry.Name, out var before) && before == failure;
+    }
 
     void MarkUnfinished()
     {
@@ -595,6 +606,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         public IEnumerator<NativeEntry> Entries { get; } = node.Directory!.Entries().GetEnumerator();
         public bool StreamsMeasured;
         public DirectoryFingerprint Fingerprint;
+        public Dictionary<string, (ulong Id, int Error)>? PreviousOpenErrors;
     }
 }
 
@@ -617,6 +629,7 @@ internal sealed class ScanNode(FolderEntry folder, ScanNode? parent, NativeDirec
     public int ScanIssueCount, ValidationIssueCount;
     public List<ScanNode> Children = [];
     public List<FileObservation> Files = [];
+    public Dictionary<string, (ulong Id, int Error)>? OpenErrors; // Only folders with a file that failed to open.
     public MeasurementState ScanMeasurement;
     public List<ScanIssue> ScanIssues = [], ValidationIssues = [];
     public HashSet<string> ScanUnsafe = new(StringComparer.OrdinalIgnoreCase), ValidationUnsafe = new(StringComparer.OrdinalIgnoreCase);

@@ -178,7 +178,7 @@ internal sealed partial class ScanRun
             temporaryFolder.AllocatedBytes = temporary.OwnStreams.Allocated;
             if (!temporary.OwnStreams.StreamsKnown)
             { temporaryFolder.Measurement = MeasurementState.Partial; Issue(temporaryFolder, temporaryFolder.Path, L.T("Klasörün kendi veri akışları ölçülemedi: ") + temporary.OwnStreams.StreamError); }
-            var frame = new Frame(temporary); long localTick = -1000;
+            var frame = new Frame(temporary) { PreviousOpenErrors = node.OpenErrors }; long localTick = -1000;
             try
             {
                 foreach (var entry in directory.Entries())
@@ -214,6 +214,7 @@ internal sealed partial class ScanRun
             if (node.Parent == null) directory.EnsureRootLocation(); else directory.EnsureLocation();
             Interlocked.Add(ref files, temporary.Files.Count - node.Files.Count);
             Interlocked.Add(ref bytes, temporaryFolder.LogicalBytes - node.Folder.LogicalBytes);
+            node.OpenErrors = temporary.OpenErrors;
             node.Files = temporary.Files; node.Children = temporary.Children; node.OwnStreams = temporary.OwnStreams;
             node.Fingerprint = temporary.Fingerprint; node.Enumerated = true; node.Invalid = false;
             node.ScanIssues = temporary.ScanIssues; node.ScanUnsafe = temporary.ScanUnsafe;

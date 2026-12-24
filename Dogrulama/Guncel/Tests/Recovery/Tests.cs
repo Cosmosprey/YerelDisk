@@ -20,7 +20,7 @@ static class RecoveryTests
     {
         output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
         fixtures = Path.Combine(output, "fixtures-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(fixtures);
-        foreach (Action test in new Action[] { Fingerprint, Stable, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
+        foreach (Action test in new Action[] { Fingerprint, Stable, LockedFile, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
         {
             if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
             try { test(); }
@@ -59,6 +59,35 @@ static class RecoveryTests
         Check(result.RetryCount == 1 && !result.NeedsRetry && !result.HasUnverified, "Change after first measurement is remeasured once and resolved");
         Check(result.Root.FileCount == 2 && result.Root.LogicalBytes == 8209, "Replacement attempt does not double count old totals");
         Check(result.Files.Count == 1 && result.Files[0].Name == "huge.bin" && result.Files[0].Size == 8192, "Newly added large file is not lost behind retention limit");
+    }
+    // Renames a file away while its folder is being listed and back before the next listing: the name, identity and listing stay the
+    // same but every open fails with the same native error, like a system file that Windows keeps locked.
+    static ScanResult ScanWithLostOpen(string root, int failures, bool verify = true)
+    {
+        string file = Path.Combine(root, "locked.bin"), away = Path.Combine(fixtures, "away-" + Path.GetFileName(root)); int reports = 0, failed = 0;
+        void Hide() { if (failed < failures && File.Exists(file)) { failed++; File.Move(file, away); } }
+        void Restore() { if (File.Exists(away)) File.Move(away, file); }
+        var result = VerifiedScan.Scan([root], new Progress(p =>
+        {
+            if (p.Phase == ScanPhase.InitialScan) { if (++reports == 1) Thread.Sleep(250); else if (reports == 2) Hide(); }
+            else if (p.Phase == ScanPhase.Refresh && p.Current.StartsWith("Değişen klasör")) Hide();
+            else Restore();
+        }), CancellationToken.None, 100, 1, verifyDirectories: verify);
+        Restore(); Check(failed == failures, "Fixture made the open fail " + failures + " time(s)");
+        return result;
+    }
+    static void LockedFile()
+    {
+        string root = Dir("locked"), child = Path.Combine(root, "child"); Directory.CreateDirectory(child); Data(child, "quiet.bin", 40); Data(root, "a.bin", 10); Data(root, "locked.bin", 500);
+        var result = ScanWithLostOpen(root, 2);
+        string file = Path.Combine(root, "locked.bin");
+        Check(result.RetryCount == 1 && !result.NeedsRetry, "A file that fails to open twice in the same way is unmeasurable, not a change");
+        Check(result.Root.Measurement == MeasurementState.Partial && result.Files.Single(f => f.Name == "locked.bin").Unverified && !result.CanUsePath(file)
+            && result.Issues.Any(i => i.Path == file) && result.UnknownAllocation == 1, "The unmeasurable file stays visible as partial, unverified and warned");
+        Check(result.CanUsePath(Path.Combine(child, "quiet.bin")) && result.Root.LogicalBytes == 550, "Its folder keeps the verified neighbours and the listed size");
+        string once = Dir("locked-once"); Data(once, "a.bin", 10); Data(once, "locked.bin", 500);
+        var recovered = ScanWithLostOpen(once, 1);
+        Check(recovered.RetryCount == 1 && !recovered.NeedsRetry && !recovered.HasUnverified && recovered.Root.LogicalBytes == 510, "A file that opens on the second attempt is measured normally");
     }
     static void EntryIdentity()
     {
