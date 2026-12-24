@@ -258,11 +258,14 @@ public partial class MainWindow : Window
     bool ListHasFocus => ResultsGrid.IsKeyboardFocusWithin;
     // The focus of a removed row falls back to the window. Anywhere else the user has put it in the meantime, and it stays there.
     bool FocusIsFree => ListHasFocus || Keyboard.FocusedElement is not UIElement { IsVisible: true } element || ReferenceEquals(element, this);
-    // Opening a folder replaces the rows, and the focused row disappears with them.
+    // Opening a folder replaces the rows: the focused row disappears, and the new list would keep the scroll position of the old
+    // one, which hides its largest folders. Going up shows the folder that was left.
     void ShowOpenedFolder(FolderEntry? previous, bool focus)
     {
         if (OpenFolder is not { } open || ReferenceEquals(open, previous) || !Model.ShowTable) return;
         ResultsGrid.UpdateLayout();
+        if (Model.SelectedRow is { } selected) ResultsGrid.ScrollIntoView(selected);
+        else if (ResultsGrid.Template.FindName("DG_ScrollViewer", ResultsGrid) is ScrollViewer viewer) viewer.ScrollToTop();
         if (focus) FocusRow(Model.SelectedRow ?? Model.Rows.FirstOrDefault());
     }
     // Focus only: the selection decides what the buttons act on, so it changes only when the user selects something.

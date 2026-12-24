@@ -30,7 +30,7 @@ internal static class NavigationUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<View, Task> test in new Func<View, Task>[] { EnterAndReturn, FirstRow, EmptyFolder, OtherFocus, Sorting, Comparison })
+            foreach (Func<View, Task> test in new Func<View, Task>[] { EnterAndReturn, FirstRow, EmptyFolder, OtherFocus, ScrollPosition, Sorting, Comparison })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { using var view = await View.Open(); await test(view); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -79,6 +79,13 @@ internal static class NavigationUiTests
         await v.FocusRow("klasör-07"); var opening = v.Press(Key.Enter, @"C:\gez\klasör-07"); v.Window.SearchBox.Focus(); await opening;
         Check(v.Window.SearchBox.IsKeyboardFocused, "Focus that moved to the search box while the folder opened stays there");
         v.UpButton.Focus(); await Idle(); v.UpButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await v.Settle(@"C:\gez"); Check(!v.Window.ResultsGrid.IsKeyboardFocusWithin, "Going up with the button does not move the focus into the list");
+    }
+    static async Task ScrollPosition(View v)
+    {
+        v.Viewer.ScrollToVerticalOffset(760); await Idle(); Check(v.Viewer.VerticalOffset == 760 && !v.InView("klasör-00"), "The list is scrolled down before a folder is opened");
+        await v.DoubleClick("klasör-22", @"C:\gez\klasör-22"); Check(v.Viewer.VerticalOffset == 0 && v.InView("alt-00"), "A folder opened with the mouse starts at its largest subfolder");
+        v.UpButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await v.Settle(@"C:\gez"); Check(v.Selected == "klasör-22" && v.InView("klasör-22"), "Going up scrolls to the folder that was left");
+        await v.FocusRow("klasör-40"); Check(v.Viewer.VerticalOffset > 0, "The list is scrolled down before Enter"); await v.Press(Key.Enter, @"C:\gez\klasör-40"); Check(v.Viewer.VerticalOffset == 0 && v.InView("alt-00"), "A folder opened with the keyboard starts at its largest subfolder");
     }
     static async Task Sorting(View v)
     {

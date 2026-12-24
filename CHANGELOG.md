@@ -36,6 +36,7 @@
   presses. The focus now goes to the first row, marked by two lines and not selected, so that Refresh folder and File
   structure still mean the open folder. Going up selects and focuses the folder that was left. Sorting and opening a
   folder from the comparison window keep the focus in the list. Focus in the search box or on a button is left alone.
+- A folder opened from a scrolled list starts at its largest subfolder again; the list kept the old scroll position.
 - File structure, Scan comparison and Recent references are fitted to the work area like the other windows; the Close button
   of File structure lay behind the taskbar at 150%.
 - The result cards, summary, distribution and treemap follow a TR / EN switch at once. The cards kept the number
