@@ -36,6 +36,8 @@
         @{ Name='ReviewMetadataNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=6; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('HardLink','Junction','Acl') }
         @{ Name='Distribution'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=45; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='DistributionUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=28; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
+        @{ Name='Treemap'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=22; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
+        @{ Name='TreemapUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=14; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='Exclusions'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=61; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ExclusionsUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=26; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ExclusionsNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=9; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('HardLink','Junction','Acl') }

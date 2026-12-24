@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 namespace YerelDisk.Presentation;
 
 internal enum WorkspaceView { Folders, Files, Review, Issues, Settings }
+internal enum FolderPresentation { Table, Distribution, Treemap }
 internal sealed record Choice(string Label, int Value);
 // Personal-note choice: Key is the stable (Turkish source) value stored in the model and compared in code; Label is shown.
 internal sealed record FeedbackChoice(string Key, string Label);
@@ -41,13 +42,17 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     bool descending = true;
     int workers, fileLimit = 100_000, reviewMinimum = 10 * 1024 * 1024, reviewKind;
     bool fullPath, technical, singlePass;
-    bool distributionMode;
+    FolderPresentation presentation;
     public bool IsFolderView => view == WorkspaceView.Folders;
-    public bool IsDistribution => IsFolderView && distributionMode;
-    public bool ShowTable => !IsDistribution;
+    public bool IsDistribution => IsFolderView && presentation == FolderPresentation.Distribution;
+    public bool IsTreemap => IsFolderView && presentation == FolderPresentation.Treemap;
+    public bool IsVisualPresentation => IsDistribution || IsTreemap;
+    public bool ShowTable => !IsVisualPresentation;
     public bool CanSwitchPresentation => CanSearch && !refreshing && IsFolderView;
     public bool CanUseDistribution => CanSwitchPresentation && IsDistribution;
+    public bool CanUseTreemap => CanSwitchPresentation && IsTreemap;
     public SpaceDistribution Distribution { get; private set; } = SpaceDistribution.Empty;
+    public TreemapModel Treemap { get; private set; } = TreemapModel.Empty;
 
     public ObservableCollection<string> Roots { get; } = [];
     public ObservableCollection<string> Exclusions { get; } = [];
@@ -108,7 +113,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public bool IsReview => view == WorkspaceView.Review;
     public bool IsSettings => view == WorkspaceView.Settings;
     public bool IsResults => !IsSettings;
-    public bool ShowMetrics => view == WorkspaceView.Files || (view == WorkspaceView.Folders && !distributionMode);
+    public bool ShowMetrics => view == WorkspaceView.Files || (view == WorkspaceView.Folders && presentation == FolderPresentation.Table);
     public ScanSummary? Summary { get; private set; }
     public bool ShowSummary => !IsSettings && !busy && Summary != null;
     public bool ShowScopeNotice => !IsSettings && !busy && scan != null && (scan.HasMixedMeasurementTimes || scan.VerificationSkipped || scan.ScopeChanged || scan.Failed || scan.Cancelled || scan.HasUnverified || scan.IssueCount > 0 || scan.UnknownAllocation > 0 || scan.ExcludedPaths.Count > 0);
@@ -253,7 +258,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         int version = ++scanVersion, count = workers, limit = fileLimit;
         long indexBudget = RefreshIndexBudget;
         bool verify = !singlePass;
-        busy = true; error = ""; scan = null; Summary = null; Distribution = SpaceDistribution.Empty; folder = null; candidates = []; unrecognizedAreas = null; feedback.Clear(); viewStates.Clear(); reviewStates.Clear(); preferredSelection = null; rows = Array.Empty<object>(); selection = null;
+        busy = true; error = ""; scan = null; Summary = null; Distribution = SpaceDistribution.Empty; Treemap = TreemapModel.Empty; folder = null; candidates = []; unrecognizedAreas = null; feedback.Clear(); viewStates.Clear(); reviewStates.Clear(); preferredSelection = null; rows = Array.Empty<object>(); selection = null;
         if (view == WorkspaceView.Settings) view = WorkspaceView.Folders;
         sortKey = view == WorkspaceView.Issues ? "Path" : "Size";
         descending = view != WorkspaceView.Issues;
@@ -290,7 +295,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         // A navigation request supersedes a pending search/filter publication.
         CancelRefresh();
         viewStates[view] = new(search, sortKey, descending, selection);
-        view = WorkspaceView.Folders; distributionMode = false;
+        view = WorkspaceView.Folders; presentation = FolderPresentation.Table;
         sortKey = "Size"; descending = true;
         ClearError();
         await BrowseAsync(target);
@@ -330,7 +335,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     }
     async Task BrowseAsync(FolderEntry target)
     {
-        folder = target; selection = null; preferredSelection = null; Distribution = SpaceDistribution.Empty; search = ""; rows = Array.Empty<object>(); AppliedQuery = null; AppliedCounts = null; AppliedSearch = "";
+        folder = target; selection = null; preferredSelection = null; Distribution = SpaceDistribution.Empty; Treemap = TreemapModel.Empty; search = ""; rows = Array.Empty<object>(); AppliedQuery = null; AppliedCounts = null; AppliedSearch = "";
         NotifyAll(); await RefreshAsync();
     }
     public Task SortAsync(string key)
@@ -341,15 +346,23 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         return RefreshAsync();
     }
     public Task SetDistributionModeAsync(bool enabled)
+        => SetFolderPresentationAsync(enabled ? FolderPresentation.Distribution : FolderPresentation.Table);
+    public Task SetFolderPresentationAsync(FolderPresentation mode)
     {
-        if (!CanSwitchPresentation || distributionMode == enabled) return Task.CompletedTask;
-        distributionMode = enabled;
-        Notify(nameof(IsDistribution)); Notify(nameof(ShowTable)); Notify(nameof(ShowMetrics));
+        if (!CanSwitchPresentation || presentation == mode) return Task.CompletedTask;
+        presentation = mode;
+        Notify(nameof(IsDistribution)); Notify(nameof(IsTreemap)); Notify(nameof(IsVisualPresentation));
+        Notify(nameof(ShowTable)); Notify(nameof(ShowMetrics));
         return RefreshAsync();
     }
     public void SelectDistributionSegment(DistributionSegment segment)
     {
         if (CanUseDistribution && Distribution.Segments.Contains(segment) && segment.Folder is { } target
+            && rows.Any(row => ReferenceEquals(row, target))) SelectedRow = target;
+    }
+    public void SelectTreemapSegment(DistributionSegment segment)
+    {
+        if (CanUseTreemap && Treemap.Segments.Contains(segment) && segment.Folder is { } target
             && rows.Any(row => ReferenceEquals(row, target))) SelectedRow = target;
     }
 
@@ -358,7 +371,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         CancelRefresh();
         if (busy || disposed) return;
         var result = scan;
-        if (result == null || view == WorkspaceView.Settings) { rows = Array.Empty<object>(); selection = null; Distribution = SpaceDistribution.Empty; NotifyAll(); return; }
+        if (result == null || view == WorkspaceView.Settings) { rows = Array.Empty<object>(); selection = null; Distribution = SpaceDistribution.Empty; Treemap = TreemapModel.Empty; NotifyAll(); return; }
         var source = new CancellationTokenSource(); refreshCancellation = source;
         var token = source.Token;
         int version = refreshVersion;
@@ -369,18 +382,21 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         try
         {
             if (debounce) await Task.Delay(200, token);
-            bool chart = IsDistribution;
+            bool chart = IsDistribution, map = IsTreemap;
             var prepared = await Task.Run(() =>
             {
                 var filtered = ResultQuery.Execute(result, sourceCandidates, query, token, sourceAreas);
                 var distribution = chart && query.Folder != null
                     ? SpaceDistribution.Create(result, query.Folder, filtered.Rows, query.Search.Length > 0, token) : SpaceDistribution.Empty;
-                return (Filtered: filtered, Distribution: distribution);
+                var treemap = map && query.Folder != null
+                    ? TreemapModel.Create(result, query.Folder, filtered.Rows, query.Search.Length > 0, token) : TreemapModel.Empty;
+                return (Filtered: filtered, Distribution: distribution, Treemap: treemap);
             }, token);
             if (token.IsCancellationRequested || version != refreshVersion || !ReferenceEquals(scan, result)) return;
             var filtered = prepared.Filtered;
             if (filtered.Areas != null) unrecognizedAreas = filtered.Areas;
             Distribution = prepared.Distribution;
+            Treemap = prepared.Treemap;
             object? current = selection ?? preferredSelection;
             rows = filtered.Rows; MaximumVisibleSize = filtered.Maximum; selection = current != null && filtered.Rows.Contains(current) ? current : null;
             preferredSelection = null;
@@ -397,7 +413,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     void SelectionChanged() { details = null; Notify(nameof(Details)); Notify(nameof(SelectionTitle)); Notify(nameof(SelectedPath)); Notify(nameof(DetailText)); Notify(nameof(FullDetails)); Notify(nameof(Feedback)); StateChanged(); }
     void StateChanged()
     {
-        foreach (string name in new[] { nameof(IsBusy), nameof(IsRemeasuring), nameof(IsRefreshing), nameof(CanRemeasure), nameof(RemeasureHint), nameof(CanRefreshSelected), nameof(RefreshSelectionHint), nameof(RefreshActionLabel), nameof(RefreshTargetNotice), nameof(ShowRefreshTarget), nameof(CanCompareMeasurements), nameof(ComparisonHint), nameof(CanScan), nameof(CanStop), nameof(CanConfigure), nameof(CanSearch), nameof(CanExport), nameof(CanUseSelection), nameof(CanGoUp), nameof(ListCaption), nameof(ListCaptionDetail), nameof(HasReviewFilters), nameof(CanClearReviewFilters), nameof(EmptyMessage), nameof(CanSwitchPresentation), nameof(CanUseDistribution), nameof(CanAnalyzePopulation), nameof(PopulationActionHint) }) Notify(name);
+        foreach (string name in new[] { nameof(IsBusy), nameof(IsRemeasuring), nameof(IsRefreshing), nameof(CanRemeasure), nameof(RemeasureHint), nameof(CanRefreshSelected), nameof(RefreshSelectionHint), nameof(RefreshActionLabel), nameof(RefreshTargetNotice), nameof(ShowRefreshTarget), nameof(CanCompareMeasurements), nameof(ComparisonHint), nameof(CanScan), nameof(CanStop), nameof(CanConfigure), nameof(CanSearch), nameof(CanExport), nameof(CanUseSelection), nameof(CanGoUp), nameof(ListCaption), nameof(ListCaptionDetail), nameof(HasReviewFilters), nameof(CanClearReviewFilters), nameof(EmptyMessage), nameof(CanSwitchPresentation), nameof(CanUseDistribution), nameof(CanUseTreemap), nameof(CanAnalyzePopulation), nameof(PopulationActionHint) }) Notify(name);
     }
     // Claude 1.31.0 (language pilot): rebuild every computed text in the language L now uses.
     internal void LanguageChanged()
@@ -405,6 +421,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         if (disposed) return;
         // The idle placeholder carries a caption; swap it for the one in the new language (real results are rebuilt by the next action).
         if (Distribution.Segments.Count == 0 && Distribution.Notice.Length == 0) Distribution = SpaceDistribution.Empty;
+        if (Treemap.Segments.Count == 0 && Treemap.Notice.Length == 0) Treemap = TreemapModel.Empty;
         NotifyAll();
     }
     void NotifyAll()

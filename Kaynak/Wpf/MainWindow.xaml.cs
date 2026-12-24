@@ -46,6 +46,14 @@ public partial class MainWindow : Window
             if (Model.CanUseDistribution && Model.Distribution.Segments.Contains(segment) && segment.CanEnter && segment.Folder is { } target)
                 await Model.EnterAsync(target);
         };
+        TreemapChart.SelectionRequested += Model.SelectTreemapSegment;
+        TreemapChart.NavigationRequested += async segment =>
+        {
+            if (Model.CanUseTreemap && Model.Treemap.Segments.Contains(segment) && segment.CanEnter && segment.Folder is { } target)
+                await Model.EnterAsync(target);
+        };
+        TreemapChart.SetTheme(dark);
+        TreemapChart.UpdateModel(Model.Treemap, Model.SelectedRow);
         ConfigureColumns();
         WindowPlacement.Attach(this);
     }
@@ -152,7 +160,7 @@ public partial class MainWindow : Window
         await Model.ScanAsync(); ConfigureColumns();
         if (Model.View == WorkspaceView.Folders) FoldersNav.IsChecked = true;
     }
-    async void ShowTable(object sender, RoutedEventArgs e) => await Model.SetDistributionModeAsync(false);
+    async void ShowTable(object sender, RoutedEventArgs e) => await Model.SetFolderPresentationAsync(FolderPresentation.Table);
     async void Remeasure(object sender, RoutedEventArgs e)
     {
         if (Model.IsSettings) await NavigateAsync(WorkspaceView.Folders);
@@ -167,7 +175,8 @@ public partial class MainWindow : Window
         if (closing || allowClose || Model.IsDisposed) return;
         await Model.RefreshSelectedAsync(); ConfigureColumns();
     }
-    async void ShowDistribution(object sender, RoutedEventArgs e) => await Model.SetDistributionModeAsync(true);
+    async void ShowDistribution(object sender, RoutedEventArgs e) => await Model.SetFolderPresentationAsync(FolderPresentation.Distribution);
+    async void ShowTreemap(object sender, RoutedEventArgs e) => await Model.SetFolderPresentationAsync(FolderPresentation.Treemap);
     void StopScan(object sender, RoutedEventArgs e) => Model.CancelScan();
     async void GoUp(object sender, RoutedEventArgs e) => await Model.GoUpAsync();
     async void SearchChanged(object sender, TextChangedEventArgs e)
@@ -266,8 +275,14 @@ public partial class MainWindow : Window
             ? new(scan, target) { Owner = this } : null;
     void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is null or nameof(WorkspaceViewModel.IsDistribution)) FitWorkspace();
+        if (e.PropertyName is null or nameof(WorkspaceViewModel.IsDistribution) or nameof(WorkspaceViewModel.IsTreemap) or nameof(WorkspaceViewModel.IsVisualPresentation)) FitWorkspace();
+        if (e.PropertyName is null or nameof(WorkspaceViewModel.Treemap) or nameof(WorkspaceViewModel.IsTreemap))
+        {
+            if (Model.IsTreemap) TreemapChart.UpdateModel(Model.Treemap, Model.SelectedRow);
+            else if (TreemapChart.CurrentTiles.Count > 0) TreemapChart.UpdateModel(TreemapModel.Empty, null);
+        }
         if (e.PropertyName is not (null or nameof(WorkspaceViewModel.SelectedRow))) return;
+        if (Model.IsTreemap) TreemapChart.UpdateSelection(Model.SelectedRow);
         if (!ReferenceEquals(lastSelection, Model.SelectedRow)) { lastSelection = Model.SelectedRow; SelectionScroll.ScrollToTop(); }
     }
 
@@ -350,6 +365,7 @@ public partial class MainWindow : Window
         string[] keys = ["Canvas", "Surface", "Soft", "Ink", "Muted", "Line", "Accent", "Selection", "WarningSurface", "WarningLine"];
         string[] colors = dark ? ["#101827", "#192437", "#202E43", "#EDF2FA", "#A9B7CC", "#314159", "#8FA7FF", "#2C3F66", "#352E24", "#6F5B35"] : ["#F3F5FA", "#FFFFFF", "#F5F7FC", "#202C45", "#64728B", "#E2E7F0", "#4263EB", "#EAF0FF", "#FFF4DE", "#EBD6AA"];
         for (int i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
+        TreemapChart?.SetTheme(dark);
     }
     async void ResetSettings(object sender, RoutedEventArgs e)
     {
@@ -378,7 +394,7 @@ public partial class MainWindow : Window
         ResultsPathRow.Visibility = compactReview ? Visibility.Collapsed : Visibility.Visible;
         ScopeNoticeCard.Tag = compact && (Model.IsReview || Model.HasMixedMeasurements);
         PageHeader.Tag = compact;
-        bool compactChart = compact && Model.IsDistribution || compactReview;
+        bool compactChart = compact && Model.IsVisualPresentation || compactReview;
         ScopeCard.Padding = compactReview ? new Thickness(14, 4, 14, 4) : compactChart ? new Thickness(14, 7, 14, 7) : new Thickness(16, 12, 16, 12);
         ScopeCard.Margin = new Thickness(0, 0, 0, compactChart ? 8 : 12);
         Metrics.Margin = new Thickness(0, 0, 0, compact ? 8 : 14);

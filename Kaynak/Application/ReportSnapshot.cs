@@ -33,6 +33,7 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
                 L.T("Hedefli yenileme / bekleme (saniye)"), phases.Refresh.TotalSeconds.ToString("F2", CultureInfo.InvariantCulture)]);
         foreach (string root in scan.RootPaths) metadata.Add([L.T("Tarama kökü"), root]);
         if (model.IsDistribution) metadata.Add([L.T("Görsel sunum"), L.T("Alan dağılımı"), L.T("CSV kapsamı"), L.T("Filtrelenmiş klasör tablosunun tüm satırları; çubuk grupları ayrı kayıt değildir.")]);
+        else if (model.IsTreemap) metadata.Add([L.T("Görsel sunum"), L.T("Kutu haritası"), L.T("CSV kapsamı"), L.T("Filtrelenmiş klasör tablosunun tüm satırları; kutu grupları ayrı kayıt değildir.")]);
         metadata.Add([L.T("Hariç tutulan yol sayısı"), scan.ExcludedPaths.Count.ToString(CultureInfo.InvariantCulture), L.T("Anlamı"), L.T("Kullanıcının kapsam tercihi; erişim hatası veya sıfır boyut değildir. Bu yolların varlığı / boyutu ölçülmedi; toplamlar içermez.")]);
         foreach (string path in scan.ExcludedPaths) metadata.Add([L.T("Hariç tutulan yol"), path, L.T("Durum"), L.T("Kapsam dışında; ölçülmedi")]);
         metadata.Add([L.T("Yeniden ölçüm sayısı"), scan.RetryCount.ToString(CultureInfo.InvariantCulture), L.T("Doğrulanamayan konum sayısı"), scan.UnverifiedPaths.Count.ToString(CultureInfo.InvariantCulture)]);

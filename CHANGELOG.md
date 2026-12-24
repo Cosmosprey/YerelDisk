@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Views
+
+- **Treemap** next to Table and Distribution in the Folders view: up to 48 of the largest matching subfolders as
+  proportional tiles, plus grouped tiles for the rest. Click selects, double-click or Enter opens. Unknown and
+  excluded areas are described in text and never drawn as empty space.
+
 ### Scan
 
 - Optional **single-pass fast scan** (Settings, this session only): the verification step after the first scan is

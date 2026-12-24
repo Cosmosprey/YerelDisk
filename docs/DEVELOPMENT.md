@@ -61,7 +61,7 @@ $package = Get-Content .\artifacts\package.json -Raw | ConvertFrom-Json
 .\Kaynak\Dogrula.ps1 -All -PublishedProductDirectory $package.Package
 ```
 
-The runner matches all 83 current production source/config files against the
+The runner matches all 86 current production source/config files against the
 package's `SOURCE-SHA256SUMS.csv` and checks referenced application DLL hashes.
 Checksums assume a trusted source and local build chain; they are not signatures
 or provenance attestations. The test host needs an SDK. A hands-on test on a

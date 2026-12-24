@@ -37,7 +37,8 @@ internal sealed partial class WorkspaceViewModel
         string? selectedPath = SelectedPath;
         Type? selectedType = selection?.GetType();
         var query = new ViewQuery(targetView, folder, search.Trim(), fullPath, reviewMinimum, reviewKind, sortKey, descending, targetView == WorkspaceView.Review && reviewCollection == 1);
-        bool chart = targetView == WorkspaceView.Folders && distributionMode;
+        bool chart = targetView == WorkspaceView.Folders && presentation == FolderPresentation.Distribution;
+        bool map = targetView == WorkspaceView.Folders && presentation == FolderPresentation.Treemap;
         CancelRefresh();
         var source = new CancellationTokenSource();
         scanCancellation = source;
@@ -69,9 +70,10 @@ internal sealed partial class WorkspaceViewModel
                 var currentQuery = query with { Folder = currentFolder };
                 var filtered = ResultQuery.Execute(completed.Scan, completed.Candidates, currentQuery, source.Token);
                 var distribution = chart ? SpaceDistribution.Create(completed.Scan, currentFolder, filtered.Rows, currentQuery.Search.Length > 0, source.Token) : SpaceDistribution.Empty;
+                var treemap = map ? TreemapModel.Create(completed.Scan, currentFolder, filtered.Rows, currentQuery.Search.Length > 0, source.Token) : TreemapModel.Empty;
                 var summary = ScanSummary.Create(completed.Scan);
                 object? selected = filtered.Rows.FirstOrDefault(row => row.GetType() == selectedType && string.Equals(RowValues.PathOf(row), selectedPath, StringComparison.Ordinal));
-                return (Folder: currentFolder, Filtered: filtered, Distribution: distribution, Summary: summary, Selection: selected);
+                return (Folder: currentFolder, Filtered: filtered, Distribution: distribution, Treemap: treemap, Summary: summary, Selection: selected);
             }, source.Token);
             source.Token.ThrowIfCancellationRequested();
             if (disposed || version != scanVersion || !ReferenceEquals(scan, previous)) return;
@@ -87,7 +89,7 @@ internal sealed partial class WorkspaceViewModel
             selection = prepared.Selection; preferredSelection = null; details = null;
             view = targetView; search = prepared.Filtered.Query.Search;
             AppliedQuery = prepared.Filtered.Query; AppliedSearch = prepared.Filtered.Query.Search; AppliedCounts = prepared.Filtered.Counts;
-            unrecognizedAreas = prepared.Filtered.Areas; Distribution = prepared.Distribution; Summary = prepared.Summary;
+            unrecognizedAreas = prepared.Filtered.Areas; Distribution = prepared.Distribution; Treemap = prepared.Treemap; Summary = prepared.Summary;
             feedback.Clear(); viewStates.Clear(); reviewStates.Clear();
             MeasurementCompletedAt = scan.HasMixedMeasurementTimes ? previousMeasuredAt : measuredAt;
             LogicalSize = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : PresentationText.Size(scan.Root.LogicalBytes);

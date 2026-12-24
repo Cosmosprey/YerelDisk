@@ -1,0 +1,222 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using YerelDisk.Presentation;
+
+namespace YerelDisk.Wpf;
+
+public partial class TreemapView : UserControl
+{
+    static readonly Brush[] LightFolderFill = MakeBrushes(["#DCE6FF", "#D4EFEA", "#FDEAC6", "#F8DCE6", "#DAF0DC", "#E7DFFA"]);
+    static readonly Brush[] LightFolderBorder = MakeBrushes(["#B4C7F5", "#A4DAD0", "#E8C889", "#E5B4C6", "#A9D9AE", "#C5B4EE"]);
+    static readonly Brush LightDirectFill = MakeBrush("#E3E8F2");
+    static readonly Brush LightOtherFill = MakeBrush("#ECEFF6");
+    static readonly Brush LightFilteredFill = MakeBrush("#F1F4F9");
+    static readonly Brush LightNeutralBorder = MakeBrush("#C9D2E3");
+    static readonly Brush LightInk = MakeBrush("#1B263F");
+    static readonly Brush LightSubtle = MakeBrush("#4E5D78");
+
+    static readonly Brush[] DarkFolderFill = MakeBrushes(["#263C6B", "#1C4948", "#543F1D", "#562B3E", "#224A32", "#3C2F64"]);
+    static readonly Brush[] DarkFolderBorder = MakeBrushes(["#3B5A9B", "#2D6F6D", "#7D5F2C", "#82425D", "#35704C", "#5B4894"]);
+    static readonly Brush DarkDirectFill = MakeBrush("#2B364C");
+    static readonly Brush DarkOtherFill = MakeBrush("#222C3F");
+    static readonly Brush DarkFilteredFill = MakeBrush("#1B2333");
+    static readonly Brush DarkNeutralBorder = MakeBrush("#3D4B66");
+    static readonly Brush DarkInk = MakeBrush("#EFF4FF");
+    static readonly Brush DarkSubtle = MakeBrush("#B7C4DC");
+
+    internal event Action<DistributionSegment>? SelectionRequested;
+    internal event Action<DistributionSegment>? NavigationRequested;
+
+    TreemapModel model = TreemapModel.Empty;
+    TreemapModel? renderedModel;
+    double renderedWidth, renderedHeight;
+    bool renderedDark;
+    object? selectedRow;
+    bool dark;
+
+    public TreemapView() => InitializeComponent();
+
+    internal void SetTheme(bool useDark)
+    {
+        if (dark == useDark && renderedModel != null) return;
+        dark = useDark;
+        RenderTiles(force: true);
+    }
+
+    internal void UpdateModel(TreemapModel next, object? selected)
+    {
+        bool sameModel = ReferenceEquals(model, next);
+        model = next;
+        selectedRow = selected;
+        if (sameModel && ReferenceEquals(renderedModel, next))
+        {
+            RefreshSelectionBorders();
+            return;
+        }
+        RenderTiles();
+    }
+
+    internal void UpdateSelection(object? selected)
+    {
+        if (ReferenceEquals(selectedRow, selected)) return;
+        selectedRow = selected;
+        RefreshSelectionBorders();
+    }
+
+    internal IReadOnlyList<TreemapTile> CurrentTiles { get; private set; } = [];
+
+    void CanvasSizeChanged(object sender, SizeChangedEventArgs e) => RenderTiles();
+
+    void RenderTiles(bool force = false)
+    {
+        double width = MapCanvas.ActualWidth;
+        double height = MapCanvas.ActualHeight;
+        if (width <= 1 || height <= 1 || model.Segments.Count == 0)
+        {
+            if (MapCanvas.Children.Count > 0 || CurrentTiles.Count > 0)
+            {
+                MapCanvas.Children.Clear();
+                CurrentTiles = [];
+            }
+            renderedModel = null; renderedWidth = 0; renderedHeight = 0;
+            return;
+        }
+        if (!force && ReferenceEquals(renderedModel, model) && renderedDark == dark
+            && Math.Abs(renderedWidth - width) < 0.5 && Math.Abs(renderedHeight - height) < 0.5)
+        {
+            RefreshSelectionBorders();
+            return;
+        }
+        MapCanvas.Children.Clear();
+        renderedModel = model; renderedWidth = width; renderedHeight = height; renderedDark = dark;
+        var tiles = TreemapLayout.Arrange(model.Segments, width, height);
+        CurrentTiles = tiles;
+        var accent = TryFindResource("Accent") as Brush ?? Brushes.RoyalBlue;
+        var ink = dark ? DarkInk : LightInk;
+        var subtle = dark ? DarkSubtle : LightSubtle;
+
+        foreach (var tile in tiles)
+        {
+            var rect = tile.Rect;
+            if (rect.Width < 0.5 || rect.Height < 0.5) continue;
+            double gap = rect.Width > 6 && rect.Height > 6 ? 1.5 : 0;
+            double x = rect.X + gap;
+            double y = rect.Y + gap;
+            double w = Math.Max(1, rect.Width - gap * 2);
+            double h = Math.Max(1, rect.Height - gap * 2);
+            bool isSelected = tile.Segment.Folder != null && ReferenceEquals(tile.Segment.Folder, selectedRow);
+
+            var border = new Border
+            {
+                Width = w,
+                Height = h,
+                CornerRadius = new CornerRadius(w >= 14 && h >= 14 ? 5 : 2),
+                Background = FillFor(tile.ColorIndex),
+                BorderBrush = isSelected ? accent : BorderFor(tile.ColorIndex),
+                BorderThickness = new Thickness(isSelected ? 2 : 1),
+                SnapsToDevicePixels = true,
+                ClipToBounds = true,
+                ToolTip = tile.Segment.ToolTip,
+                Tag = tile,
+                Focusable = tile.Segment.HasFolder,
+                Cursor = tile.Segment.HasFolder ? Cursors.Hand : Cursors.Arrow
+            };
+            AutomationProperties.SetName(border, tile.Segment.Title + " · " + tile.Segment.SizeLabel + " · " + tile.Segment.ShareLabel);
+
+            if (w >= 72 && h >= 42)
+            {
+                var panel = new StackPanel { Margin = new Thickness(6, 4, 6, 4), IsHitTestVisible = false };
+                panel.Children.Add(new TextBlock
+                {
+                    Text = tile.Segment.Title,
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 12,
+                    Foreground = ink,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                panel.Children.Add(new TextBlock
+                {
+                    Text = tile.Segment.SizeLabel + " · " + tile.Segment.ShareLabel,
+                    FontSize = 11,
+                    Foreground = subtle,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(0, 2, 0, 0)
+                });
+                border.Child = panel;
+            }
+            else if (w >= 46 && h >= 22)
+            {
+                border.Child = new TextBlock
+                {
+                    Text = tile.Segment.Title,
+                    FontSize = 11,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = ink,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(5, 3, 5, 2),
+                    VerticalAlignment = VerticalAlignment.Top,
+                    IsHitTestVisible = false
+                };
+            }
+
+            if (tile.Segment.HasFolder)
+            {
+                var segment = tile.Segment;
+                border.MouseLeftButtonDown += (_, args) =>
+                {
+                    border.Focus();
+                    SelectionRequested?.Invoke(segment);
+                    if (args.ClickCount >= 2 && segment.CanEnter) NavigationRequested?.Invoke(segment);
+                    args.Handled = true;
+                };
+                border.PreviewKeyDown += (_, args) =>
+                {
+                    if (args.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && segment.CanEnter)
+                    {
+                        NavigationRequested?.Invoke(segment);
+                        args.Handled = true;
+                    }
+                };
+            }
+
+            Canvas.SetLeft(border, x);
+            Canvas.SetTop(border, y);
+            MapCanvas.Children.Add(border);
+        }
+    }
+
+    void RefreshSelectionBorders()
+    {
+        var accent = TryFindResource("Accent") as Brush ?? Brushes.RoyalBlue;
+        foreach (var child in MapCanvas.Children.OfType<Border>())
+        {
+            if (child.Tag is not TreemapTile tile) continue;
+            bool isSelected = tile.Segment.Folder != null && ReferenceEquals(tile.Segment.Folder, selectedRow);
+            child.BorderBrush = isSelected ? accent : BorderFor(tile.ColorIndex);
+            child.BorderThickness = new Thickness(isSelected ? 2 : 1);
+        }
+    }
+
+    Brush FillFor(int colorIndex) => colorIndex switch
+    {
+        >= 0 => (dark ? DarkFolderFill : LightFolderFill)[colorIndex % TreemapLayout.FolderPaletteSize],
+        -1 => dark ? DarkDirectFill : LightDirectFill,
+        -2 => dark ? DarkOtherFill : LightOtherFill,
+        _ => dark ? DarkFilteredFill : LightFilteredFill
+    };
+
+    Brush BorderFor(int colorIndex) => colorIndex >= 0
+        ? (dark ? DarkFolderBorder : LightFolderBorder)[colorIndex % TreemapLayout.FolderPaletteSize]
+        : dark ? DarkNeutralBorder : LightNeutralBorder;
+
+    static Brush MakeBrush(string hex)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
+    }
+    static Brush[] MakeBrushes(string[] hexes) => hexes.Select(MakeBrush).ToArray();
+}

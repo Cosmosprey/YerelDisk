@@ -1123,7 +1123,19 @@
     "Tek geçişli · doğrulama atlandı · ölçüm uyarıları var": "Single-pass · verification skipped · there are measurement warnings",
     "Tek geçişli · doğrulama atlandı · hariç tutulan alanlar var": "Single-pass · verification skipped · there are excluded areas",
     "Tek geçişli · doğrulama atlandı": "Single-pass · verification skipped",
-    "Tek geçişli hızlı tarama (doğrulama adımını atla)": "Single-pass fast scan (skip the verification step)"
+    "Tek geçişli hızlı tarama (doğrulama adımını atla)": "Single-pass fast scan (skip the verification step)",
+    "Bir klasörü taradıktan sonra kutu haritasını açabilirsiniz.": "After scanning a folder you can open the treemap.",
+    "{0} · {1}. Alanlar seçili klasörün taranan mantıksal toplamına göredir.": "{0} · {1}. Tile areas are relative to the scanned logical total of the selected folder.",
+    "En büyük {0} eşleşen alt klasör kutu olarak gösterilir. {1:N0} klasörün boyutu bilinmiyor; {2:N0} klasör 0 bayt ölçüldü. Bunlara kutu çizilmez. ": "The largest {0} matching subfolder{0?~s} {0?is~are} shown as tiles. The size of {1:N0} folder{1?~s} is unknown; {2:N0} folder{2?~s} measured 0 bytes. No tiles are drawn for these. ",
+    "Bilinmeyen klasörlerden kalan kısmi gözlemler toplamda bulunabilir; bunlar doğrudan dosyalara atanmaz ve kutuları çizilmez. ": "Partial observations left over from unknown folders may be present in the total; they are not assigned to direct files and their tiles are not drawn. ",
+    "Silerek kazanılacak alanı göstermez. CSV, filtrelenmiş klasör tablosunun tüm satırlarını kaydeder; kutu grupları CSV satırı değildir.": "This does not show space gained by deleting. The CSV saves all rows of the filtered folder table; tile groups are not CSV rows.",
+    "Kutu haritasında gösterilebilen pozitif boyut yok. Bu, bilinmeyen veya hariç tutulan alanların boş olduğunu kanıtlamaz. ": "There is no positive size that can be shown on the treemap. This does not prove that unknown or excluded areas are empty. ",
+    "Filtrelenmiş klasör tablosunun tüm satırları; kutu grupları ayrı kayıt değildir.": "All rows of the filtered folder table; tile groups are not separate records.",
+    "Kutu haritası": "Treemap",
+    "En büyük alt klasörleri orantılı kutularla görün. Mantıksal boyut; silinebilir alan değildir.": "View the largest subfolders as proportional tiles. This is logical size, not space you can free.",
+    "Klasörlerin kutu haritası": "Folder treemap",
+    "KUTU HARİTASI · çift tıkla veya Enter ile alt klasöre girin": "TREEMAP · double-click or press Enter to open a subfolder",
+    "Tek tıkla seçip ayrıntıyı görün; çift tık veya Enter ile alt klasöre girin. Alt+Yukarı ile üst klasöre dönün.": "Click to select and see details; double-click or press Enter to open a subfolder. Press Alt+Up to go to the parent folder."
   },
   "contexts": {
     "Sayı sütunu": { "Dosya": "Files" }
