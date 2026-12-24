@@ -35,7 +35,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | RefreshPlannerNative | Native | 13 | Real alias creation, exclusions, multi-root scope, unknown junctions and root replacement |
 | RefreshIndex | Normal | 40 | Opt-in defaults, immutable pages/slices, budgets, incomplete inputs, cancellation and long-name accounting |
 | RefreshIndexNative | Native | 20 | Real metadata capture, links/streams, exclusions, parity, privacy boundaries and cancellation |
-| Remeasure | Normal | 69 | Original-scope transaction, old result preservation, cancellation, failures, which partial results may replace the shown one, query/report generations and native fixtures |
+| Remeasure | Normal | 71 | Original-scope transaction, old result preservation, cancellation, failures, which partial results may replace the shown one, query/report generations and native fixtures |
 | RemeasureUi | Normal | 39 | Actual action, old rows/cards during replacement, controls, rollback, navigation and bindings |
 | ScanProfiles | Normal | 77 | Bounded profiles, opt-in persistence, conflicts and multi-process merges, corrupt/locked storage |
 | ScanProfilesUi | Normal | 34 | Profile editing/reuse, remember choice, conflict actions, themes and compact layouts |

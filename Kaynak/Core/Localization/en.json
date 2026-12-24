@@ -591,6 +591,7 @@
     "Yeni ölçüm hazırlanıyor; listede ve kartlarda eski sonuç gösteriliyor. İptalde eski sonuç korunur.": "The new measurement is being prepared; the list and cards show the old result. If you cancel, the old result is kept.",
     "Önce bir tarama yapın.": "Run a scan first.",
     "Uygulama kayıtlarının incelemesi bitince yeniden ölçebilirsiniz.": "You can remeasure when the application records inspection has finished.",
+    "\nTek geçiş açık: yeni ölçüm doğrulanmaz ve referans karşılaştırmasında kullanılamaz.": "\nSingle pass is on: the new measurement is not verified and cannot be used for reference comparison.",
     "Sonucun kendi köklerini ve hariç yollarını yeniden ölçer; sonraki tarama için seçtiğiniz yollar değişmez. Yeni sonuç hazır olana kadar eski ölçüm korunur.\n": "Remeasures the result's own roots and excluded paths; the paths you chose for the next scan do not change. The old measurement is kept until the new result is ready.\n",
     "Ölçülecek: {0} kök · {1} hariç yol\n": "To be measured: {0} root{0?~s} · {1} excluded path{1?~s}\n",
     "\nDiğer kökler de bu sonucun kapsamındadır.": "\nThe other roots are also part of this result's scope.",

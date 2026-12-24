@@ -12,7 +12,8 @@ internal sealed partial class WorkspaceViewModel
         : Inventory.IsBusy ? L.T("Uygulama kayıtlarının incelemesi bitince yeniden ölçebilirsiniz.")
         : L.T("Sonucun kendi köklerini ve hariç yollarını yeniden ölçer; sonraki tarama için seçtiğiniz yollar değişmez. Yeni sonuç hazır olana kadar eski ölçüm korunur.\n")
             + L.F("Ölçülecek: {0} kök · {1} hariç yol\n", scan.RootPaths.Count, scan.ExcludedPaths.Count) + string.Join("\n", scan.RootPaths.Take(3))
-            + (scan.RootPaths.Count > 3 ? L.T("\nDiğer kökler de bu sonucun kapsamındadır.") : "");
+            + (scan.RootPaths.Count > 3 ? L.T("\nDiğer kökler de bu sonucun kapsamındadır.") : "")
+            + (singlePass ? L.T("\nTek geçiş açık: yeni ölçüm doğrulanmaz ve referans karşılaştırmasında kullanılamaz.") : "");
 
     public Task RemeasureAsync()
     {

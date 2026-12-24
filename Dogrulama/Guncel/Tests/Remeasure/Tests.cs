@@ -54,6 +54,8 @@ static class Tests
         var pendingQuery=vm.RefreshAsync(true);int calls=service.Calls;await vm.RemeasureAsync();
         Check(!vm.CanRemeasure&&service.Calls==calls,"A pending view query blocks replacement rather than discarding its applied state");await pendingQuery;
         Check(vm.CanRemeasure,"Completed view query restores replacement availability");
+        bool told=false;Check(!vm.RemeasureHint.Contains("Tek geçiş"),"A verified replacement needs no remark about verification");vm.PropertyChanged+=(_,e)=>told|=e.PropertyName==nameof(vm.RemeasureHint);vm.SinglePass=true;
+        Check(told&&vm.RemeasureHint.Contains("Tek geçiş açık")&&vm.RemeasureHint.Contains("doğrulanmaz")&&vm.RemeasureHint.Contains("referans"),"With single pass on, the hint says that the replacement will not be verified and cannot be compared");
     }
     static bool Ancestor(FolderEntry f,FolderEntry root){for(var p=f;p!=null;p=p.Parent)if(ReferenceEquals(p,root))return true;return false;}
     static async Task Failures()
