@@ -1146,7 +1146,7 @@
     "En büyük alt klasörleri orantılı kutularla görün. Mantıksal boyut; silinebilir alan değildir.": "View the largest subfolders as proportional tiles. This is logical size, not space you can free.",
     "Klasörlerin kutu haritası": "Folder treemap",
     "KUTU HARİTASI · çift tıkla veya Enter ile alt klasöre girin": "TREEMAP · double-click or press Enter to open a subfolder",
-    "Tek tıkla seçip ayrıntıyı görün; çift tık veya Enter ile alt klasöre girin. Alt+Yukarı ile üst klasöre dönün.": "Click to select and see details; double-click or press Enter to open a subfolder. Press Alt+Up to go to the parent folder."
+    "Tek tık veya Boşluk ile seçip ayrıntıyı görün; çift tık veya Enter ile alt klasöre girin. Alt+Yukarı ile üst klasöre dönün.": "Click or press Space to select and see details; double-click or press Enter to open a subfolder. Press Alt+Up to go to the parent folder."
   },
   "contexts": {
     "Sayı sütunu": { "Dosya": "Files" }

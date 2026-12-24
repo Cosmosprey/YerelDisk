@@ -62,7 +62,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | DistributionUi | Normal | 28 | Bars, scrolling, selection, navigation and return to table in both themes/sizes |
 | Treemap | Normal | 22 | Squarified layout (areas, no overlap, bounds, extreme ratios), unknown/zero/excluded/filtered/inconsistent totals, single-pass wording and index rejection, 48-tile limit over 100,000 folders and CSV |
 | TreemapUi | Normal | 16 | Tiles and usable height in both themes/sizes, no needless redraw, click selection, double-click/Enter entry, guarded previous measurements, going up, live language switch of tiles, summary and cards, and bindings |
-| NavigationUi | Normal | 27 | Keyboard focus, selection and scroll position after entering a folder, going up, sorting and opening from the comparison window; focus outside the list is left alone |
+| NavigationUi | Normal | 36 | Keyboard focus, selection and scroll position after entering a folder, going up, sorting and opening from the comparison window, in the table and the treemap; focus outside the list is left alone |
 | PlacementUi | Normal | 64 | Sidebar pages reachable by mouse and keyboard in window sizes of 1920x1080 at 100%, 125%, 150% and 175% and 1366x768; main window maximized on small screens; every secondary window fitted to the work area |
 | Exclusions | Normal | 61 | Path boundaries, roots, moves/repair/cancel, review scope, CSV and bounded setup |
 | ExclusionsUi | Normal | 26 | Actual scope editor, errors, summary and F6 across themes/sizes |

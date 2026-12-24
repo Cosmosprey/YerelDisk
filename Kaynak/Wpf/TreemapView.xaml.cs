@@ -68,6 +68,16 @@ public partial class TreemapView : UserControl
 
     internal IReadOnlyList<TreemapTile> CurrentTiles { get; private set; } = [];
 
+    // Focuses the tile of that folder, else the first one. Without any folder the map itself keeps the focus, so that going up again
+    // still counts as keyboard use of the map. Selecting stays a separate step, as in the table.
+    internal void FocusTile(FolderEntry? folder)
+    {
+        UpdateLayout();
+        Keyboard.Focus((IInputElement?)TileOf(folder) ?? MapCanvas.Children.OfType<Border>().FirstOrDefault(border => border.Focusable) ?? (IInputElement)MapCanvas);
+    }
+    Border? TileOf(FolderEntry? folder) => folder == null ? null
+        : MapCanvas.Children.OfType<Border>().FirstOrDefault(border => border.Tag is TreemapTile tile && ReferenceEquals(tile.Segment.Folder, folder));
+
     void CanvasSizeChanged(object sender, SizeChangedEventArgs e) => RenderTiles();
 
     void RenderTiles(bool force = false)
@@ -90,6 +100,8 @@ public partial class TreemapView : UserControl
             RefreshSelectionBorders();
             return;
         }
+        // A new size or theme draws the same folders again with new elements.
+        var focused = MapCanvas.IsKeyboardFocusWithin && Keyboard.FocusedElement is Border { Tag: TreemapTile old } ? old.Segment.Folder : null;
         MapCanvas.Children.Clear();
         renderedModel = model; renderedWidth = width; renderedHeight = height; renderedDark = dark;
         var tiles = TreemapLayout.Arrange(model.Segments, width, height);
@@ -174,6 +186,11 @@ public partial class TreemapView : UserControl
                 };
                 border.PreviewKeyDown += (_, args) =>
                 {
+                    if (args.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
+                    {
+                        SelectionRequested?.Invoke(segment);
+                        args.Handled = true;
+                    }
                     if (args.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && segment.CanEnter)
                     {
                         NavigationRequested?.Invoke(segment);
@@ -186,6 +203,7 @@ public partial class TreemapView : UserControl
             Canvas.SetTop(border, y);
             MapCanvas.Children.Add(border);
         }
+        if (TileOf(focused) is { } same) Keyboard.Focus(same);
     }
 
     void RefreshSelectionBorders()

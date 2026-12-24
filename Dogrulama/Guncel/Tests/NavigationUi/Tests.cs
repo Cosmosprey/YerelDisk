@@ -30,7 +30,7 @@ internal static class NavigationUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<View, Task> test in new Func<View, Task>[] { EnterAndReturn, FirstRow, EmptyFolder, OtherFocus, ScrollPosition, Sorting, Comparison })
+            foreach (Func<View, Task> test in new Func<View, Task>[] { EnterAndReturn, FirstRow, EmptyFolder, OtherFocus, ScrollPosition, Sorting, Comparison, Treemap })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { using var view = await View.Open(); await test(view); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -101,6 +101,20 @@ internal static class NavigationUiTests
         await v.Window.InspectComparisonFolderAsync(v.Model.Scan!, @"C:\gez\klasör-09"); await v.Settle(@"C:\gez\klasör-09");
         Check(v.FocusedRow == "alt-00" && v.Selected == null, "A folder opened from the comparison window has the focus on its first row"); await v.Press(Key.Down); Check(v.Selected == "alt-01", "Arrow keys work right after the comparison window");
     }
+    static async Task Treemap(View v)
+    {
+        v.Window.TreemapModeButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await v.Settle(@"C:\gez");
+        Keyboard.Focus(v.Tile("klasör-04")); await Idle(); Check(v.FocusedTile == "klasör-04" && v.Selected == null, "A tile can take the focus without being selected");
+        await v.Press(Key.Space); Check(v.Selected == "klasör-04" && v.FocusedTile == "klasör-04" && v.Tile("klasör-04").BorderThickness.Left == 2, "Space selects the focused tile like a click");
+        await v.Press(Key.Right); Check(v.FocusedTile is { } next && next != "klasör-04" && v.Selected == "klasör-04", "Arrow keys move between the tiles and keep the selection"); Keyboard.Focus(v.Tile("klasör-04")); await Idle();
+        v.Window.Width = 1300; await Idle(); Check(v.FocusedTile == "klasör-04", "Resizing the window keeps the focus on the same tile");
+        await v.Press(Key.Enter, @"C:\gez\klasör-04"); Check(v.FocusedTile == "alt-00" && v.Selected == null, "Entering a folder moves the focus to its first tile without selecting it");
+        await v.AltUp(@"C:\gez"); Check(v.Selected == "klasör-04" && v.FocusedTile == "klasör-04", "Going up selects and focuses the tile that was left");
+        Keyboard.Focus(v.Tile("klasör-03")); await v.Press(Key.Enter, @"C:\gez\klasör-03"); Check(v.Window.TreemapChart.IsKeyboardFocusWithin, "A folder without subfolders keeps the focus in the map");
+        await v.AltUp(@"C:\gez"); Check(v.FocusedTile == "klasör-03", "Going up from it returns to its tile");
+        v.Window.SearchBox.Focus(); await Idle(); v.UpButton.IsEnabled = true; await v.Model.EnterAsync(v.Folder("klasör-05")); v.UpButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await v.Settle(@"C:\gez");
+        Check(v.Window.SearchBox.IsKeyboardFocused && v.Selected == "klasör-05", "The map does not take the focus from the search box");
+    }
 
     sealed class View : IDisposable
     {
@@ -117,8 +131,10 @@ internal static class NavigationUiTests
         internal Button UpButton => Descendants<Button>(Window).Single(b => Equals(b.Content, "↑"));
         internal string? Selected => (Model.SelectedRow as FolderEntry)?.Name;
         internal string? FocusedRow => Keyboard.FocusedElement is DependencyObject focus && Grid.IsKeyboardFocusWithin && ItemsControl.ContainerFromElement(Grid, focus) is DataGridRow { Item: FolderEntry folder } ? folder.Name : null;
+        internal string? FocusedTile => Keyboard.FocusedElement is Border { Tag: TreemapTile tile } ? tile.Segment.Folder?.Name : null;
         internal FolderEntry Folder(string name) => Model.Rows.OfType<FolderEntry>().Single(f => f.Name == name);
         internal DataGridRow? Row(string name) => Grid.ItemContainerGenerator.ContainerFromItem(Folder(name)) as DataGridRow;
+        internal Border Tile(string name) => Window.TreemapChart.MapCanvas.Children.OfType<Border>().Single(b => b.Tag is TreemapTile tile && tile.Segment.Folder?.Name == name);
         internal bool InView(string name)
         {
             Window.UpdateLayout(); if (Row(name) is not { IsVisible: true } row) return false;

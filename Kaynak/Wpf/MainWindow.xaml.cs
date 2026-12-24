@@ -50,7 +50,7 @@ public partial class MainWindow : Window
         TreemapChart.NavigationRequested += async segment =>
         {
             if (Model.CanUseTreemap && Model.Treemap.Segments.Contains(segment) && segment.CanEnter && segment.Folder is { } target)
-                await Model.EnterAsync(target);
+                await EnterFolderAsync(target);
         };
         TreemapChart.SetTheme(dark);
         TreemapChart.UpdateModel(Model.Treemap, Model.SelectedRow);
@@ -255,14 +255,16 @@ public partial class MainWindow : Window
         ShowOpenedFolder(previous, focused && FocusIsFree);
     }
     FolderEntry? OpenFolder => Model.IsFolderView ? Model.AppliedQuery?.Folder : null;
-    bool ListHasFocus => ResultsGrid.IsKeyboardFocusWithin;
+    bool ListHasFocus => ResultsGrid.IsKeyboardFocusWithin || TreemapChart.IsKeyboardFocusWithin;
     // The focus of a removed row falls back to the window. Anywhere else the user has put it in the meantime, and it stays there.
     bool FocusIsFree => ListHasFocus || Keyboard.FocusedElement is not UIElement { IsVisible: true } element || ReferenceEquals(element, this);
     // Opening a folder replaces the rows: the focused row disappears, and the new list would keep the scroll position of the old
     // one, which hides its largest folders. Going up shows the folder that was left.
     void ShowOpenedFolder(FolderEntry? previous, bool focus)
     {
-        if (OpenFolder is not { } open || ReferenceEquals(open, previous) || !Model.ShowTable) return;
+        if (OpenFolder is not { } open || ReferenceEquals(open, previous)) return;
+        if (Model.IsTreemap && focus) TreemapChart.FocusTile(Model.SelectedRow as FolderEntry);
+        if (!Model.ShowTable) return;
         ResultsGrid.UpdateLayout();
         if (Model.SelectedRow is { } selected) ResultsGrid.ScrollIntoView(selected);
         else if (ResultsGrid.Template.FindName("DG_ScrollViewer", ResultsGrid) is ScrollViewer viewer) viewer.ScrollToTop();

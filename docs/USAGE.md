@@ -22,7 +22,7 @@ the next measurement. The English names below describe the corresponding actions
    old result when it starts. Stop can leave explicitly partial results.
 3. Browse folders by double-click/Enter; go up with Alt+Up. Opening a folder moves
    the keyboard focus to its first row without selecting it; going up selects the
-   folder you left. Ctrl+F searches the
+   folder you left. In the treemap, Space selects the focused tile. Ctrl+F searches the
    current view; Esc or the clear button clears the search. F6 opens details.
 4. **Save CSV** exports visible rows in their applied filter/sort order. Opening
    a location shows it in Explorer without executing the selected file.
