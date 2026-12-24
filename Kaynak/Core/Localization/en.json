@@ -1129,6 +1129,7 @@
     "Tek geçişli · doğrulama atlandı. ": "Single-pass · verification skipped. ",
     "Doğrulama adımı atlanır; ilk tarama bitince sonuç hemen gösterilir. Tarama sırasında değişen dosyalar yeniden ölçülmez; referans karşılaştırması ve hızlı klasör yenileme için doğrulamalı tarama gerekir. Yalnız bu oturumda geçerlidir.": "The verification step is skipped; the result is shown as soon as the first scan finishes. Files that change during the scan are not remeasured; a verified scan is required for reference comparison and fast folder refresh. Applies to this session only.",
     "Varsayılan: doğrulamalı tarama. İlk taramadan sonra klasörler yeniden kontrol edilir ve tarama sırasında değişen alanlar hedefli olarak tekrar ölçülür.": "Default: verified scan. After the first scan, folders are checked again and areas that changed during the scan are remeasured selectively.",
+    "Tek geçişli · doğrulama atlandı · doğrulanamayan alanlar var · kısmi sonuç": "Single-pass · verification skipped · there are unverified areas · partial result",
     "Tek geçişli · doğrulama atlandı · ölçüm uyarıları var": "Single-pass · verification skipped · there are measurement warnings",
     "Tek geçişli · doğrulama atlandı · hariç tutulan alanlar var": "Single-pass · verification skipped · there are excluded areas",
     "Tek geçişli · doğrulama atlandı": "Single-pass · verification skipped",

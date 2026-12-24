@@ -237,6 +237,10 @@ internal static class ApplicationTests
             && ReportSnapshot.Capture(spModel).Metadata.Any(r => r[0] == "Tarama kipi" && r[1].Contains("Tek geçişli")),
             "Single-pass scan disables reference comparison and records Scan mode in CSV metadata");
         Throws<InvalidDataException>(() => FolderMeasurements.Capture(spModel.Scan!, DateTimeOffset.UtcNow), "FolderMeasurements.Capture rejects single-pass unverified scan");
+        // On a system drive a few places can never be read, so the usual single-pass result also has unverified areas.
+        spModel.Scan!.UnverifiedPaths.Add(@"C:\demo\locked.bin"); string spStatus = WorkspaceViewModel.ResultStatus(spModel.Scan);
+        Check(spStatus.Contains("Tek geçişli · doğrulama atlandı") && spStatus.Contains("doğrulanamayan alanlar var") && spStatus.Contains("kısmi sonuç") && spModel.ScopeText.StartsWith(spStatus),
+            "Status and F6 name the skipped verification even when some areas could not be read");
         string spRoot = Path.Combine(output, "native-fixture-sp-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(spRoot); File.WriteAllBytes(Path.Combine(spRoot, "six.bin"), new byte[6]);
         var spNative = await native.ScanAsync(new(native.NormalizeRoots([spRoot]), 1, 10, refreshIndexBudgetBytes: 1 << 20, verifyDirectories: false), null, CancellationToken.None);
         Check(spNative.Scan.VerificationSkipped && spNative.Scan.VerificationRounds == 0 && spNative.Scan.VerifiedFolders == 0

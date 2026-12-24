@@ -11,9 +11,9 @@
 ### Scan
 
 - Optional **single-pass fast scan** (Settings, this session only): the verification step after the first scan is
-  skipped. The result, CSV and summary say so, and a single-pass result cannot be used as a comparison reference
-  or as the base of a fast folder refresh. While it is on, the refresh settings say that only a folder refresh, which
-  always verifies, prepares the index. The verified scan stays the default. A file that cannot be opened stays
+  skipped. The result, F6, CSV and summary say so, also when some areas could not be read, and a single-pass result
+  cannot be used as a comparison reference or as the base of a fast folder refresh. While it is on, the refresh
+  settings say that only a folder refresh, which always verifies, prepares the index. The verified scan stays the default. A file that cannot be opened stays
   partial with a warning; it does not make the whole result unstable.
 - A file that fails to open twice in the same way, such as `hiberfil.sys` while Windows runs, counts as unmeasurable
   instead of as a change. It keeps its warning, but it no longer uses up the verification rounds of a drive scan.

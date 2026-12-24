@@ -65,7 +65,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | Exclusions | Normal | 61 | Path boundaries, roots, moves/repair/cancel, review scope, CSV and bounded setup |
 | ExclusionsUi | Normal | 26 | Actual scope editor, errors, summary and F6 across themes/sizes |
 | ExclusionsNative | Native | 9 | Excluded links/junctions/ACL targets, physical totals and content preservation |
-| Application | Normal | 67 | UI-independent scan/query/selection/report/cancel flows, single-pass request, labels, CSV mode and comparison lock, and small real fixtures |
+| Application | Normal | 68 | UI-independent scan/query/selection/report/cancel flows, single-pass request, labels, CSV mode and comparison lock, and small real fixtures |
 | Summary | Normal | 41 | Phase timing, local repair, cancellation, multi-root summary and report fields |
 | IdentityCapacity | Normal | 10 | Bounded identity reservation, growth, null/zero allocation and early stop |
 | Review | Normal | 140 | Rule evidence, scope, SDK markers, type risks, filters/CSV and negative examples |
