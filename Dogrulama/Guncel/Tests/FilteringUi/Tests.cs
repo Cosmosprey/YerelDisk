@@ -21,6 +21,9 @@ internal static class FilteringUiTests
     {var dpi=VisualTreeHelper.GetDpi(area);var bitmap=new RenderTargetBitmap((int)Math.Ceiling(area.ActualWidth*dpi.DpiScaleX),(int)Math.Ceiling(area.ActualHeight*dpi.DpiScaleY),dpi.PixelsPerInchX,dpi.PixelsPerInchY,PixelFormats.Pbgra32);bitmap.Render(area);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(path);png.Save(stream);}
     static void PressKey(FrameworkElement element,Key key)
     {element.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(element)!,Environment.TickCount,key){RoutedEvent=Keyboard.PreviewKeyDownEvent});}
+    // Gemini 1.31.1 (bakim): bounded wait matching SummaryUi/LocalizationUi so WPF dispatcher scheduling under load does not cause flaky failures.
+    static async Task WaitUntil(Func<bool> ready)
+    {for(int i=0;i<40&&!ready();i++){await Task.Delay(25);await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);}}
     [STAThread]static int Main(string[] args)
     {
         string output=Path.GetFullPath(args[0]);Directory.CreateDirectory(output);var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};app.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/YerelDisk;component/Theme.xaml")});
@@ -48,15 +51,15 @@ internal static class FilteringUiTests
                 model.SelectedRow=model.Rows[0];window.ResultsGrid.ScrollIntoView(model.SelectedRow);await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 var knownRow=(DataGridRow)window.ResultsGrid.ItemContainerGenerator.ContainerFromItem(model.SelectedRow);PressKey(Children<DataGridCell>(knownRow).First(),Key.Enter);await window.PendingView;
                 Check(model.IsKnownReview&&fake.Calls==1,"Enter on a recognized candidate never navigates or executes its path");
-                window.ReviewCollectionSelector.SelectedValue=1;await window.PendingView;model.SelectedRow=fake.Apps;window.ResultsGrid.ScrollIntoView(fake.Apps);await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                window.ReviewCollectionSelector.SelectedValue=1;await window.PendingView;await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);window.UpdateLayout();model.SelectedRow=fake.Apps;window.ResultsGrid.ScrollIntoView(fake.Apps);await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);window.UpdateLayout();
                 var header=Children<DataGridColumnHeader>(window.ResultsGrid).First(h=>h.IsVisible&&h.Column!=null);PressKey(header,Key.Enter);await window.PendingView;Check(model.IsUnrecognized,"Enter on a header never acts on a previously selected folder");
                 var row=(DataGridRow)window.ResultsGrid.ItemContainerGenerator.ContainerFromItem(fake.Apps);var cell=Children<DataGridCell>(row).First(c=>c.IsVisible);
                 PressKey(cell,Key.Space);await window.PendingView;Check(model.IsUnrecognized,"Other keys leave folder navigation unchanged");
-                PressKey(cell,Key.Enter);await window.PendingView;Check(model.IsFolderView&&model.Rows.Single() is FolderEntry nested&&nested.Name=="Nested","Routed Enter from a discovery row opens the ordinary folder view");
-                await model.GoUpAsync();model.SelectedRow=fake.Unknown;window.ResultsGrid.ScrollIntoView(fake.Unknown);await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                PressKey(cell,Key.Enter);await window.PendingView;await WaitUntil(()=>model.IsFolderView&&model.Rows.Count==1);Check(model.IsFolderView&&model.Rows.Single() is FolderEntry nested&&nested.Name=="Nested","Routed Enter from a discovery row opens the ordinary folder view");
+                await model.GoUpAsync();model.SelectedRow=fake.Unknown;window.ResultsGrid.ScrollIntoView(fake.Unknown);await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);window.UpdateLayout();
                 var blockedRow=(DataGridRow)window.ResultsGrid.ItemContainerGenerator.ContainerFromItem(fake.Unknown);PressKey(Children<DataGridCell>(blockedRow).First(),Key.Enter);await window.PendingView;
                 Check(!model.CanUseSelection&&model.Rows.Contains(fake.Apps),"Enter on an unknown measurement cannot enter that folder");
-                model.SelectedRow=fake.Apps;window.ResultsGrid.ScrollIntoView(fake.Apps);await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);var folderRow=(DataGridRow)window.ResultsGrid.ItemContainerGenerator.ContainerFromItem(fake.Apps);PressKey(Children<DataGridCell>(folderRow).First(),Key.Enter);await window.PendingView;
+                model.SelectedRow=fake.Apps;window.ResultsGrid.ScrollIntoView(fake.Apps);await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);window.UpdateLayout();var folderRow=(DataGridRow)window.ResultsGrid.ItemContainerGenerator.ContainerFromItem(fake.Apps);PressKey(Children<DataGridCell>(folderRow).First(),Key.Enter);await window.PendingView;await WaitUntil(()=>model.IsFolderView&&model.Rows.Count==1);
                 Check(model.IsFolderView&&model.Rows.Single() is FolderEntry item&&item.Name=="Nested","Enter also works in the existing folder table");
                 await window.NavigateAsync(WorkspaceView.Review);Check(model.IsUnrecognized&&model.AppliedCounts is{Available:3,Hidden:0},"Returning from keyboard navigation restores discovery counts");
                 window.SearchBox.Text="no-match";await window.PendingView;window.ClearReviewFiltersButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));await window.PendingView;
