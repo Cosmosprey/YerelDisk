@@ -18,6 +18,9 @@
 
 - The result cards, summary, distribution and treemap follow a TR / EN switch at once. The cards kept the number
   format of the old language until the next measurement (`4.39 MiB` next to `2,96 MiB`).
+- Search finds names with `i`, `I`, `ı` and `İ` in both interface languages. In the Turkish interface `intel`
+  did not find `Intel`; in the English interface `istanbul` did not find `İstanbul`. Sorting still follows
+  the interface language.
 
 ## 1.31.0 — 2026-12-15
 

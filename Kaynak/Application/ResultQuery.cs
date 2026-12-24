@@ -22,6 +22,14 @@ internal sealed record QueryResult(List<object> Rows, long Maximum, ViewQuery Qu
 
 internal static class ResultQuery
 {
+    static readonly CompareInfo Turkish = CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
+
+    // Turkish pairs i with İ and ı with I; English pairs i with I. One disk holds names in both languages, so a name
+    // matches when either rule accepts it, whichever interface language is active.
+    static bool Matches(string name, string search)
+        => name.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || Turkish.IndexOf(name, search, CompareOptions.IgnoreCase) >= 0;
+
     internal static QueryResult Execute(ScanResult result, IReadOnlyList<ReviewCandidate> candidates, ViewQuery query, CancellationToken token, UnrecognizedAreas? cachedAreas = null)
     {
         token.ThrowIfCancellationRequested();
@@ -36,7 +44,6 @@ internal static class ResultQuery
             _ => []
         };
         var rows = new List<object>(); int index = 0, bySize = 0, byKind = 0, bySearch = 0; long maximum = 0;
-        var comparison = CultureInfo.CurrentCulture.CompareInfo;
         foreach (var item in input)
         {
             if ((index++ & 1023) == 0) token.ThrowIfCancellationRequested();
@@ -47,7 +54,7 @@ internal static class ResultQuery
                 2 => c.Kind != ReviewKind.Conditional, 3 => c.Kind != ReviewKind.Protected, _ => false
             })) { byKind++; continue; }
             string text = item is FolderEntry f && query.View == WorkspaceView.Folders && !query.FullFolderPath ? f.Name : RowValues.PathOf(item);
-            if (query.Search.Length == 0 || comparison.IndexOf(text, query.Search, CompareOptions.IgnoreCase) >= 0)
+            if (query.Search.Length == 0 || Matches(text, query.Search))
             {
                 rows.Add(item); maximum = Math.Max(maximum, RowValues.SizeOf(item));
             }

@@ -7,6 +7,13 @@ internal static class FilteringTests
     static void Check(bool ok,string label){if(!ok)throw new Exception(label);log.Add("PASS "+label);}
     static FolderEntry Add(FolderEntry p,string name,long bytes){var f=new FolderEntry(Path.Combine(p.Path,name),p){LogicalBytes=bytes,AllocatedBytes=bytes,FileCount=1};p.Children.Add(f);return f;}
     static ReviewCandidate Candidate(FolderEntry f,ReviewKind kind)=>new(f.Path,f.LogicalBytes,f.AllocatedBytes,1,"fixture","fixture","GRADLE-CACHES","fixture","fixture",false,kind);
+    static bool Finds(string search,string name)
+    {
+        var parent=new FolderEntry(@"C:\Search-Fixture",null);var target=Add(parent,name,10);Add(parent,"zzz",20);
+        var found=ResultQuery.Execute(new(parent),[],new ViewQuery(WorkspaceView.Folders,parent,search,false,0,0,"Size",true),default);
+        return found.Rows.Count==1&&ReferenceEquals(found.Rows[0],target)&&found.Counts is{Available:2,BySearch:1};
+    }
+    static string Missed((string Search,string Name)[] pairs)=>string.Concat(pairs.Where(p=>!Finds(p.Search,p.Name)).Select(p=>$" | missed: {p.Search} -> {p.Name}"));
     static async Task<int> Main(string[] args)
     {
         string output=Path.GetFullPath(args[0]);Directory.CreateDirectory(output);
@@ -26,6 +33,22 @@ internal static class FilteringTests
             var lowerSearch=ResultQuery.Execute(kindScan,kindCandidates,kindQuery with{ReviewKind=0,Search="temp"},default);
             var upperSearch=ResultQuery.Execute(kindScan,kindCandidates,kindQuery with{ReviewKind=0,Search="TEMP"},default);
             Check(lowerSearch.Rows.Count==1&&upperSearch.Rows.Count==1&&ReferenceEquals(lowerSearch.Rows[0],upperSearch.Rows[0]),"Search matches regardless of letter case");
+            // Windows and program folders have English names, personal folders often Turkish ones. The two alphabets pair i/I differently,
+            // so each search has to work in both interface languages.
+            (string Search,string Name)[] englishNames=[("intel","Intel"),("install","Installer"),("images","Images"),("windows","WINDOWS"),(".ini","DESKTOP.INI"),("img_001","IMG_001.JPG"),("ITUNES","iTunesSetup.exe")];
+            (string Search,string Name)[] turkishNames=[("istanbul","İstanbul"),("İSTANBUL","istanbul"),("ısparta","ISPARTA"),("ışık","Işık"),("IŞIK","ışık")];
+            try
+            {
+                foreach(string language in new[]{"tr","en"})
+                {
+                    L.Use(language);
+                    string missedEnglish=Missed(englishNames),missedTurkish=Missed(turkishNames);
+                    Check(missedEnglish.Length==0,$"English names are found in the {language} interface{missedEnglish}");
+                    Check(missedTurkish.Length==0,$"Turkish names are found in the {language} interface{missedTurkish}");
+                    Check(!Finds("sik","Sık")&&!Finds("sık","Sik"),$"Dotted and dotless i stay different letters in the {language} interface");
+                }
+            }
+            finally{L.Use("tr");}
             var combined=ResultQuery.Execute(scan,candidates,query with{ReviewMinimum=1500,ReviewKind=3,Search="no-match"},default);
             Check(combined.Counts is{Available:3,BySize:1,ByKind:1,BySearch:1,Hidden:3}&&combined.Rows.Count==0,"Each hidden row has one reason in size-kind-search order");
             Check(combined.Counts!.Available==combined.Rows.Count+combined.Counts.Hidden,"Shown plus hidden reconciles to the available list");
