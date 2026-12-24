@@ -121,7 +121,7 @@ internal sealed partial class ScanRun
             var own = NativeMetadata.Read(directory.Handle, namedStreams);
             if (own.Size != node.OwnStreams.Size || own.Allocated != node.OwnStreams.Allocated
                 || own.ExtraStreams != node.OwnStreams.ExtraStreams || own.StreamsKnown != node.OwnStreams.StreamsKnown)
-            { Uncertain(node.Folder, node.Folder.Path, L.T("Klasörün kendi veri akışları değişti."), true); return []; }
+            { Uncertain(node.Folder, node.Folder.Path, L.T("Klasörün kendi veri akışları değişti."), true); return Selected(node); }
             DirectoryFingerprint observed = default; int count = 0;
             foreach (var entry in directory.Entries())
             {
@@ -131,14 +131,19 @@ internal sealed partial class ScanRun
             // Constructor + worker ticks check location; the lease verifies the
             // parent-relative binding after the whole subtree, before closing.
             if (observed != node.Fingerprint)
-            { Uncertain(node.Folder, node.Folder.Path, L.T("Klasörün dosya listesi / üstverisi ilk ölçümden sonra değişti."), true); return []; }
-            return validationSelection == null ? node.Children : node.Children.Where(validationSelection.Contains);
+            { Uncertain(node.Folder, node.Folder.Path, L.T("Klasörün dosya listesi / üstverisi ilk ölçümden sonra değişti."), true); return Selected(node); }
+            return Selected(node);
         }
         catch (RootScopeChangedException) { throw; }
         catch (ScopeChangedException) when (node.Parent == null) { throw; }
         catch (Exception ex) when (ex is ScopeChangedException || DiskScanner.IsFileError(ex))
         { UnavailableDirectory(node, ex); return []; }
     }
+    // A folder whose own list changed still leads to its subfolders in the same round. Each of them is opened relative to its parent
+    // and must have the identity from the first pass, so a removed or replaced subfolder is reported instead of followed. Waiting
+    // for the next round left whole quiet branches unchecked for that long and gave them more time to change.
+    IEnumerable<ScanNode> Selected(ScanNode node)
+        => validationSelection == null ? node.Children : node.Children.Where(validationSelection.Contains);
     void ValidationTick(ScanNode node, NativeDirectory directory)
     {
         if (watch.ElapsedMilliseconds - Interlocked.Read(ref lastReport) < 200) return;

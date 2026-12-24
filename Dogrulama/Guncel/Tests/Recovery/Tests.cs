@@ -20,7 +20,7 @@ static class RecoveryTests
     {
         output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
         fixtures = Path.Combine(output, "fixtures-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(fixtures);
-        foreach (Action test in new Action[] { Fingerprint, Stable, LockedFile, SinglePassOpenErrorTest, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
+        foreach (Action test in new Action[] { Fingerprint, Stable, LockedFile, SinglePassOpenErrorTest, ChangedParent, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
         {
             if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
             try { test(); }
@@ -107,6 +107,24 @@ static class RecoveryTests
     {
         public string[] NormalizeRoots(IEnumerable<string> roots) => roots.ToArray();
         public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token) => Task.FromResult(new ScanOutcome(results.Dequeue(), []));
+    }
+    static void ChangedParent()
+    {
+        string root = Dir("changed-parent"); Data(root, "a.bin", 10);
+        foreach (string name in new[] { "busy", "gone", "swap" }.Concat(Enumerable.Range(0, 9).Select(i => "quiet" + i))) { Directory.CreateDirectory(Path.Combine(root, name)); Data(Path.Combine(root, name), "x.bin", 100); }
+        bool changed = false;
+        var result = Scan([root], p =>
+        {
+            if (changed || !p.Current.Contains("Doğrulama: " + root)) return;
+            changed = true; Data(root, "new.bin", 5); Data(Path.Combine(root, "busy"), "late.bin", 7);
+            Directory.Move(Path.Combine(root, "gone"), Path.Combine(fixtures, "changed-parent-gone")); Directory.Move(Path.Combine(root, "swap"), Path.Combine(fixtures, "changed-parent-swap"));
+            Directory.CreateDirectory(Path.Combine(root, "swap")); Data(Path.Combine(root, "swap"), "other.bin", 3);
+        });
+        // The removed and the replaced folder cannot be opened, so 11 of 13 are checked.
+        Check(result.VerificationHistory.First(h => h.StartsWith("Doğrulama 1:")).Contains(" 11/13 "), "A changed folder does not postpone the check of its subfolders to the next round");
+        Check(result.RetryCount == 1 && result.VerificationRounds == 2 && !result.HasUnverified, "Changes in a folder and below it are found and remeasured in the same round");
+        Check(result.Root.LogicalBytes == 10 + 5 + 100 + 7 + 3 + 9 * 100 && result.Root.Children.All(f => f.Name != "gone") && result.Files.Any(f => f.Path.EndsWith(@"swap\other.bin")) && !result.Files.Any(f => f.Path.EndsWith(@"swap\x.bin")),
+            "A removed subfolder disappears and a replacement with the same name is measured as a new folder");
     }
     static void EntryIdentity()
     {
