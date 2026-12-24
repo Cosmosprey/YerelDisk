@@ -8,7 +8,13 @@ namespace YerelDisk;
 // identity/no-follow checks remain the security boundary, never this digest.
 internal record struct DirectoryFingerprint(long Count, ulong SumA, ulong SumB, ulong XorC, ulong XorD)
 {
-    internal void Add(NativeEntry entry)
+    internal void Add(NativeEntry entry) => Add(Of(entry));
+    internal void Add(DirectoryFingerprint other)
+    {
+        Count += other.Count; unchecked { SumA += other.SumA; SumB += other.SumB; }
+        XorC ^= other.XorC; XorD ^= other.XorD;
+    }
+    internal static DirectoryFingerprint Of(NativeEntry entry)
     {
         int length = checked(28 + entry.Name.Length * 2);
         Span<byte> data = length <= 2048 ? stackalloc byte[length] : new byte[length];
@@ -23,8 +29,7 @@ internal record struct DirectoryFingerprint(long Count, ulong SumA, ulong SumB, 
         MemoryMarshal.AsBytes(entry.Name.AsSpan()).CopyTo(data[28..]);
         Span<byte> hash = stackalloc byte[32];
         SHA256.HashData(data, hash);
-        Count++;
-        unchecked { SumA += BinaryPrimitives.ReadUInt64LittleEndian(hash); SumB += BinaryPrimitives.ReadUInt64LittleEndian(hash[8..]); }
-        XorC ^= BinaryPrimitives.ReadUInt64LittleEndian(hash[16..]); XorD ^= BinaryPrimitives.ReadUInt64LittleEndian(hash[24..]);
+        return new(1, BinaryPrimitives.ReadUInt64LittleEndian(hash), BinaryPrimitives.ReadUInt64LittleEndian(hash[8..]),
+            BinaryPrimitives.ReadUInt64LittleEndian(hash[16..]), BinaryPrimitives.ReadUInt64LittleEndian(hash[24..]));
     }
 }

@@ -20,7 +20,7 @@ static class RecoveryTests
     {
         output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
         fixtures = Path.Combine(output, "fixtures-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(fixtures);
-        foreach (Action test in new Action[] { Fingerprint, Stable, LockedFile, SinglePassOpenErrorTest, ChangedParent, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
+        foreach (Action test in new Action[] { Fingerprint, Stable, LockedFile, SinglePassOpenErrorTest, ChangedParent, ListingLag, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
         {
             if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
             try { test(); }
@@ -125,6 +125,40 @@ static class RecoveryTests
         Check(result.RetryCount == 1 && result.VerificationRounds == 2 && !result.HasUnverified, "Changes in a folder and below it are found and remeasured in the same round");
         Check(result.Root.LogicalBytes == 10 + 5 + 100 + 7 + 3 + 9 * 100 && result.Root.Children.All(f => f.Name != "gone") && result.Files.Any(f => f.Path.EndsWith(@"swap\other.bin")) && !result.Files.Any(f => f.Path.EndsWith(@"swap\x.bin")),
             "A removed subfolder disappears and a replacement with the same name is measured as a new folder");
+    }
+    static long ListedSize(string directory, string name) { using var d = NativeDirectory.OpenRoot(directory); return d.Entries().Single(e => e.Name == name).Size; }
+    // NTFS brings the size and date in a folder listing up to date when a handle to the file closes. The scan opens every file, so it
+    // refreshes stale listings itself; that must not look like a change made by somebody else.
+    static void ListingLag()
+    {
+        string links = Dir("lag-links"), target = Dir("lag-target"), file = Path.Combine(target, "f.bin"); Data(target, "f.bin", 100);
+        Check(CreateHardLinkW(Path.Combine(links, "g.bin"), file, 0), "Listing-lag hard link created");
+        using (var grow = new FileStream(file, FileMode.Append)) grow.Write(new byte[5000]);
+        long before = ListedSize(links, "g.bin"); var linked = Scan([links]);
+        log.Add($"DIAG listing lag: hard link listed {before} of 5100 bytes before the scan");
+        Check(linked.RetryCount == 0 && !linked.HasUnverified && linked.Root.LogicalBytes == 5100, "A hard link grown through its other name is measured without a needless round");
+
+        string open = Dir("lag-open"), logFile = Path.Combine(open, "log.bin"); File.WriteAllBytes(logFile, new byte[20]);
+        using (var extra = new FileStream(logFile + ":extra", FileMode.Create, FileAccess.Write)) extra.Write(new byte[10_000]);
+        using (var held = new FileStream(logFile, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+        {
+            held.Write(new byte[7000]); held.Flush(); before = ListedSize(open, "log.bin"); var streams = Scan([open]);
+            log.Add($"DIAG listing lag: open file listed {before} of 7020 bytes before the scan");
+            Check(streams.RetryCount == 0 && !streams.HasUnverified && streams.Root.LogicalBytes == 17_020 && streams.Files.Single().ExtraStreams == 1,
+                "An open file with an extra stream is compared by its main stream only");
+        }
+        string busy = Dir("lag-writer"), quiet = Path.Combine(busy, "quiet"); Directory.CreateDirectory(quiet); Data(quiet, "x.bin", 10);
+        using var stop = new CancellationTokenSource(); using var started = new ManualResetEventSlim();
+        var writer = Task.Run(async () =>
+        {
+            using var s = new FileStream(Path.Combine(busy, "log.txt"), FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+            try { while (true) { s.Write(new byte[64]); s.Flush(); started.Set(); await Task.Delay(50, stop.Token); } } catch (OperationCanceledException) { }
+        });
+        started.Wait(); Thread.Sleep(150); var written = Scan([busy]); stop.Cancel(); writer.Wait();
+        Check(!written.NeedsRetry && written.CanUsePath(Path.Combine(quiet, "x.bin")) && written.Root.FileCount == 2, "A program that keeps a file open and writes to it does not make its folder unstable");
+
+        string refused = Dir("lag-refused"); Data(refused, "a.bin", 10); Data(refused, "locked.bin", 500); var unopened = ScanWithLostOpen(refused, 2);
+        Check(unopened.VerificationRounds == 2 && !unopened.NeedsRetry && unopened.Files.Single(f => f.Name == "locked.bin").Size == 500, "A file that cannot be opened is compared by its listed values");
     }
     static void EntryIdentity()
     {

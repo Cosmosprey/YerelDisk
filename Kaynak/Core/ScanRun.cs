@@ -243,15 +243,15 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
             }
             if (!frame.Entries.MoveNext())
             {
-                finished = true; node.Enumerated = true; node.Fingerprint = frame.Fingerprint;
+                finished = true; node.Enumerated = true; frame.StoreFingerprint(node);
             }
             else
             {
                 var entry = frame.Entries.Current;
                 if (!excluded.SkipsEntry(folder.Path, entry.Name))
                 {
-                    if (policy != null) frame.Fingerprint.Add(entry);
                     Entry(stack, frame, entry, ref localTick);
+                    if (policy != null) frame.Record(entry);
                 }
             }
         }
@@ -340,12 +340,12 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                 try
                 {
                     using SafeFileHandle handle = directory.OpenFile(entry.Name);
-                    var metadata = NativeMetadata.Read(handle, namedStreams);
+                    var metadata = NativeMetadata.Read(handle, namedStreams, out var own);
                     if ((metadata.Attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
                         throw new ScopeChangedException(L.T("Dosya açılış sırasında bağlantı / bulut yer tutucusuna dönüştü."));
                     if (entry.Id != 0 && metadata.Id != entry.Id)
                         throw new ScopeChangedException(L.T("Dosya kimliği tarama sırasında değişti; yeni dosya izlenmedi."));
-                    size = metadata.Size;
+                    size = metadata.Size; frame.Own = own;
                     volume = metadata.Volume; id = metadata.Id;
                     allocated = metadata.Allocated;
                     extraStreams = metadata.ExtraStreams;
@@ -611,8 +611,27 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         public ScanNode Node { get; } = node;
         public IEnumerator<NativeEntry> Entries { get; } = node.Directory!.Entries().GetEnumerator();
         public bool StreamsMeasured;
-        public DirectoryFingerprint Fingerprint;
         public Dictionary<string, (ulong Id, int Error)>? PreviousOpenErrors;
+        // The current file's own size and write time, or null when it was not opened.
+        public ListedValues? Own;
+        DirectoryFingerprint fingerprint, asListed;
+
+        // NTFS updates a folder listing when a handle to the file closes, so opening a file for measurement can change its listed
+        // size and date. The next listing is therefore expected to show the values read from the file. The values of the first
+        // listing are kept as the alternative for file systems that leave their listing alone.
+        public void Record(NativeEntry entry)
+        {
+            var one = DirectoryFingerprint.Of(entry);
+            asListed.Add(one);
+            if (Own is { } own && own != new ListedValues(entry.Size, entry.Modified))
+                one = DirectoryFingerprint.Of(entry with { Size = own.Size, Modified = own.Modified });
+            fingerprint.Add(one); Own = null;
+        }
+        public void StoreFingerprint(ScanNode target)
+        {
+            target.Fingerprint = fingerprint;
+            target.FirstListing = asListed == fingerprint ? null : new(asListed);
+        }
     }
 }
 
@@ -629,6 +648,8 @@ internal sealed class ScanNode(FolderEntry folder, ScanNode? parent, NativeDirec
     public volatile bool Invalid;
     public bool Enumerated;
     public DirectoryFingerprint Fingerprint;
+    public System.Runtime.CompilerServices.StrongBox<DirectoryFingerprint>? FirstListing; // Only when it differs from Fingerprint.
+    public bool SameList(DirectoryFingerprint observed) => observed == Fingerprint || (FirstListing != null && observed == FirstListing.Value);
     public FileMetadata OwnStreams;
     public bool IsRefresh;
     public bool ValidationVisited;

@@ -17,6 +17,8 @@
 - A file that fails to open twice in the same way, such as `hiberfil.sys` while Windows runs, counts as unmeasurable
   instead of as a change. It keeps its warning, but it no longer uses up the verification rounds of a drive scan.
 - When a folder changed during the scan, its subfolders are checked in the same round instead of the next one.
+- The scan no longer mistakes its own effect for a change. Opening a file makes NTFS refresh the size and date in the
+  folder listing, so files with several hard links and files that another program keeps open caused needless rounds.
 
 ### Fixes
 

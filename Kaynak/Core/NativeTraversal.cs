@@ -291,7 +291,7 @@ internal sealed class NativeDirectory : IDisposable
         finally { Marshal.FreeHGlobal(buffer); }
     }
     // Some files carry timestamps outside the DateTime range; one bad stamp must not abort a scan.
-    static DateTime SafeFileTime(long value)
+    internal static DateTime SafeFileTime(long value)
     {
         try { return DateTime.FromFileTime(value); }
         catch (ArgumentOutOfRangeException) { return DateTime.MinValue; }

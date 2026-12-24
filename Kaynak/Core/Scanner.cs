@@ -148,6 +148,7 @@ internal static class DiskScanner
 
 internal readonly record struct FileMetadata(long Size, long Allocated, uint Links, uint Volume, ulong Id,
     FileAttributes Attributes, int ExtraStreams, long ExtraStreamBytes, bool StreamsKnown, string StreamError);
+internal readonly record struct ListedValues(long Size, DateTime Modified);
 internal static class NativeMetadata
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -192,9 +193,14 @@ internal static class NativeMetadata
         var info = ReadIdentity(handle);
         return (info.Volume, ((ulong)info.IndexHigh << 32) | info.IndexLow);
     }
-    public static FileMetadata Read(SafeFileHandle handle, bool namedStreams)
+    public static FileMetadata Read(SafeFileHandle handle, bool namedStreams) => Read(handle, namedStreams, out _);
+    // listed: the two values that a folder listing also shows, read from the file itself. The size is that of the main stream only,
+    // while FileMetadata.Size includes the extra streams.
+    public static FileMetadata Read(SafeFileHandle handle, bool namedStreams, out ListedValues listed)
     {
         var identity = ReadIdentity(handle);
+        listed = new(Math.Max(0, ((long)identity.SizeHigh << 32) | identity.SizeLow),
+            NativeDirectory.SafeFileTime(((long)identity.Write.High << 32) | identity.Write.Low));
         var attributes = (FileAttributes)identity.Attributes;
         if ((attributes & (FileAttributes.ReparsePoint | NativeDirectory.CloudFlags)) != 0)
             throw new ScopeChangedException(L.T("Dosya bağlantı / bulut yer tutucusuna dönüştü; içerik izlenmedi."));

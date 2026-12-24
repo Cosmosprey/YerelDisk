@@ -130,7 +130,7 @@ internal sealed partial class ScanRun
             }
             // Constructor + worker ticks check location; the lease verifies the
             // parent-relative binding after the whole subtree, before closing.
-            if (observed != node.Fingerprint)
+            if (!node.SameList(observed))
             { Uncertain(node.Folder, node.Folder.Path, L.T("Klasörün dosya listesi / üstverisi ilk ölçümden sonra değişti."), true); return Selected(node); }
             return Selected(node);
         }
@@ -190,12 +190,12 @@ internal sealed partial class ScanRun
                 {
                     stop.Token.ThrowIfCancellationRequested();
                     if (excluded.SkipsEntry(node.Folder.Path, entry.Name)) continue;
-                    temporary.Fingerprint.Add(entry);
                     if (Tick(ref localTick))
                     {
                         if (Report(L.F("Değişen klasör yeniden ölçülüyor · {0}", temporaryFolder.Path))) VerifyAnchor();
                     }
-                    if ((entry.Attributes & FileAttributes.Directory) == 0) { Entry(null!, frame, entry, ref localTick); continue; }
+                    if ((entry.Attributes & FileAttributes.Directory) == 0) { Entry(null!, frame, entry, ref localTick); frame.Record(entry); continue; }
+                    frame.Record(entry);
                     string path = Path.Combine(node.Folder.Path, entry.Name);
                     if ((entry.Attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
                     {
@@ -221,7 +221,7 @@ internal sealed partial class ScanRun
             Interlocked.Add(ref bytes, temporaryFolder.LogicalBytes - node.Folder.LogicalBytes);
             node.OpenErrors = temporary.OpenErrors;
             node.Files = temporary.Files; node.Children = temporary.Children; node.OwnStreams = temporary.OwnStreams;
-            node.Fingerprint = temporary.Fingerprint; node.Enumerated = true; node.Invalid = false;
+            frame.StoreFingerprint(node); node.Enumerated = true; node.Invalid = false;
             node.ScanIssues = temporary.ScanIssues; node.ScanUnsafe = temporary.ScanUnsafe;
             node.ScanIssueCount = temporary.ScanIssueCount;
             node.ScanMeasurement = temporaryFolder.Measurement; node.Folder.Measurement = temporaryFolder.Measurement;
