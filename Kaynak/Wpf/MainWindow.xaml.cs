@@ -355,7 +355,7 @@ public partial class MainWindow : Window
     {
         if (Model.IsRemeasuring) return;
         Model.Inventory.Forget();
-        Model.Workers = 0; Model.FileLimit = 100_000; Model.RefreshCacheMiB = 0; Model.FullFolderPath = false; Model.TechnicalColumns = false; SetTheme(false); ConfigureColumns(); await Model.RefreshAsync();
+        Model.Workers = 0; Model.FileLimit = 100_000; Model.RefreshCacheMiB = 0; Model.SinglePass = false; Model.FullFolderPath = false; Model.TechnicalColumns = false; SetTheme(false); ConfigureColumns(); await Model.RefreshAsync();
         // Language and theme are back to their defaults too (Windows display language, light), and the preference file is removed.
         preferences.Reset();
         if (L.Language != L.Detect()) SwitchLanguage(L.Detect(), remember: false);

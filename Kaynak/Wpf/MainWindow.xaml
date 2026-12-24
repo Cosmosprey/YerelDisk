@@ -157,6 +157,8 @@
               <ComboBox x:Name="WorkerSelector" ItemsSource="{Binding WorkerChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Workers}" MaxWidth="340" HorizontalAlignment="Left" MinWidth="270" AutomationProperties.Name="{local:Loc 'Tarama işçi sayısı'}" />
               <TextBlock Text="{Binding WorkerHint}" Style="{StaticResource MutedText}" Margin="0,12,0,0" />
               <TextBlock Text="{local:Loc 'Dönen diskte Otomatik veya tek işçiyle başlayın. Hız karşılaştırmasında aynı konumu kullanın; disk önbelleği ikinci koşuyu hızlandırabilir.'}" Style="{StaticResource MutedText}" Margin="0,8,0,0" />
+              <CheckBox x:Name="SinglePassCheck" Content="{local:Loc 'Tek geçişli hızlı tarama (doğrulama adımını atla)'}" IsChecked="{Binding SinglePass}" Margin="0,14,0,6" />
+              <TextBlock Text="{Binding SinglePassHint}" Style="{StaticResource MutedText}" />
             </StackPanel></Border>
             <Border Style="{StaticResource Card}" Padding="23" Margin="0,0,0,14"><StackPanel IsEnabled="{Binding CanConfigure}">
               <TextBlock Text="{local:Loc 'Liste ve bellek'}" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="{local:Loc 'Listede tutulan en büyük dosyalar'}" Style="{StaticResource MutedText}" Margin="0,12,0,6" />

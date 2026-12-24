@@ -31,7 +31,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | SelectedRefreshUi | Normal | 54 | Actual controls and table cells, target labels, fallback reasons, locks, mixed-time details and theme/size checks |
 | RefreshExecution | Normal | 43 | Real selected scans, cloned generations, top-K refill, cancellation, final identity checks, fallback and growth limits |
 | RefreshExecutionNative | Native | 20 | Hard links, streams, junctions, multi-root replay, boundary moves and full-scan parity |
-| RefreshPlanner | Normal | 51 | Two-stage decisions, scope/identity/index consistency, prefix siblings, cross-boundary IDs, budgets and OOM policy |
+| RefreshPlanner | Normal | 52 | Two-stage decisions, scope/identity/index consistency, single-pass results as an unusable base, prefix siblings, cross-boundary IDs, budgets and OOM policy |
 | RefreshPlannerNative | Native | 13 | Real alias creation, exclusions, multi-root scope, unknown junctions and root replacement |
 | RefreshIndex | Normal | 40 | Opt-in defaults, immutable pages/slices, budgets, incomplete inputs, cancellation and long-name accounting |
 | RefreshIndexNative | Native | 20 | Real metadata capture, links/streams, exclusions, parity, privacy boundaries and cancellation |
@@ -63,14 +63,14 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | Exclusions | Normal | 61 | Path boundaries, roots, moves/repair/cancel, review scope, CSV and bounded setup |
 | ExclusionsUi | Normal | 26 | Actual scope editor, errors, summary and F6 across themes/sizes |
 | ExclusionsNative | Native | 9 | Excluded links/junctions/ACL targets, physical totals and content preservation |
-| Application | Normal | 61 | UI-independent scan/query/selection/report/cancel flows and small real fixtures |
+| Application | Normal | 67 | UI-independent scan/query/selection/report/cancel flows, single-pass request, labels, CSV mode and comparison lock, and small real fixtures |
 | Summary | Normal | 41 | Phase timing, local repair, cancellation, multi-root summary and report fields |
 | IdentityCapacity | Normal | 10 | Bounded identity reservation, growth, null/zero allocation and early stop |
 | Review | Normal | 140 | Rule evidence, scope, SDK markers, type risks, filters/CSV and negative examples |
 | ReviewUi | Normal | 19 | Long paths, themes, compact/large layouts, F6 and clues |
-| SummaryUi | Normal | 39 | Warning visibility, size ordering, scroll arrows and small wheel events |
+| SummaryUi | Normal | 42 | Single-pass setting, warning card and reset, warning visibility, size ordering, scroll arrows and small wheel events |
 | Movement | Native | 20 | Cross-root moves/shrinkage, top-K refill and real hard links |
-| Recovery | Native | 60 | Stable/changing trees, repair, cancellation, root/folder replacement, ACLs and aliases |
+| Recovery | Native | 62 | Stable/changing trees, multi-root single-pass totals, repair, cancellation, root/folder replacement, ACLs and aliases |
 | Regression | Native | 17 | NTFS streams, hard links and root/descendant junction races |
 | Errors | Native | 12 | Error priority, inaccessible roots, cancellation and multiple roots |
 | Appearance | Normal | 32 | Language/theme preference file: no write at start-up, only the two values (no paths or scan data), merging of two windows, reset removes the file, corrupt/oversized/wrong content falls back to defaults untouched, locked file/missing folder/non-canonical path stay silent, a folder with the file's name is never replaced |

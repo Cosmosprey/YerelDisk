@@ -89,7 +89,7 @@ internal static class RefreshPlanner
         if(excluded.Any(path=>ScanExclusions.SameOrBelow(selected.Path,path)))return Stop(RefreshReason.Excluded);
         if(ReferenceEquals(previous.Root,selected))return Full(RefreshReason.WholeScope);
         if(limits.IndexBytes==0 || previous.RefreshIndex is not{Captured:true} index)return Full(RefreshReason.MissingIndex);
-        if(previous.Cancelled||previous.Failed||previous.ScopeChanged||previous.NeedsRetry)return Full(RefreshReason.UnsafeEvidence);
+        if(previous.Cancelled||previous.Failed||previous.ScopeChanged||previous.NeedsRetry||previous.VerificationSkipped)return Full(RefreshReason.UnsafeEvidence);
         var indexRoots=index.Roots.ToArray();
         if(indexRoots.Length!=roots.Length || !indexRoots.Select(r=>r.Path).SequenceEqual(roots,StringComparer.Ordinal)
             || !index.Exclusions.SequenceEqual(excluded,StringComparer.Ordinal))return Full(RefreshReason.IndexMismatch);

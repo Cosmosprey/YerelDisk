@@ -90,7 +90,8 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                 if (policy != null)
                 {
                     foreach (var node in nodes) node.ScanMeasurement = node.Folder.Measurement;
-                    if (!token.IsCancellationRequested && rootCompleted && fatalErrors.Count == 0) VerifyDirectories();
+                    if (!policy.VerifyDirectories) result.VerificationSkipped = true;
+                    else if (!token.IsCancellationRequested && rootCompleted && fatalErrors.Count == 0) VerifyDirectories();
                 }
             }
         }

@@ -154,6 +154,25 @@ internal static class UiTests
                     finally { app.DispatcherUnhandledException -= handler; }
                     Check(refreshUnhandled == null, "RefreshSelected on a closed window does not throw ObjectDisposedException");
                 }
+                // Gemini 1.31.1: SinglePass checkbox in Settings toggles model state, disables Comparison on single-pass results, and resets with Restore defaults.
+                {
+                    var spService = new FakeService();
+                    using var spModel = new WorkspaceViewModel(spService);
+                    spModel.Roots.Add(@"C:\example");
+                    var spWindow = new MainWindow(spModel) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, ShowInTaskbar = false, ShowActivated = false };
+                    spWindow.Show();
+                    await spWindow.NavigateAsync(WorkspaceView.Settings); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    spWindow.SinglePassCheck.IsChecked = true; await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Check(spModel.SinglePass && spModel.SinglePassHint.Contains("Doğrulama adımı atlanır"), "SinglePassCheck binds to Model.SinglePass and updates hint");
+                    await spModel.ScanAsync(); await spWindow.NavigateAsync(WorkspaceView.Folders); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Check(spModel.Scan!.VerificationSkipped && !spWindow.ComparisonButton.IsEnabled && spWindow.ScopeNoticeCard.IsVisible,
+                        "Single-pass result disables Comparison button and shows ScopeNoticeCard");
+                    typeof(MainWindow).GetMethod("ResetSettings", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                        .Invoke(spWindow, [spWindow, new RoutedEventArgs()]);
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Check(!spModel.SinglePass && spWindow.SinglePassCheck.IsChecked == false, "Restore defaults resets SinglePass to false");
+                    spWindow.Close();
+                }
                 PresentationTraceSources.DataBindingSource.Flush(); Check(errors.ToString().Length == 0, "No WPF binding errors");
                 log.Add($"ALL CHECKS PASSED ({log.Count})"); Console.WriteLine(log[^1]); File.WriteAllLines(Path.Combine(output, "results.txt"), log); app.Shutdown(0);
             }
@@ -185,6 +204,15 @@ internal static class UiTests
             return new(new(root) { Folders = 3, Elapsed = TimeSpan.FromSeconds(10), Timings = new(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(2)), IssueCount = 1, UnknownAllocation = 1 }, []);
         }
         public string[] NormalizeRoots(IEnumerable<string> paths) => paths.ToArray();
-        public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token) { Calls++; return Task.FromResult(Outcome); }
+        public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token)
+        {
+            Calls++;
+            if (request.VerifyDirectories) return Task.FromResult(Outcome);
+            var singlePass = Example();
+            singlePass.Scan.VerificationSkipped = true;
+            singlePass.Scan.IssueCount = 0; singlePass.Scan.UnknownAllocation = 0;
+            singlePass.Scan.Root.Children.Clear();
+            return Task.FromResult(singlePass);
+        }
     }
 }

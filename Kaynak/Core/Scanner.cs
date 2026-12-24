@@ -62,6 +62,8 @@ internal sealed class ScanResult(FolderEntry root)
     public int RetryCount;
     public long RefreshedFolders, VerifiedFolders;
     public int VerificationRounds;
+    // Gemini 1.31.1: true when the user chose single-pass fast scan (directory re-verification skipped).
+    public bool VerificationSkipped;
     internal bool NeedsRetry;
     internal Dictionary<(uint Volume, ulong Id), LinkAllocation> PhysicalLinks { get; } = [];
     internal IEnumerable<(FolderEntry Owner, FileObservation File)>? FileCandidates;
@@ -88,7 +90,7 @@ internal sealed class ScanResult(FolderEntry root)
 // Claude 1.9.1: Size and Linked (Links > 1 when observed) tell a real hard link from a stale
 // observation of a file that was moved: one name each time means the earlier name is gone.
 internal sealed record LinkAllocation(FolderEntry Owner, long Bytes, string? Name = null, long Size = 0, bool Linked = true, bool AllocationKnown = true);
-internal sealed record ScanPolicy((uint Volume, ulong Id) RootIdentity);
+internal sealed record ScanPolicy((uint Volume, ulong Id) RootIdentity, bool VerifyDirectories = true);
 
 internal static class DiskScanner
 {

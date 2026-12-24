@@ -89,7 +89,7 @@ internal sealed class RefreshIndex
                 if (token.IsCancellationRequested) return Failed(RefreshIndexState.Cancelled);
                 if (!expectedRoots.MoveNext() || expectedRoots.Current.Path != source.Root.Path
                     || expectedRoots.Current.Id != source.Root.ObservedId) return Failed(RefreshIndexState.InconsistentMetadata);
-                if (source.Cancelled || source.Failed || source.ScopeChanged || source.NeedsRetry) return Failed(RefreshIndexState.IncompleteScan);
+                if (source.Cancelled || source.Failed || source.ScopeChanged || source.NeedsRetry || source.VerificationSkipped) return Failed(RefreshIndexState.IncompleteScan);
                 if (source.RefreshDirectoryCandidates == null || source.FileCandidates == null) return Failed(RefreshIndexState.MissingMetadata);
                 b.Uncertain |= source.HasUnverified || source.IssueCount != 0 || source.UnknownAllocation != 0;
                 int start = b.Files.Count, directoryStart = b.Directories.Count;

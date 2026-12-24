@@ -31,7 +31,7 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
     };
 
     internal static bool CanCapture(ScanResult scan)
-        => !scan.Cancelled && !scan.HasMixedMeasurementTimes
+        => !scan.Cancelled && !scan.HasMixedMeasurementTimes && !scan.VerificationSkipped
             && scan.Root.Measurement is not (MeasurementState.Unknown or MeasurementState.Previous)
             && scan.RootPaths.Any(scan.CanUsePath);
 
@@ -39,6 +39,8 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
     {
         if (scan.HasMixedMeasurementTimes)
             throw new InvalidDataException(L.T("Bu sonuç farklı zamanlarda ölçülen alanlar içeriyor. Referans kaydetmeden önce kapsamın tamamını yeniden ölçün."));
+        if (scan.VerificationSkipped)
+            throw new InvalidDataException(L.T("Bu tarama tek geçişli (doğrulamasız) yapıldı. Referans kaydetmeden önce doğrulamalı tarama ile ölçün."));
         if (!CanCapture(scan))
             throw new InvalidDataException(L.T("Bu tarama yarıda kaldı. Karşılaştırma için yeni bir tarama yapın."));
         if (scan.RootPaths.Count > MaxScopePaths || scan.ExcludedPaths.Count > MaxScopePaths)

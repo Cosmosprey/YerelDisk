@@ -19,6 +19,8 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
             [L.T("Tarama kapsamı"), model.ScopeText],
             [L.T("Ölçüm sınırı"), ReviewText.Limits]
         ];
+        if (scan.VerificationSkipped)
+            metadata.Add([L.T("Tarama kipi"), L.T("Tek geçişli · doğrulama adımı atlandı")]);
         if (scan.HasMixedMeasurementTimes)
         {
             metadata.Add([L.T("Ölçüm zamanı niteliği"), MeasurementProvenance.Summary(scan, model.MeasurementCompletedAt)]);

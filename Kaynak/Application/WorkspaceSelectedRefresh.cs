@@ -62,7 +62,9 @@ internal sealed partial class WorkspaceViewModel
     public string MeasurementNotice => scan == null ? L.T("Henüz ölçüm yok.") : MeasurementProvenance.Summary(scan, MeasurementCompletedAt);
     public string ComparisonHint => HasMixedMeasurements
         ? L.T("Farklı zamanlarda ölçülen alanlar var. Referans / karşılaştırma için Tümünü yeniden ölç ile tüm kapsamı ölçün.")
-        : L.T("Bir taramayı referans olarak saklayın veya önceki ölçümü açıp farkları görün.");
+        : scan?.VerificationSkipped == true
+            ? L.T("Bu sonuç tek geçişli (doğrulamasız) taramadan geldi. Referans / karşılaştırma için doğrulamalı tarama yapın.")
+            : L.T("Bir taramayı referans olarak saklayın veya önceki ölçümü açıp farkları görün.");
     public Task RefreshSelectedAsync()
     {
         ObjectDisposedException.ThrowIf(disposed, this);

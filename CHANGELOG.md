@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Scan
+
+- Optional **single-pass fast scan** (Settings, this session only): the verification step after the first scan is
+  skipped. The result, CSV and summary say so, and a single-pass result cannot be used as a comparison reference
+  or as the base of a fast folder refresh. The verified scan stays the default.
+
 ## 1.31.0 — 2026-12-15
 
 This collects the local 1.30.3 audit fixes (never a separate GitHub release), the move to

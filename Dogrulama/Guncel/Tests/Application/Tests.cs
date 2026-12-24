@@ -220,6 +220,28 @@ internal static class ApplicationTests
         }
         Check(lockRejected && File.ReadAllBytes(csvPath).SequenceEqual(originalCsv) && !Directory.EnumerateFiles(root, ".yereldisk-rapor-*.tmp").Any(),
             "Atomic CSV write preserves locked target and removes temp file");
+        // Gemini 1.31.1: single-pass fast scan skips directory verification, stays session-only, and labels every output honestly.
+        var spService = new FakeService { Handler = (req, _) => { var ex = Example(); ex.Scan.VerificationSkipped = !req.VerifyDirectories; ex.Scan.Timings = new(TimeSpan.FromSeconds(1), TimeSpan.Zero, TimeSpan.Zero); return Task.FromResult(ex); } };
+        using var spModel = new WorkspaceViewModel(spService);
+        spModel.Roots.Add(@"C:\demo");
+        Check(!spModel.SinglePass, "SinglePass defaults to false (verified scan)");
+        await spModel.ScanAsync();
+        Check(spService.Request?.VerifyDirectories == true && !spModel.Scan!.VerificationSkipped && spModel.CanCompareMeasurements, "Default scan requests directory verification and allows comparison");
+        spModel.SinglePass = true;
+        await spModel.ScanAsync();
+        Check(spService.Request?.VerifyDirectories == false && spModel.Scan!.VerificationSkipped && spModel.ShowScopeNotice
+            && spModel.ScopeNotice.Contains("Tek geçişli tarama") && spModel.CompactScopeNotice.Contains("Tek geçişli")
+            && spModel.Summary!.Timing.Contains("Doğrulama atlandı (tek geçişli)"),
+            "Single-pass scan propagates VerifyDirectories=false and labels notices and summary honestly");
+        Check(!spModel.CanCompareMeasurements && spModel.ComparisonHint.Contains("tek geçişli")
+            && ReportSnapshot.Capture(spModel).Metadata.Any(r => r[0] == "Tarama kipi" && r[1].Contains("Tek geçişli")),
+            "Single-pass scan disables reference comparison and records Scan mode in CSV metadata");
+        Throws<InvalidDataException>(() => FolderMeasurements.Capture(spModel.Scan!, DateTimeOffset.UtcNow), "FolderMeasurements.Capture rejects single-pass unverified scan");
+        string spRoot = Path.Combine(output, "native-fixture-sp-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(spRoot); File.WriteAllBytes(Path.Combine(spRoot, "six.bin"), new byte[6]);
+        var spNative = await native.ScanAsync(new(native.NormalizeRoots([spRoot]), 1, 10, refreshIndexBudgetBytes: 1 << 20, verifyDirectories: false), null, CancellationToken.None);
+        Check(spNative.Scan.VerificationSkipped && spNative.Scan.VerificationRounds == 0 && spNative.Scan.VerifiedFolders == 0
+            && spNative.Scan.RefreshIndex == null && spNative.Scan.Root.FileCount == 1 && spNative.Scan.Root.LogicalBytes == 6,
+            "Native single-pass scan skips verification and refresh index capture while preserving file totals");
     }
     sealed class FakeService : IScanService
     {

@@ -14,8 +14,10 @@ internal sealed record ScanSummary(string Heading, string Totals, string Timing,
         {
             var remainder = scan.Elapsed - phases.InitialScan - phases.Verification - phases.Refresh;
             if (remainder < TimeSpan.Zero) remainder = TimeSpan.Zero;
-            timing += L.F(" · İlk tarama {0} · Doğrulama {1}", Duration(phases.InitialScan), Duration(phases.Verification))
-                + L.F(" · Hedefli yenileme / bekleme {0} · Diğer hazırlık {1}", Duration(phases.Refresh), Duration(remainder));
+            timing += scan.VerificationSkipped
+                ? L.F(" · İlk tarama {0} · Doğrulama atlandı (tek geçişli) · Diğer hazırlık {1}", Duration(phases.InitialScan), Duration(remainder))
+                : L.F(" · İlk tarama {0} · Doğrulama {1}", Duration(phases.InitialScan), Duration(phases.Verification))
+                    + L.F(" · Hedefli yenileme / bekleme {0} · Diğer hazırlık {1}", Duration(phases.Refresh), Duration(remainder));
         }
         else timing += L.T(" · Aşama süreleri mevcut değil");
         return new(L.F("Tarama özeti · {0} · {1}", WorkspaceViewModel.ResultStatus(scan), Duration(scan.Elapsed)), values, timing,

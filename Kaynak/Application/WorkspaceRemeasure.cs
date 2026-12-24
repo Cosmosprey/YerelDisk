@@ -27,7 +27,7 @@ internal sealed partial class WorkspaceViewModel
     {
         var previous = scan!;
         // Capture scope from the RESULT, never the editable next-scan lists.
-        var request = new ScanRequest(previous.RootPaths, workers, fileLimit, previous.ExcludedPaths, RefreshIndexBudget);
+        var request = new ScanRequest(previous.RootPaths, workers, fileLimit, previous.ExcludedPaths, RefreshIndexBudget, verifyDirectories: !singlePass);
         var previousMeasuredAt = MeasurementCompletedAt;
         var previousIndexState = previous.RefreshIndex?.State;
         string fullRefreshExplanation = "";

@@ -1107,7 +1107,23 @@
     "CSV raporu (*.csv)|*.csv": "CSV report (*.csv)|*.csv",
     "Profil yerel kayda eklendi.": "The profile was added to the local store.",
     "Profil bu oturumda kaydedildi.": "The profile was saved for this session.",
-    "Hariç tutulanlar · {0}": "Excluded · {0}"
+    "Hariç tutulanlar · {0}": "Excluded · {0}",
+    "{0} · tek geçişli tarama: ": "{0} · single-pass scan: ",
+    "Ölçülemeyen alanlar var; doğrulama adımı atlandı.": "There are areas that could not be measured; the verification step was skipped.",
+    "Doğrulama adımı kullanıcı tercihiyle atlandı.": "The verification step was skipped by user preference.",
+    "Bu tarama tek geçişli (doğrulamasız) yapıldı. Referans kaydetmeden önce doğrulamalı tarama ile ölçün.": "This scan ran in single-pass mode (without verification). Measure with a verified scan before saving a reference.",
+    " · İlk tarama {0} · Doğrulama atlandı (tek geçişli) · Diğer hazırlık {1}": " · First scan {0} · Verification skipped (single-pass) · Other preparation {1}",
+    "Tarama kipi": "Scan mode",
+    "Tek geçişli · doğrulama adımı atlandı": "Single-pass · verification step skipped",
+    "Bu sonuç tek geçişli (doğrulamasız) taramadan geldi. Referans / karşılaştırma için doğrulamalı tarama yapın.": "This result came from a single-pass (unverified) scan. Run a verified scan for a reference / comparison.",
+    "Tek geçişli tarama: doğrulama adımı atlandı; tarama sırasında değişen dosyalar yakalanmamış olabilir. ": "Single-pass scan: the verification step was skipped; files that changed during the scan may not have been caught. ",
+    "Tek geçişli · doğrulama atlandı. ": "Single-pass · verification skipped. ",
+    "Doğrulama adımı atlanır; ilk tarama bitince sonuç hemen gösterilir. Tarama sırasında değişen dosyalar yeniden ölçülmez; referans karşılaştırması ve hızlı klasör yenileme için doğrulamalı tarama gerekir. Yalnız bu oturumda geçerlidir.": "The verification step is skipped; the result is shown as soon as the first scan finishes. Files that change during the scan are not remeasured; a verified scan is required for reference comparison and fast folder refresh. Applies to this session only.",
+    "Varsayılan: doğrulamalı tarama. İlk taramadan sonra klasörler yeniden kontrol edilir ve tarama sırasında değişen alanlar hedefli olarak tekrar ölçülür.": "Default: verified scan. After the first scan, folders are checked again and areas that changed during the scan are remeasured selectively.",
+    "Tek geçişli · doğrulama atlandı · ölçüm uyarıları var": "Single-pass · verification skipped · there are measurement warnings",
+    "Tek geçişli · doğrulama atlandı · hariç tutulan alanlar var": "Single-pass · verification skipped · there are excluded areas",
+    "Tek geçişli · doğrulama atlandı": "Single-pass · verification skipped",
+    "Tek geçişli hızlı tarama (doğrulama adımını atla)": "Single-pass fast scan (skip the verification step)"
   },
   "contexts": {
     "Sayı sütunu": { "Dosya": "Files" }

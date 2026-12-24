@@ -10,7 +10,7 @@ internal static class VerifiedScan
 
     internal static ScanResult Scan(IEnumerable<string> paths, IProgress<ScanProgress>? progress,
         CancellationToken token, int fileLimit, int workers, IEnumerable<string>? excludedPaths = null, long refreshIndexBudgetBytes = 0,
-        IReadOnlyList<RefreshRoot>? expectedRoots = null)
+        IReadOnlyList<RefreshRoot>? expectedRoots = null, bool verifyDirectories = true)
     {
         RefreshIndex.ValidateBudget(refreshIndexBudgetBytes);
         if (fileLimit < 1 || workers is < 0 or > 16) throw new ArgumentOutOfRangeException(nameof(fileLimit));
@@ -50,7 +50,7 @@ internal static class VerifiedScan
                 result.Cancelled |= token.IsCancellationRequested;
                 MarkUnsafeRecords(result);
             }
-            var combined = Merge(states, fileLimit, watch.Elapsed, exclusions, refreshIndexBudgetBytes, token);
+            var combined = Merge(states, fileLimit, watch.Elapsed, exclusions, verifyDirectories ? refreshIndexBudgetBytes : 0, token);
             if (combined.RefreshIndex?.State == RefreshIndexState.Cancelled) combined.Cancelled = true;
             combined.RootVolumeIds = states.Where(state => !state.Blocked && state.VolumeId.HasValue)
                 .ToDictionary(state => state.Path, state => state.VolumeId!.Value, StringComparer.Ordinal);
@@ -89,13 +89,16 @@ internal static class VerifiedScan
                 long otherIssues = states.Where(s => !ReferenceEquals(s, state)).Sum(s => s.Result?.IssueCount ?? 0);
                 var forward = new ForwardProgress(p => progress?.Report(new(otherFiles + p.Files, otherFolders + p.Folders,
                     otherBytes + p.Bytes, otherIssues + p.Issues, p.Current, watch.Elapsed, p.Phase)));
-                var next = new ScanRun(state.Path, forward, token, fileLimit, [], new ScanPolicy(state.Identity), exclusions, refreshIndexBudgetBytes > 0).Execute(workers);
+                var next = new ScanRun(state.Path, forward, token, fileLimit, [], new ScanPolicy(state.Identity, verifyDirectories), exclusions, verifyDirectories && refreshIndexBudgetBytes > 0).Execute(workers);
                 next.RetainedFileLimit = fileLimit;
                 state.Result = next;
                 if (next.ScopeChanged || next.Failed) MarkPrevious(next);
                 state.Blocked = next.ScopeChanged;
-                state.History.Add(L.F("{0} · ilk tarama; {1} hedefli yenileme: ", state.Path, next.RetryCount) +
-                    (next.ScopeChanged ? L.T("Kök kimliği doğrulanamadı; yeni hedef izlenmedi.") : next.NeedsRetry ? L.T("Değişiklik algılandı. ") + string.Join(" | ", next.Issues.Take(3).Select(i => i.Path + ": " + i.Reason)) : next.HasUnverified ? L.T("Ölçülemeyen alanlar var.") : L.T("Değişiklik algılanmadı.")));
+                state.History.Add(verifyDirectories
+                    ? L.F("{0} · ilk tarama; {1} hedefli yenileme: ", state.Path, next.RetryCount) +
+                        (next.ScopeChanged ? L.T("Kök kimliği doğrulanamadı; yeni hedef izlenmedi.") : next.NeedsRetry ? L.T("Değişiklik algılandı. ") + string.Join(" | ", next.Issues.Take(3).Select(i => i.Path + ": " + i.Reason)) : next.HasUnverified ? L.T("Ölçülemeyen alanlar var.") : L.T("Değişiklik algılanmadı."))
+                    : L.F("{0} · tek geçişli tarama: ", state.Path) +
+                        (next.ScopeChanged ? L.T("Kök kimliği doğrulanamadı; yeni hedef izlenmedi.") : next.HasUnverified ? L.T("Ölçülemeyen alanlar var; doğrulama adımı atlandı.") : L.T("Doğrulama adımı kullanıcı tercihiyle atlandı.")));
             }
             catch (Exception ex) when (ex is ScopeChangedException || DiskScanner.IsFileError(ex)) { Block(state, ex.Message); }
         }
@@ -242,6 +245,7 @@ internal static class VerifiedScan
             combined.UnknownAllocation += part.UnknownAllocation; combined.HardLinkAliases += part.HardLinkAliases;
             combined.Workers = Math.Max(combined.Workers, part.Workers);
             combined.Failed |= part.Failed; combined.Cancelled |= part.Cancelled; combined.ScopeChanged |= part.ScopeChanged;
+            combined.VerificationSkipped |= part.VerificationSkipped;
             combined.NeedsRetry |= part.NeedsRetry; combined.RetryCount += part.RetryCount;
             combined.RefreshedFolders += part.RefreshedFolders; combined.VerifiedFolders += part.VerifiedFolders;
             combined.VerificationRounds += part.VerificationRounds;

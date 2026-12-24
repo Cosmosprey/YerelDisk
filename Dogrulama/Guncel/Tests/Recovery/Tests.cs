@@ -320,6 +320,13 @@ static class RecoveryTests
         var baseline = MultiScan.ScanConfigured([first, second], null, CancellationToken.None, 100, 4);
         Check(result.Root.LogicalBytes == baseline.Root.LogicalBytes && result.Root.AllocatedBytes == baseline.Root.AllocatedBytes && result.HardLinkAliases == baseline.HardLinkAliases, "Root replacement reconciles cross-root hard links without double allocation");
         Check(result.Root.Children.Sum(f => f.AllocatedBytes) == result.Root.AllocatedBytes, "Reconciled root physical totals equal sum of child roots");
+        bool sawVerification = false;
+        var singlePass = VerifiedScan.Scan([first, second], new Progress(p => { if (p.Phase == ScanPhase.Verification) sawVerification = true; }),
+            CancellationToken.None, 100, 4, refreshIndexBudgetBytes: 1 << 20, verifyDirectories: false);
+        Check(singlePass.VerificationSkipped && !sawVerification && singlePass.VerificationRounds == 0 && singlePass.VerifiedFolders == 0 && singlePass.RefreshIndex == null,
+            "Multi-root single-pass scan skips verification phase and refresh index capture");
+        Check(singlePass.Root.LogicalBytes == baseline.Root.LogicalBytes && singlePass.Root.AllocatedBytes == baseline.Root.AllocatedBytes && singlePass.HardLinkAliases == baseline.HardLinkAliases,
+            "Multi-root single-pass scan preserves exact logical totals and cross-root hard-link deduplication");
     }
     static Action DenyListing(string path)
     {
