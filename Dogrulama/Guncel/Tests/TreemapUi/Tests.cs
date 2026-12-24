@@ -110,15 +110,17 @@ internal static class TreemapUiTests
         Check(ReferenceEquals(firstBorderBefore, window.TreemapChart.MapCanvas.Children.OfType<Border>().First()),
             "No-op UpdateModel preserves existing tile Border controls without tearing down focus");
 
-        // TR -> EN -> TR language switch while in Treemap mode
+        // TR -> EN -> TR language switch while in Treemap mode (NO manual RefreshAsync needed!)
+        Check(model.LogicalSize.Contains(','), "Turkish metric size uses comma decimal separator before switch");
         var english = window.SwitchLanguage("en")!;
         await Idle(); english.UpdateLayout();
-        await model.RefreshAsync(); await Idle(); english.UpdateLayout();
         var enTexts = CollectTexts(english.TreemapChart).ToList();
         Check(L.Language == "en" && english.TreemapModeButton.Content is "Treemap"
             && english.TreemapChart.IsVisible && english.TreemapChart.CurrentTiles.Count >= 3
             && enTexts.All(t => t.IndexOfAny("çğıöşüÇĞİÖŞÜ".ToCharArray()) < 0),
-            "English mode translates Treemap button, header, caption, notice and tile tooltips with no Turkish letters");
+            "English mode translates Treemap button, header, caption, notice and tile tooltips immediately on switch");
+        Check(model.LogicalSize.Contains('.') && model.Summary != null && model.Summary.Heading.StartsWith("Scan summary", StringComparison.Ordinal),
+            "Language switch immediately rebuilds live Summary and metric number formatting in English");
 
         var back = english.SwitchLanguage("tr")!;
         await Idle(); back.UpdateLayout();

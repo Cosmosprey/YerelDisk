@@ -61,7 +61,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | Distribution | Normal | 45 | Shares, groups, unknown/previous observations, search/CSV, navigation and bounded presentation |
 | DistributionUi | Normal | 28 | Bars, scrolling, selection, navigation and return to table in both themes/sizes |
 | Treemap | Normal | 22 | Squarified layout (areas, no overlap, bounds, extreme ratios), unknown/zero/excluded/filtered/inconsistent totals, single-pass wording and index rejection, 48-tile limit over 100,000 folders and CSV |
-| TreemapUi | Normal | 14 | Tiles and usable height in both themes/sizes, no needless redraw, click selection, double-click/Enter entry, guarded previous measurements, going up, language switch and bindings |
+| TreemapUi | Normal | 16 | Tiles and usable height in both themes/sizes, no needless redraw, click selection, double-click/Enter entry, guarded previous measurements, going up, live language switch of tiles, summary and cards, and bindings |
 | Exclusions | Normal | 61 | Path boundaries, roots, moves/repair/cancel, review scope, CSV and bounded setup |
 | ExclusionsUi | Normal | 26 | Actual scope editor, errors, summary and F6 across themes/sizes |
 | ExclusionsNative | Native | 9 | Excluded links/junctions/ACL targets, physical totals and content preservation |

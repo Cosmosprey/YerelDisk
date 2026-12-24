@@ -416,12 +416,30 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         foreach (string name in new[] { nameof(IsBusy), nameof(IsRemeasuring), nameof(IsRefreshing), nameof(CanRemeasure), nameof(RemeasureHint), nameof(CanRefreshSelected), nameof(RefreshSelectionHint), nameof(RefreshActionLabel), nameof(RefreshTargetNotice), nameof(ShowRefreshTarget), nameof(CanCompareMeasurements), nameof(ComparisonHint), nameof(CanScan), nameof(CanStop), nameof(CanConfigure), nameof(CanSearch), nameof(CanExport), nameof(CanUseSelection), nameof(CanGoUp), nameof(ListCaption), nameof(ListCaptionDetail), nameof(HasReviewFilters), nameof(CanClearReviewFilters), nameof(EmptyMessage), nameof(CanSwitchPresentation), nameof(CanUseDistribution), nameof(CanUseTreemap), nameof(CanAnalyzePopulation), nameof(PopulationActionHint) }) Notify(name);
     }
     // Claude 1.31.0 (language pilot): rebuild every computed text in the language L now uses.
+    // Gemini 1.32.0 (audit): also rebuild live Summary, metric labels, Distribution and Treemap so TR/EN switch leaves no stale language.
     internal void LanguageChanged()
     {
         if (disposed) return;
-        // The idle placeholder carries a caption; swap it for the one in the new language (real results are rebuilt by the next action).
-        if (Distribution.Segments.Count == 0 && Distribution.Notice.Length == 0) Distribution = SpaceDistribution.Empty;
-        if (Treemap.Segments.Count == 0 && Treemap.Notice.Length == 0) Treemap = TreemapModel.Empty;
+        if (scan != null)
+        {
+            Summary = ScanSummary.Create(scan);
+            LogicalSize = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : PresentationText.Size(scan.Root.LogicalBytes);
+            AllocatedSize = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : PresentationText.Size(scan.Root.AllocatedBytes);
+            FileCount = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : scan.Root.FileCount.ToString("N0");
+            if (folder != null && IsDistribution)
+                Distribution = SpaceDistribution.Create(scan, folder, rows, AppliedSearch.Length > 0, CancellationToken.None);
+            else if (Distribution.Segments.Count == 0 && Distribution.Notice.Length == 0)
+                Distribution = SpaceDistribution.Empty;
+            if (folder != null && IsTreemap)
+                Treemap = TreemapModel.Create(scan, folder, rows, AppliedSearch.Length > 0, CancellationToken.None);
+            else if (Treemap.Segments.Count == 0 && Treemap.Notice.Length == 0)
+                Treemap = TreemapModel.Empty;
+        }
+        else
+        {
+            if (Distribution.Segments.Count == 0 && Distribution.Notice.Length == 0) Distribution = SpaceDistribution.Empty;
+            if (Treemap.Segments.Count == 0 && Treemap.Notice.Length == 0) Treemap = TreemapModel.Empty;
+        }
         NotifyAll();
     }
     void NotifyAll()
