@@ -90,7 +90,13 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                 if (policy != null)
                 {
                     foreach (var node in nodes) node.ScanMeasurement = node.Folder.Measurement;
-                    if (!policy.VerifyDirectories) result.VerificationSkipped = true;
+                    if (!policy.VerifyDirectories)
+                    {
+                        result.VerificationSkipped = true;
+                        // NeedsRetry asks for another round, and this mode has none that could answer it. Whatever could not be
+                        // read already carries its partial state, unverified path and warning.
+                        result.NeedsRetry = false;
+                    }
                     else if (!token.IsCancellationRequested && rootCompleted && fatalErrors.Count == 0) VerifyDirectories();
                 }
             }

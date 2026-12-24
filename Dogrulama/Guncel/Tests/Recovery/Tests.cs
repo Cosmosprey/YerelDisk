@@ -20,7 +20,7 @@ static class RecoveryTests
     {
         output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
         fixtures = Path.Combine(output, "fixtures-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(fixtures);
-        foreach (Action test in new Action[] { Fingerprint, Stable, LockedFile, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
+        foreach (Action test in new Action[] { Fingerprint, Stable, LockedFile, SinglePassOpenErrorTest, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
         {
             if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
             try { test(); }
@@ -88,6 +88,25 @@ static class RecoveryTests
         string once = Dir("locked-once"); Data(once, "a.bin", 10); Data(once, "locked.bin", 500);
         var recovered = ScanWithLostOpen(once, 1);
         Check(recovered.RetryCount == 1 && !recovered.NeedsRetry && !recovered.HasUnverified && recovered.Root.LogicalBytes == 510, "A file that opens on the second attempt is measured normally");
+    }
+    static void SinglePassOpenErrorTest() => SinglePassOpenError().GetAwaiter().GetResult();
+    static async Task SinglePassOpenError()
+    {
+        string root = Dir("single-pass-open"); Data(root, "a.bin", 10); Data(root, "locked.bin", 500);
+        var first = VerifiedScan.Scan([root], null, CancellationToken.None, 100, 1, verifyDirectories: false);
+        var next = ScanWithLostOpen(root, 1, verify: false);
+        Check(next.VerificationSkipped && !next.NeedsRetry && next.Issues.All(i => !i.Reason.Contains("kontrol turundan")), "An open error in a single-pass scan never claims failed verification rounds");
+        Check(next.Root.Measurement == MeasurementState.Partial && next.Files.Single(f => f.Name == "locked.bin").Unverified && next.Issues.Any(i => i.Path.EndsWith("locked.bin")) && !next.CanUsePath(Path.Combine(root, "locked.bin")),
+            "The file that did not open stays partial, unverified and warned");
+        var results = new Queue<ScanResult>([first, next]);
+        using var model = new WorkspaceViewModel(new QueueService(results)); model.Roots.Add(root); model.SinglePass = true;
+        await model.ScanAsync(); await model.RemeasureAsync();
+        Check(ReferenceEquals(model.Scan, next) && !model.HasError, "Remeasuring in single-pass mode accepts a result with one unmeasured file");
+    }
+    sealed class QueueService(Queue<ScanResult> results) : IScanService
+    {
+        public string[] NormalizeRoots(IEnumerable<string> roots) => roots.ToArray();
+        public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token) => Task.FromResult(new ScanOutcome(results.Dequeue(), []));
     }
     static void EntryIdentity()
     {
