@@ -178,7 +178,7 @@ public partial class MainWindow : Window
     async void ShowDistribution(object sender, RoutedEventArgs e) => await Model.SetFolderPresentationAsync(FolderPresentation.Distribution);
     async void ShowTreemap(object sender, RoutedEventArgs e) => await Model.SetFolderPresentationAsync(FolderPresentation.Treemap);
     void StopScan(object sender, RoutedEventArgs e) => Model.CancelScan();
-    async void GoUp(object sender, RoutedEventArgs e) => await Model.GoUpAsync();
+    async void GoUp(object sender, RoutedEventArgs e) => await GoUpAsync();
     async void SearchChanged(object sender, TextChangedEventArgs e)
     {
         if (!initialized || Model.IsPublishingState) return;
@@ -206,9 +206,10 @@ public partial class MainWindow : Window
     async void ClearReviewFilters(object sender, RoutedEventArgs e) { PendingView = Model.ClearReviewFiltersAsync(); await PendingView; }
     async void SortResults(object sender, DataGridSortingEventArgs e)
     {
-        e.Handled = true;
+        e.Handled = true; bool focused = ListHasFocus;
         await Model.SortAsync(e.Column.SortMemberPath);
         foreach (var column in ResultsGrid.Columns) column.SortDirection = column.SortMemberPath == Model.SortKey ? Model.SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending : null;
+        if (focused && FocusIsFree) FocusRow(RowInView());
     }
     void ScrollResults(object sender, MouseWheelEventArgs e)
     {
@@ -242,12 +243,53 @@ public partial class MainWindow : Window
             await EnterFolderAsync(folder);
     }
     async Task EnterFolderAsync(FolderEntry folder)
-    { var before = Model.View; await Model.EnterAsync(folder); if (Model.View != before) await NavigateAsync(Model.View); }
+    {
+        var previous = OpenFolder; bool focused = ListHasFocus; var before = Model.View;
+        await Model.EnterAsync(folder); if (Model.View != before) await NavigateAsync(Model.View);
+        ShowOpenedFolder(previous, focused && FocusIsFree);
+    }
+    async Task GoUpAsync()
+    {
+        var previous = OpenFolder; bool focused = ListHasFocus;
+        await Model.GoUpAsync();
+        ShowOpenedFolder(previous, focused && FocusIsFree);
+    }
+    FolderEntry? OpenFolder => Model.IsFolderView ? Model.AppliedQuery?.Folder : null;
+    bool ListHasFocus => ResultsGrid.IsKeyboardFocusWithin;
+    // The focus of a removed row falls back to the window. Anywhere else the user has put it in the meantime, and it stays there.
+    bool FocusIsFree => ListHasFocus || Keyboard.FocusedElement is not UIElement { IsVisible: true } element || ReferenceEquals(element, this);
+    // Opening a folder replaces the rows, and the focused row disappears with them.
+    void ShowOpenedFolder(FolderEntry? previous, bool focus)
+    {
+        if (OpenFolder is not { } open || ReferenceEquals(open, previous) || !Model.ShowTable) return;
+        ResultsGrid.UpdateLayout();
+        if (focus) FocusRow(Model.SelectedRow ?? Model.Rows.FirstOrDefault());
+    }
+    // Focus only: the selection decides what the buttons act on, so it changes only when the user selects something.
+    void FocusRow(object? item)
+    {
+        if (item != null && ResultsGrid.Columns.Count > 0)
+        {
+            var column = ResultsGrid.ColumnFromDisplayIndex(0);
+            ResultsGrid.UpdateLayout(); ResultsGrid.ScrollIntoView(item, column); ResultsGrid.UpdateLayout();
+            if (ResultsGrid.ItemContainerGenerator.ContainerFromItem(item) is DataGridRow row && column.GetCellContent(row)?.Parent is DataGridCell cell && cell.Focus()) return;
+        }
+        ResultsGrid.Focus();
+    }
+    // Sorting keeps the scroll position, so a selected row that moved out of view does not pull the list along.
+    object? RowInView()
+    {
+        ResultsGrid.UpdateLayout(); double top = ResultsGrid.ColumnHeaderHeight;
+        if (Model.SelectedRow is { } selected && ResultsGrid.ItemContainerGenerator.ContainerFromItem(selected) is DataGridRow { IsVisible: true } row
+            && row.TranslatePoint(new Point(), ResultsGrid).Y is var y && y >= top - 1 && y + row.ActualHeight <= ResultsGrid.ActualHeight) return selected;
+        return ResultsGrid.InputHitTest(new Point(20, top + 20)) is DependencyObject hit && ItemsControl.ContainerFromElement(ResultsGrid, hit) is DataGridRow first ? first.Item : null;
+    }
     async void ResultsKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || !Model.CanUseSelection || (!Model.IsFolderView && !Model.IsUnrecognized)) return;
-        if (ItemsControl.ContainerFromElement(ResultsGrid, e.OriginalSource as DependencyObject) is not DataGridRow { Item: FolderEntry folder }
-            || !ReferenceEquals(folder, Model.SelectedRow)) return;
+        if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || (!Model.IsFolderView && !Model.IsUnrecognized)) return;
+        if (ItemsControl.ContainerFromElement(ResultsGrid, e.OriginalSource as DependencyObject) is not DataGridRow { Item: FolderEntry folder }) return;
+        // The first row of a folder that was just opened has the focus without being selected; Enter opens it all the same.
+        if (Model.SelectedRow != null && (!Model.CanUseSelection || !ReferenceEquals(folder, Model.SelectedRow))) return;
         e.Handled = true; PendingView = EnterFolderAsync(folder); await PendingView;
     }
     void OpenLocation(object sender, RoutedEventArgs e)
@@ -322,7 +364,7 @@ public partial class MainWindow : Window
         ++navigationVersion;
         FoldersNav.IsChecked = true;
         ConfigureColumns(); FitWorkspace();
-        ResultsGrid.Focus();
+        ShowOpenedFolder(null, focus: true);
     }
 
     void ToggleTheme(object sender, RoutedEventArgs e) { SetTheme(!dark); preferences.SetDark(dark); }
@@ -418,7 +460,7 @@ public partial class MainWindow : Window
     async void WindowKeyDownAfterControls(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.System && e.SystemKey == Key.Up && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift | ModifierKeys.Windows)) == 0 && Model.CanGoUp)
-        { e.Handled = true; await Model.GoUpAsync(); }
+        { e.Handled = true; await GoUpAsync(); }
         else if (e.Key == Key.Escape && Model.Search.Length > 0) { Model.Search = ""; e.Handled = true; }
     }
     async void WindowClosing(object? sender, CancelEventArgs e)

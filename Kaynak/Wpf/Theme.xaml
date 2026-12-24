@@ -167,5 +167,7 @@
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center" /></Border></ControlTemplate></Setter.Value></Setter>
     <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource Selection}" /><Setter Property="Foreground" Value="{DynamicResource Ink}" /></Trigger></Style.Triggers>
   </Style>
-  <Style TargetType="DataGridRow"><Setter Property="Foreground" Value="{DynamicResource Ink}" /><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Soft}" /></Trigger></Style.Triggers></Style>
+  <Style TargetType="DataGridRow"><Setter Property="Foreground" Value="{DynamicResource Ink}" /><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Soft}" /></Trigger>
+    <!-- Cells have no focus rectangle; a selected row is visible by its colour, but a row can have the keyboard focus without being selected. No lines at the sides: they would make the row wider than the table. -->
+    <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsKeyboardFocusWithin" Value="True" /><Condition Property="IsSelected" Value="False" /></MultiTrigger.Conditions><Setter Property="BorderBrush" Value="{DynamicResource Accent}" /><Setter Property="BorderThickness" Value="0,1" /></MultiTrigger></Style.Triggers></Style>
 </ResourceDictionary>

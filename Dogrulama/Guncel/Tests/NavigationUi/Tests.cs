@@ -1,0 +1,169 @@
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using YerelDisk;
+using YerelDisk.Presentation;
+using YerelDisk.Wpf;
+
+// Browsing folders with the keyboard: where the focus, the selection and the scroll position are after the rows were replaced.
+// Keys go through WPF's own input manager to the element that really has the focus, not to a chosen control.
+internal static class NavigationUiTests
+{
+    static readonly List<string> log = [];
+    static string output = "";
+    static void Check(bool ok, string label) { if (!ok) throw new Exception(label); log.Add("PASS " + label); }
+    static async Task Idle() { await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); }
+    [STAThread]
+    static int Main(string[] args)
+    {
+        output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/YerelDisk;component/Theme.xaml") });
+        var errors = new StringWriter(); PresentationTraceSources.DataBindingSource.Listeners.Add(new TextWriterTraceListener(errors)); PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
+        app.Startup += async (_, _) =>
+        {
+            int failures = 0;
+            foreach (Func<View, Task> test in new Func<View, Task>[] { EnterAndReturn, FirstRow, EmptyFolder, OtherFocus, Sorting, Comparison })
+            {
+                if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
+                try { using var view = await View.Open(); await test(view); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
+            }
+            PresentationTraceSources.DataBindingSource.Flush();
+            if (errors.ToString().Length > 0) { failures++; log.Add("FAIL Binding errors: " + errors); }
+            if (failures == 0) log.Add($"ALL CHECKS PASSED ({log.Count})");
+            File.WriteAllLines(Path.Combine(output, "results.txt"), log); Console.WriteLine(log[^1]); app.Shutdown(failures == 0 ? 0 : 1);
+        };
+        return app.Run();
+    }
+    static void Screenshot(Window window, string name)
+    {
+        var area = (FrameworkElement)window.Content; var dpi = VisualTreeHelper.GetDpi(area);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(area.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(area.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        bitmap.Render(area); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap)); using var stream = File.Create(Path.Combine(output, name + ".png")); png.Save(stream);
+    }
+    static async Task EnterAndReturn(View v)
+    {
+        await v.FocusRow("klasör-05"); Check(v.FocusedRow == "klasör-05" && v.Selected == "klasör-05", "A row has the focus and the selection before Enter");
+        await v.Press(Key.Enter, @"C:\gez\klasör-05");
+        Check(v.FocusedRow == "alt-00" && v.Selected == null, "Entering a folder moves the focus to its first row without selecting it");
+        Check(v.Model.PopulationTarget?.Name == "klasör-05" && v.Model.RefreshTargetNotice.Contains("açık klasör"), "Refresh folder and File structure still mean the opened folder");
+        var row = v.Row("alt-00")!; Check(row.BorderThickness.Top > 0 && row.BorderBrush is SolidColorBrush { Color: var edge } && edge == ((SolidColorBrush)Application.Current.Resources["Accent"]).Color, "The focused row that is not selected is marked");
+        v.Window.UpdateLayout(); Check(v.Viewer.ScrollableWidth == 0, "The mark does not make the table wider than its area"); Screenshot(v.Window, "focused-first-row");
+        await v.Press(Key.Down); Check(v.FocusedRow == "alt-01" && v.Selected == "alt-01" && v.Row("alt-01")!.BorderThickness.Top == 0, "Arrow keys continue from the first row; a selected row needs no extra mark");
+        await v.AltUp(@"C:\gez"); Check(v.Selected == "klasör-05" && v.FocusedRow == "klasör-05" && v.InView("klasör-05"), "Going up selects and focuses the folder that was left");
+        await v.Press(Key.Down); Check(v.Selected == "klasör-06" && v.FocusedRow == "klasör-06", "Arrow keys continue from the folder that was left");
+    }
+    static async Task FirstRow(View v)
+    {
+        await v.FocusRow("klasör-05"); await v.Press(Key.Enter, @"C:\gez\klasör-05"); await v.Press(Key.Enter, @"C:\gez\klasör-05\alt-00");
+        Check(v.FocusedRow == "derin" && v.Selected == null, "Enter opens the focused first row although it is not selected");
+        await v.AltUp(@"C:\gez\klasör-05"); await v.AltUp(@"C:\gez"); Check(v.Selected == "klasör-05" && v.FocusedRow == "klasör-05", "Going up twice returns to the first folder");
+    }
+    static async Task EmptyFolder(View v)
+    {
+        await v.FocusRow("klasör-03"); await v.Press(Key.Enter, @"C:\gez\klasör-03"); Check(v.Model.Rows.Count == 0 && v.Window.ResultsGrid.IsKeyboardFocusWithin, "A folder without subfolders keeps the focus in the empty list");
+        await v.AltUp(@"C:\gez"); Check(v.Selected == "klasör-03" && v.FocusedRow == "klasör-03", "Going up from an empty list returns to the folder that was left");
+    }
+    static async Task OtherFocus(View v)
+    {
+        await v.FocusRow("klasör-05"); await v.Press(Key.Enter, @"C:\gez\klasör-05");
+        v.Window.SearchBox.Focus(); await Idle(); v.UpButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await v.Settle(@"C:\gez");
+        Check(v.Window.SearchBox.IsKeyboardFocused && v.Selected == "klasör-05" && v.InView("klasör-05"), "Going up selects the folder that was left but does not take the focus from the search box");
+        await v.FocusRow("klasör-07"); var opening = v.Press(Key.Enter, @"C:\gez\klasör-07"); v.Window.SearchBox.Focus(); await opening;
+        Check(v.Window.SearchBox.IsKeyboardFocused, "Focus that moved to the search box while the folder opened stays there");
+        v.UpButton.Focus(); await Idle(); v.UpButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await v.Settle(@"C:\gez"); Check(!v.Window.ResultsGrid.IsKeyboardFocusWithin, "Going up with the button does not move the focus into the list");
+    }
+    static async Task Sorting(View v)
+    {
+        await v.FocusRow("klasör-02"); await v.Sort("Name"); Check(v.Model.SortKey == "Name" && v.Selected == "klasör-02" && v.InView("klasör-02") && v.FocusedRow == "klasör-02", "A selected row that is still in view keeps the focus after sorting");
+        await v.Press(Key.Down); Check(v.Selected == "klasör-03", "Arrow keys work right after sorting");
+        await v.FocusRow("klasör-20"); v.Viewer.ScrollToTop(); await Idle(); await v.Sort("Size");
+        Check(v.Viewer.VerticalOffset == 0 && v.Selected == "klasör-20" && !v.InView("klasör-20"), "Sorting does not scroll to a selected row that is out of view");
+        Check(v.FocusedRow == "klasör-00", "The first visible row takes the focus instead");
+        v.Window.SearchBox.Focus(); await Idle(); await v.Sort("Name"); Check(v.Window.SearchBox.IsKeyboardFocused, "Sorting does not take the focus from the search box");
+    }
+    static async Task Comparison(View v)
+    {
+        await v.Window.InspectComparisonFolderAsync(v.Model.Scan!, @"C:\gez\klasör-09"); await v.Settle(@"C:\gez\klasör-09");
+        Check(v.FocusedRow == "alt-00" && v.Selected == null, "A folder opened from the comparison window has the focus on its first row"); await v.Press(Key.Down); Check(v.Selected == "alt-01", "Arrow keys work right after the comparison window");
+    }
+
+    sealed class View : IDisposable
+    {
+        internal WorkspaceViewModel Model { get; } = new(new Fake());
+        internal MainWindow Window { get; private set; } = null!;
+        internal static async Task<View> Open()
+        {
+            var v = new View(); v.Window = new MainWindow(v.Model) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, Width = 1400, Height = 800, ShowInTaskbar = false, ShowActivated = false };
+            v.Window.Show(); v.Model.Roots.Add(@"C:\gez"); await v.Model.ScanAsync(); await v.Settle(@"C:\gez"); return v;
+        }
+        public void Dispose() { Window.Close(); Model.Dispose(); }
+        internal DataGrid Grid => Window.ResultsGrid;
+        internal ScrollViewer Viewer => (ScrollViewer)Grid.Template.FindName("DG_ScrollViewer", Grid);
+        internal Button UpButton => Descendants<Button>(Window).Single(b => Equals(b.Content, "↑"));
+        internal string? Selected => (Model.SelectedRow as FolderEntry)?.Name;
+        internal string? FocusedRow => Keyboard.FocusedElement is DependencyObject focus && Grid.IsKeyboardFocusWithin && ItemsControl.ContainerFromElement(Grid, focus) is DataGridRow { Item: FolderEntry folder } ? folder.Name : null;
+        internal FolderEntry Folder(string name) => Model.Rows.OfType<FolderEntry>().Single(f => f.Name == name);
+        internal DataGridRow? Row(string name) => Grid.ItemContainerGenerator.ContainerFromItem(Folder(name)) as DataGridRow;
+        internal bool InView(string name)
+        {
+            Window.UpdateLayout(); if (Row(name) is not { IsVisible: true } row) return false;
+            double top = row.TranslatePoint(new Point(0, 0), Grid).Y; return top >= Grid.ColumnHeaderHeight - 1 && top + row.ActualHeight <= Grid.ColumnHeaderHeight + Viewer.ViewportHeight + 4;
+        }
+        internal async Task Settle(string folder)
+        {
+            for (int i = 0; i < 80 && (Model.IsRefreshing || Model.IsBusy || Model.FolderPath != folder || Model.AppliedQuery?.Folder?.Path != folder); i++) { await Task.Delay(15); await Idle(); }
+            await Idle(); Window.UpdateLayout(); if (Model.FolderPath != folder) throw new Exception($"Expected {folder}, open folder is {Model.FolderPath}");
+        }
+        internal async Task FocusRow(string name)
+        {
+            Model.SelectedRow = Folder(name); Grid.ScrollIntoView(Model.SelectedRow); await Idle(); Window.UpdateLayout();
+            Keyboard.Focus(Descendants<DataGridCell>(Row(name)!).First()); await Idle();
+        }
+        internal async Task Sort(string key)
+        {
+            var header = Descendants<DataGridColumnHeader>(Grid).First(h => h.Column?.SortMemberPath == key);
+            typeof(ButtonBase).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(header, null); await Settle(Model.FolderPath);
+        }
+        internal async Task DoubleClick(string name, string opens)
+        {
+            Grid.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Control.MouseDoubleClickEvent, Source = Descendants<DataGridCell>(Row(name)!).First() });
+            await Settle(opens);
+        }
+        internal async Task Press(Key key, string? opens = null) { Send(key, false); if (opens != null) await Settle(opens); else await Idle(); }
+        internal async Task AltUp(string opens) { Send(Key.Up, true); await Settle(opens); }
+        void Send(Key key, bool alt)
+        {
+            var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(Window)!, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            // With Alt held Windows sends a system key; WPF marks it with this internal method.
+            if (alt) typeof(KeyEventArgs).GetMethod("MarkSystem", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(args, null);
+            InputManager.Current.ProcessInput(args);
+        }
+        static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); if (child is T match) yield return match; foreach (var nested in Descendants<T>(child)) yield return nested; }
+        }
+    }
+    sealed class Fake : IScanService
+    {
+        public string[] NormalizeRoots(IEnumerable<string> roots) => roots.ToArray();
+        public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token)
+        {
+            FolderEntry Add(FolderEntry parent, string name, long size) { var folder = new FolderEntry(parent.Path + "\\" + name, parent) { LogicalBytes = size, AllocatedBytes = size, FileCount = 1 }; parent.Children.Add(folder); return folder; }
+            var root = new FolderEntry(@"C:\gez", null) { LogicalBytes = 1_000_000, FileCount = 100 };
+            for (int i = 0; i < 60; i++)
+            {
+                var folder = Add(root, "klasör-" + i.ToString("00"), 20_000 - i * 200); if (i == 3) continue; // klasör-03 has no subfolders.
+                for (int k = 0; k < 40; k++) { var child = Add(folder, "alt-" + k.ToString("00"), 400 - k * 5); if (k == 0) Add(child, "derin", 100); }
+            }
+            return Task.FromResult(new ScanOutcome(new ScanResult(root) { Folders = 2500 }, []));
+        }
+    }
+}

@@ -20,7 +20,9 @@ the next measurement. The English names below describe the corresponding actions
    Exclude unwanted branches in the same scope dialog.
 2. **New full scan** uses the configured next-scan roots/exclusions and clears the
    old result when it starts. Stop can leave explicitly partial results.
-3. Browse folders by double-click/Enter; go up with Alt+Up. Ctrl+F searches the
+3. Browse folders by double-click/Enter; go up with Alt+Up. Opening a folder moves
+   the keyboard focus to its first row without selecting it; going up selects the
+   folder you left. Ctrl+F searches the
    current view; Esc or the clear button clears the search. F6 opens details.
 4. **Save CSV** exports visible rows in their applied filter/sort order. Opening
    a location shows it in Explorer without executing the selected file.

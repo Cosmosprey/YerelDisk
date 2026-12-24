@@ -139,6 +139,7 @@ internal static class ApplicationTests
         await model.EnterAsync((FolderEntry)savedFolder!);
         Check(model.Search == "" && model.CanGoUp && model.FolderPath.EndsWith("reports"), "Entering a folder clears the parent-name filter");
         await model.GoUpAsync(); Check(model.Search == "" && model.RowCount == 1, "Going up restores unfiltered children");
+        Check(model.SelectedRow is FolderEntry { Name: "reports" }, "Going up selects the folder that was left");
         string previousPath = model.FolderPath;
         await model.EnterAsync(new FolderEntry(@"C:\outside", null));
         Check(model.FolderPath == previousPath, "An unrelated folder cannot be entered through stale input");

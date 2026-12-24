@@ -32,6 +32,10 @@
 
 - **Small and scaled screens:** at 150% on a 1920x1080 screen the Settings page lay behind the language button. The pages in
   the sidebar now scroll, and the main window opens maximized where it would be lower than its design.
+- **Keyboard browsing:** opening a folder lost the keyboard focus, and the way back to the list took about twenty Tab
+  presses. The focus now goes to the first row, marked by two lines and not selected, so that Refresh folder and File
+  structure still mean the open folder. Going up selects and focuses the folder that was left. Sorting and opening a
+  folder from the comparison window keep the focus in the list. Focus in the search box or on a button is left alone.
 - File structure, Scan comparison and Recent references are fitted to the work area like the other windows; the Close button
   of File structure lay behind the taskbar at 150%.
 - The result cards, summary, distribution and treemap follow a TR / EN switch at once. The cards kept the number

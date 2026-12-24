@@ -287,7 +287,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public void CancelScan() => scanCancellation?.Cancel();
     public void ShowError(string message) { error = message; Notify(nameof(Error)); Notify(nameof(HasError)); }
     public void ClearError() { error = ""; Notify(nameof(Error)); Notify(nameof(HasError)); }
-    public async Task GoUpAsync() { if (CanGoUp) await BrowseAsync(folder!.Parent!); }
+    public async Task GoUpAsync() { if (CanGoUp) await BrowseAsync(folder!.Parent!, leaving: folder); }
     internal async Task<bool> InspectComparisonFolderAsync(ScanResult expectedScan, string path)
     {
         if (disposed || busy || !ReferenceEquals(scan, expectedScan)
@@ -333,9 +333,11 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         preferredSelection = selection; selection = null; rows = Array.Empty<object>(); AppliedQuery = null; AppliedCounts = null; AppliedSearch = "";
         NotifyAll(); await RefreshAsync();
     }
-    async Task BrowseAsync(FolderEntry target)
+    // leaving: the folder that was open, to be selected in its parent. A folder that is entered starts without a selection, so that
+    // "Refresh folder" and "File structure" mean the open folder and not its first subfolder.
+    async Task BrowseAsync(FolderEntry target, FolderEntry? leaving = null)
     {
-        folder = target; selection = null; preferredSelection = null; Distribution = SpaceDistribution.Empty; Treemap = TreemapModel.Empty; search = ""; rows = Array.Empty<object>(); AppliedQuery = null; AppliedCounts = null; AppliedSearch = "";
+        folder = target; selection = null; preferredSelection = leaving; Distribution = SpaceDistribution.Empty; Treemap = TreemapModel.Empty; search = ""; rows = Array.Empty<object>(); AppliedQuery = null; AppliedCounts = null; AppliedSearch = "";
         NotifyAll(); await RefreshAsync();
     }
     public Task SortAsync(string key)
