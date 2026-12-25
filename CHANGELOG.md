@@ -145,6 +145,7 @@
 - The scope window wrote in a smaller size than all others.
 - The *TR / EN* button did nothing while a scan was running, without saying so. It is off then, also while a report is saved or the
   application records are read, and its hint names the reason.
+- A double-click with the right mouse button opened folders like one with the left button, in the list and in the scan comparison.
 
 ## 1.31.0 — 2026-12-15
 

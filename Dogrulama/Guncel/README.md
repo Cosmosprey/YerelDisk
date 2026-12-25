@@ -45,7 +45,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | PopulationNative | Native | 10 | Real links, roots, exclusions, junctions, streams, repair and cancellation |
 | CompactMeasurements | Normal | 39 | Legacy JSON, compressed format, long paths, corruption, read/write/expanded-size bounds and atomic writes |
 | Comparison | Normal | 106 | Scopes, volume identity, folders that only one scan has seen, supported formats, deep trees, bounded writes and reference preferences |
-| ComparisonUi | Normal | 134 | Save/open/recent references, differences navigation, newly and no longer seen folders, keyboard focus, spoken names, smallest window, partial/old/excluded boundaries, async races and errors |
+| ComparisonUi | Normal | 136 | Save/open/recent references, differences navigation, newly and no longer seen folders, keyboard focus, spoken names, smallest window, partial/old/excluded boundaries, async races and errors |
 | Inventory | Normal | 63 | Fake/shim local record provider, bounded fields/traversal, path clues, cancellation and CSV opt-in; no real inventory |
 | InventoryUi | Normal | 27 | Explicit action, scopes/risks in table/F6, export choice, forgetting, generations and bindings |
 | Filtering | Normal | 31 | Visible/hidden reasons, scope boundaries, i/I and ı/İ name search in both interface languages, clear filters, pending query races and report snapshots |
@@ -62,7 +62,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | DistributionUi | Normal | 28 | Bars, scrolling, selection, navigation and return to table in both themes/sizes |
 | Treemap | Normal | 24 | Squarified layout (areas, no overlap, bounds, extreme ratios), unknown/zero/excluded/filtered/inconsistent totals, single-pass wording and index rejection, 48-tile limit over 100,000 folders and CSV |
 | TreemapUi | Normal | 28 | Tiles and usable height in both themes/sizes, what a screen reader is told about them, no needless redraw, click selection, double-click/Enter entry, guarded previous measurements, going up, live language switch of tiles, summary and cards, and bindings |
-| NavigationUi | Normal | 40 | Keyboard focus, selection and scroll position after entering a folder, going up, sorting and opening from the comparison window, in the table and the treemap; focus outside the list is left alone |
+| NavigationUi | Normal | 43 | Keyboard focus, selection and scroll position after entering a folder, going up, sorting and opening from the comparison window, in the table and the treemap; focus outside the list is left alone |
 | PlacementUi | Normal | 168 | Drawn lines between the headers of every table in both themes; widths of the details and the columns kept for the session, also with columns near their minimum in a 1536x824 window, room for the list in small and scaled windows; Sidebar pages reachable by mouse and keyboard in window sizes of 1920x1080 at 100%, 125%, 150% and 175% and 1366x768; main window maximized on small screens; every secondary window fitted to the work area |
 | Exclusions | Normal | 61 | Path boundaries, roots, moves/repair/cancel, review scope, CSV and bounded setup |
 | ExportUi | Normal | 43 | Saving the CSV report from the main window: notice, disabled button, closing meanwhile, file errors in the interface language; the error box in both themes, by keyboard and in the smallest window |

@@ -31,7 +31,7 @@ internal static class NavigationUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<View, Task> test in new Func<View, Task>[] { EnterAndReturn, FirstRow, EmptyFolder, OtherFocus, ScrollPosition, Sorting, EnterFocusedRow, EnterClosedRow, Comparison, Treemap })
+            foreach (Func<View, Task> test in new Func<View, Task>[] { EnterAndReturn, FirstRow, EmptyFolder, OtherFocus, ScrollPosition, Sorting, EnterFocusedRow, EnterClosedRow, OtherButtons, Comparison, Treemap })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { using var view = await View.Open(); await test(view); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -136,6 +136,12 @@ internal static class NavigationUiTests
         Check(v.Window.SearchBox.IsKeyboardFocused && v.Selected == "klasör-05", "The map does not take the focus from the search box");
     }
 
+    // WPF reports a double-click of every button. Only the left one opens something.
+    static async Task OtherButtons(View v)
+    {
+        foreach (var button in new[] { MouseButton.Right, MouseButton.Middle }) { v.Grid.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, button) { RoutedEvent = Control.MouseDoubleClickEvent, Source = v.Row("klasör-00") }); await v.Settle(v.Model.FolderPath); await Idle(); Check(v.Model.FolderPath == @"C:\gez", $"A double-click with the {button.ToString().ToLowerInvariant()} button does not open a folder"); }
+        await v.DoubleClick("klasör-00", @"C:\gez\klasör-00"); Check(true, "One with the left button does");
+    }
     sealed class View : IDisposable
     {
         internal WorkspaceViewModel Model { get; } = new(new Fake());

@@ -142,7 +142,7 @@ public partial class ComparisonWindow : Window
     async void EnterSelected(object sender, RoutedEventArgs e) => await EnterAsync(Changes.SelectedItem as FolderChange);
     async void RowDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ItemsControl.ContainerFromElement(Changes, e.OriginalSource as DependencyObject) is DataGridRow { Item: FolderChange row })
+        if (e.ChangedButton == MouseButton.Left && ItemsControl.ContainerFromElement(Changes, e.OriginalSource as DependencyObject) is DataGridRow { Item: FolderChange row })
             await EnterAsync(row);
     }
     async void GridKeyDown(object sender, KeyEventArgs e)

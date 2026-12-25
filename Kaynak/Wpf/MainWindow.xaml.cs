@@ -273,8 +273,8 @@ public partial class MainWindow : Window
     }
     async void ResultDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        // Double-clicks on headers/empty space never act on the previous selection.
-        if (ItemsControl.ContainerFromElement(ResultsGrid, e.OriginalSource as DependencyObject) is DataGridRow { Item: FolderEntry folder })
+        // WPF reports a double-click of every mouse button. Double-clicks on headers/empty space never act on the previous selection.
+        if (e.ChangedButton == MouseButton.Left && ItemsControl.ContainerFromElement(ResultsGrid, e.OriginalSource as DependencyObject) is DataGridRow { Item: FolderEntry folder })
             await EnterFolderAsync(folder);
     }
     async Task EnterFolderAsync(FolderEntry folder)

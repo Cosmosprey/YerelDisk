@@ -157,7 +157,7 @@ internal static class Tests
                 await pending;
                 dialog.Close();
                 await InspectionChecks(main, model, fake, filename, output);
-                await Run(main, output, EnterOpensTheFocusedRow, EnterOnALeaf, UpReturnsToTheRow, ButtonsKeepTheFocus, FocusElsewhere,
+                await Run(main, output, EnterOpensTheFocusedRow, EnterOnALeaf, OtherButtons, UpReturnsToTheRow, ButtonsKeepTheFocus, FocusElsewhere,
                     GroupsAreAnnounced, OnlyGroups, OpeningAGroup, ReturningToAGroup, InspectingAGroup, GroupsAreSpoken, SmallWindow, LibraryWarnings);
                 fake.Outcome.Scan.Cancelled = true;
                 await model.ScanAsync();
@@ -300,6 +300,14 @@ internal static class Tests
     }
 
     // Enter on a row without subfolders must not move on to the next row: a second Enter would open that one.
+    // WPF reports a double-click of every button. Only the left one opens something.
+    static async Task OtherButtons(View v)
+    {
+        await v.Open(Tree(1), Tree(2)); string before = v.Window.Location.Text, folder = v.Rows[0]; await v.FocusRow(folder, select: true);
+        async Task DoubleClick(MouseButton button) { v.Grid.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, button) { RoutedEvent = Control.MouseDoubleClickEvent, Source = v.Container(folder) }); await v.Settle(); }
+        await DoubleClick(MouseButton.Right); await DoubleClick(MouseButton.Middle); Check(v.Window.Location.Text == before, "Only the left button opens a folder with a double-click");
+        await DoubleClick(MouseButton.Left); await v.Settle(folder); Check(v.Window.Location.Text == folder, "The left one still does");
+    }
     static async Task EnterOnALeaf(View v)
     {
         await v.Open(Tree(1), Tree(5));
