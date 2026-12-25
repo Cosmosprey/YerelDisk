@@ -38,7 +38,7 @@
         @{ Name='DistributionUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=28; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='Treemap'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=24; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='TreemapUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=28; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
-        @{ Name='NavigationUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=43; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
+        @{ Name='NavigationUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=50; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='PlacementUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=168; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='Exclusions'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=61; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ExportUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=43; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }

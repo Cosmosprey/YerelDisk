@@ -35,7 +35,7 @@
                   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{Binding SizeLabel}" FontWeight="SemiBold" Margin="0,0,12,0" /><TextBlock Text="{Binding ShareLabel}" Foreground="{DynamicResource Muted}" />
                   </StackPanel>
-                  <Button Grid.Column="2" Content="→" Click="EnterFolder" Padding="8,3" MinHeight="28" Margin="10,0,0,0" IsEnabled="{Binding CanEnter}"
+                  <Button x:Name="EnterButton" Grid.Column="2" Content="→" Click="EnterFolder" Padding="8,3" MinHeight="28" Margin="10,0,0,0" IsEnabled="{Binding CanEnter}"
                       Visibility="{Binding HasFolder, Converter={StaticResource Visible}}" ToolTip="{local:Loc 'Alt klasöre gir'}" AutomationProperties.Name="{local:Loc 'Alt klasöre gir'}" />
                 </Grid>
                 <TextBlock Grid.Row="1" Text="{Binding Note}" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,8" />

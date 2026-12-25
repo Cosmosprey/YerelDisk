@@ -31,7 +31,7 @@ internal static class NavigationUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<View, Task> test in new Func<View, Task>[] { EnterAndReturn, FirstRow, EmptyFolder, OtherFocus, ScrollPosition, Sorting, EnterFocusedRow, EnterClosedRow, OtherButtons, Comparison, Treemap })
+            foreach (Func<View, Task> test in new Func<View, Task>[] { EnterAndReturn, FirstRow, EmptyFolder, OtherFocus, ScrollPosition, Sorting, EnterFocusedRow, EnterClosedRow, OtherButtons, Comparison, Treemap, Distribution })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { using var view = await View.Open(); await test(view); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -136,6 +136,18 @@ internal static class NavigationUiTests
         Check(v.Window.SearchBox.IsKeyboardFocused && v.Selected == "klasör-05", "The map does not take the focus from the search box");
     }
 
+    static async Task Distribution(View v)
+    {
+        v.Window.DistributionModeButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await v.Settle(@"C:\gez");
+        Keyboard.Focus(v.Arrow("klasör-04")); await Idle(); Check(v.FocusedArrow == "klasör-04", "The arrow of a bar can take the focus");
+        await v.Press(Key.Enter, @"C:\gez\klasör-04"); Check(v.FocusedArrow == "alt-00" && v.Selected == null, "Entering a folder from its bar moves the focus to the arrow of the first bar without selecting it");
+        await v.Press(Key.Enter, @"C:\gez\klasör-04\alt-00"); Check(v.FocusedArrow == "derin", "So Enter leads on, level by level");
+        await v.AltUp(@"C:\gez\klasör-04"); await v.AltUp(@"C:\gez"); Check(v.Selected == "klasör-04" && v.FocusedArrow == "klasör-04", "Going up selects and focuses the bar that was left");
+        Keyboard.Focus(v.Arrow("klasör-03")); await v.Press(Key.Enter, @"C:\gez\klasör-03"); Check(v.Window.DistributionChart.IsKeyboardFocusWithin, "A folder without subfolders keeps the focus in the chart");
+        await v.AltUp(@"C:\gez"); Check(v.FocusedArrow == "klasör-03", "Going up from it returns to its bar");
+        v.Window.SearchBox.Focus(); await Idle(); await v.Model.EnterAsync(v.Folder("klasör-05")); v.UpButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await v.Settle(@"C:\gez"); Check(v.Window.SearchBox.IsKeyboardFocused && v.Selected == "klasör-05", "The chart does not take the focus from the search box");
+    }
+
     // WPF reports a double-click of every button. Only the left one opens something.
     static async Task OtherButtons(View v)
     {
@@ -158,6 +170,8 @@ internal static class NavigationUiTests
         internal string? Selected => (Model.SelectedRow as FolderEntry)?.Name;
         internal string? FocusedRow => Keyboard.FocusedElement is DependencyObject focus && Grid.IsKeyboardFocusWithin && ItemsControl.ContainerFromElement(Grid, focus) is DataGridRow { Item: FolderEntry folder } ? folder.Name : null;
         internal string? FocusedTile => Keyboard.FocusedElement is Border { Tag: TreemapTile tile } ? tile.Segment.Folder?.Name : null;
+        internal Button Arrow(string name) { Window.UpdateLayout(); return Descendants<Button>(Window.DistributionChart).Single(b => Equals(b.Content, "→") && b.DataContext is DistributionSegment segment && segment.Folder?.Name == name); }
+        internal string? FocusedArrow => Keyboard.FocusedElement is Button { Content: "→", DataContext: DistributionSegment segment } ? segment.Folder?.Name : null;
         internal FolderEntry Folder(string name) => Model.Rows.OfType<FolderEntry>().Single(f => f.Name == name);
         internal DataGridRow? Row(string name) => Grid.ItemContainerGenerator.ContainerFromItem(Folder(name)) as DataGridRow;
         internal Border Tile(string name) => Window.TreemapChart.MapCanvas.Children.OfType<Border>().Single(b => b.Tag is TreemapTile tile && tile.Segment.Folder?.Name == name);

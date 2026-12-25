@@ -149,6 +149,8 @@
 - **Scope window by keyboard:** Enter adds the path in the box, and accepts the scope when the box is empty or the list has the focus.
   Delete takes the selected folders out of the list; in the box it still belongs to the text. A *Cancel* button stands beside
   *Use this scope*.
+- **Space distribution by keyboard:** opening a folder with its arrow lost the keyboard focus. It goes to the first arrow of the new
+  folder, and going up returns to the bar of the folder that was left, as in the table and the treemap.
 
 ## 1.31.0 — 2026-12-15
 
