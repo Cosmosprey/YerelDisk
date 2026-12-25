@@ -109,7 +109,8 @@ public partial class MainWindow : Window
             };
             ResultsGrid.Columns.Add(column);
         }
-        // minimum: enough for the title in both languages, because the widths stay when the language changes.
+        // minimum: enough for the title in both languages, because the widths stay when the language changes. For the folder and file list
+        // the minimums add up to about 10 units less than the narrowest list has beside its scroll bar.
         void Add(string title, string key, double width, bool fill = false, double minimum = 70)
         {
             bool showTime = key == "Measurement" && Model.HasMixedMeasurements;
@@ -128,12 +129,12 @@ public partial class MainWindow : Window
         switch (Model.View)
         {
             case WorkspaceView.Folders:
-                Add("Klasör", "Name", 155, true); Add("Boyut", "Size", 130); Add("Ayrılan alan¹", "Allocated", 130, minimum: 113); Add("Dosya", "Count", 95); Add("Uyarı", "Issues", 80, minimum: 72);
+                Add("Klasör", "Name", 145, true); Add("Boyut", "Size", 130); Add("Ayrılan alan¹", "Allocated", 130, minimum: 113); Add("Dosya", "Count", 95); Add("Uyarı", "Issues", 80, minimum: 72);
                 Add("Ölçüm", "Measurement", 145, minimum: 97);
                 if (Model.TechnicalColumns) { Add("Kendi ek akışları", "Streams", 140, minimum: 125); Add("Tam konum", "Path", 350, minimum: 86); }
                 break;
             case WorkspaceView.Files:
-                Add("Dosya", "Name", 220, true); Add("Boyut", "Size", 125); Add("Ayrılan alan¹", "Allocated", 130, minimum: 113); Add("Değiştirilme", "Modified", 145, minimum: 88);
+                Add("Dosya", "Name", 200, true); Add("Boyut", "Size", 125); Add("Ayrılan alan¹", "Allocated", 130, minimum: 113); Add("Değiştirilme", "Modified", 145, minimum: 88);
                 Add("Ölçüm", "Measurement", 145, minimum: 97);
                 if (Model.TechnicalColumns) { Add("Ek akışlar", "Streams", 140, minimum: 96); Add("Tam konum", "Path", 380, minimum: 86); }
                 break;

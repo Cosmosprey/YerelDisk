@@ -232,7 +232,7 @@ internal static class PlacementUiTests
     static async Task Titles()
     {
         // The same font is a few percent wider on another version of Windows. 
-        const double Spare = 1.05; var missed = new List<string>(); using var model = new WorkspaceViewModel(new Fake()) { ReviewMinimum = 0 }; var window = await Open(model, 1536, 824); var scan = model.Scan!;
+        const double Spare = 1.05; var missed = new List<string>(); using var model = new WorkspaceViewModel(new Many()) { ReviewMinimum = 0 }; var window = await Open(model, 1536, 824); var scan = model.Scan!;
         void Look(DataGrid grid, string where)
         {
             grid.UpdateLayout(); var said = new List<string>();
@@ -252,7 +252,8 @@ internal static class PlacementUiTests
                 foreach (var (view, collection) in new[] { (WorkspaceView.Folders, 0), (WorkspaceView.Files, 0), (WorkspaceView.Review, 0), (WorkspaceView.Review, 1), (WorkspaceView.Issues, 0) })
                 {
                     await window.NavigateAsync(view); if (view == WorkspaceView.Review) await model.SetReviewCollectionAsync(collection); window.ConfigureColumns(); await Ready(model); window.UpdateLayout(); Look(window.ResultsGrid, $"{language}, {name}, {view} {collection}");
-                    if (view is WorkspaceView.Folders or WorkspaceView.Files && window.ResultsGrid.Columns.Sum(column => column.ActualWidth) > Descendants<ScrollContentPresenter>(window.ResultsGrid).First().ActualWidth + 1) missed.Add($"{language}, {name}, {view}: the columns are wider than the list");
+                    var viewer = Descendants<ScrollViewer>(window.ResultsGrid).First(); if (viewer.ComputedVerticalScrollBarVisibility != Visibility.Visible) throw new Exception($"Too few rows for a scroll bar: {view} {collection}");
+                    if (drag != 0 && view is WorkspaceView.Folders or WorkspaceView.Files) await InEveryScale(window, language, view, missed);
                     // As narrow as they can be dragged, with the technical columns as well. The wide window shows all of them at once.
                     if (width < 2000) continue; model.TechnicalColumns = true; window.ConfigureColumns(); foreach (var column in window.ResultsGrid.Columns) column.Width = column.MinWidth; await Idle(); Look(window.ResultsGrid, $"{language}, {name}, {view} {collection}"); model.TechnicalColumns = false; window.ConfigureColumns();
                 }
@@ -266,6 +267,19 @@ internal static class PlacementUiTests
             }
         }
         window.Close(); L.Use("tr"); Check(missed.Count == 0, missed.Count == 0 ? "No title of a column is cut off in any table, in both languages, in the narrowest list and in the smallest windows" : string.Join(" | ", missed));
+    }
+    // The narrowest list, as Windows lays it out at 100%, 125% and 150%. The bar takes 17, 21 and 26 pixels there. A few units have to be
+    // left over: a list whose columns just fit gets a second bar at the bottom as soon as something is rounded the other way.
+    static async Task InEveryScale(MainWindow window, string language, WorkspaceView view, List<string> missed)
+    {
+        var scale = VisualTreeHelper.GetDpi(window); object bar = SystemParameters.VerticalScrollBarWidthKey; var resources = Application.Current.Resources;
+        foreach (var (percent, pixels) in new[] { (100, 17d), (125, 21d), (150, 26d) })
+        {
+            VisualTreeHelper.SetRootDpi(window, new DpiScale(percent / 100d, percent / 100d)); resources[bar] = pixels * 100 / percent; window.ResultsGrid.InvalidateMeasure(); await Idle(); window.UpdateLayout();
+            var viewer = Descendants<ScrollViewer>(window.ResultsGrid).First(); double least = window.ResultsGrid.Columns.Sum(column => column.MinWidth), spare = viewer.ViewportWidth - least; log.Add($"{language}, %{percent}, {view}: en az {least:F0}, yer {viewer.ViewportWidth:F1}, pay {spare:F1}");
+            if (List(window) != 600 || viewer.ComputedHorizontalScrollBarVisibility == Visibility.Visible || spare < 8) missed.Add($"{language}, {percent}%, {view}: the columns need {least:F0} of {viewer.ViewportWidth:F0}{(viewer.ComputedHorizontalScrollBarVisibility == Visibility.Visible ? ", a horizontal bar is shown" : "")}");
+        }
+        resources.Remove(bar); VisualTreeHelper.SetRootDpi(window, scale); window.ResultsGrid.InvalidateMeasure(); await Idle(); window.UpdateLayout();
     }
     static ScanResult Small(long size)
     {
@@ -403,6 +417,16 @@ internal static class PlacementUiTests
     static bool hidden;
     static void Hide(object sender, RoutedEventArgs e) { if (hidden && ReferenceEquals(sender, e.OriginalSource)) { int on = 1; _ = DwmSetWindowAttribute(new WindowInteropHelper((Window)sender).Handle, 13, ref on, 4); } }
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
+    // Enough rows in every list for a vertical scroll bar.
+    sealed class Many : IScanService
+    {
+        public string[] NormalizeRoots(IEnumerable<string> roots) => roots.ToArray();
+        public async Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token)
+        {
+            var scan = (await new Fake().ScanAsync(request, progress, token)).Scan; scan.IssueCount = 41; for (int i = 0; i < 40; i++) { scan.Files.Add(new(scan.Root.Path + @"\film-" + i.ToString("00") + ".mkv", 800 - i, 800 - i, new DateTime(2026, 3, 4), false, "")); scan.Issues.Add(new(scan.Root.Path + @"\folder-" + i, "Örnek uyarı")); }
+            return new(scan, Enumerable.Range(0, 20).Select(i => new ReviewCandidate(scan.Root.Path + @"\folder-" + i.ToString("00"), 3000 - i * 100, 3000 - i * 100, 1, "Örnek", "Örnek", "ORNEK", "Örnek", "Örnek", false)).ToList());
+        }
+    }
     sealed class Fake : IScanService
     {
         public string[] NormalizeRoots(IEnumerable<string> roots) => roots.ToArray();
