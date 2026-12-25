@@ -44,13 +44,37 @@ atomic snapshot nor continuous monitoring. Watch status and warning labels.
 Unknown/partial/previous measurements are not zero-sized or empty folders.
 A folder that still changes in the last round is partial and its own files stay
 unverified. Subfolders confirmed in that round stay usable. The status shows how
-many folders kept changing; the CSV report lists them.
+many folders kept changing; the CSV report lists them. A file or folder that another
+program keeps locked is tried again. If it never opens, it is shown as not measured,
+with a warning, and does not count as a change.
+
+### Single-pass scan
+
+A normal scan has two parts: it measures every folder, then it checks all of them again
+and measures those that changed in between. **Settings → Single-pass fast scan** leaves
+out the second part. The result is there sooner, but changes during the scan can go
+unnoticed.
+
+- The status, F6 and the CSV report say that the result was not verified.
+- Such a result cannot be saved as a reference or compared with one, and it cannot be
+  the base of a fast folder refresh. Refreshing a folder always verifies: it measures
+  the whole scope once and prepares the index if it can.
+- **Remeasure all** follows the setting as well.
+- The setting is off at every start.
 
 ## Views
 
 - **Folders:** measured logical/allocated sizes, table, file-population summary,
   and distribution of the 12 largest matching subfolders plus remaining groups.
   Distribution percentages use the current folder's measured logical total.
+- **Treemap** (in Folders, next to the table and the distribution): the 48 largest
+  matching subfolders of the open folder as tiles. The area of a tile is the percentage
+  that it shows. All other matching folders, folders outside the search, and the files
+  directly in the open folder have one tile each. What was seen of folders whose size is
+  unknown is one grey tile; the folders themselves may be larger. Empty and excluded
+  folders have no tile; the text below names their number. Click or Space selects a tile
+  and shows its details, double-click or Enter opens the folder, Alt+Up goes back. The
+  tiles show logical sizes, not space that can be freed.
 - **Large files:** the largest K retained files, independent of the open folder.
   It is a limited set, not a listing of every scanned file.
 - **Review candidates / Rule matches:** purpose/risk clues, removal effects and
