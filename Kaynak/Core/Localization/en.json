@@ -73,6 +73,9 @@
     "Tam yol ve ek akış sütunlarını göster": "Show full path and extra stream columns",
     "Sade görünümde de tam yol ve ek akış bilgileri seçim ayrıntılarında ve CSV raporunda korunur.": "Even in the simple view, the full path and extra stream details are kept in the selection details and the CSV report.",
     "Varsayılanlara dön": "Restore defaults",
+    "Dil, tarama sürerken değiştirilemez. Tarama bitince veya durdurulunca değiştirebilirsiniz.": "The language cannot be changed during a scan. You can change it when the scan is finished or stopped.",
+    "Dil, rapor kaydedilirken değiştirilemez. Kayıt bitince değiştirebilirsiniz.": "The language cannot be changed while a report is being saved. You can change it afterwards.",
+    "Dil, uygulama kayıtları okunurken değiştirilemez. Okuma bitince veya durdurulunca değiştirebilirsiniz.": "The language cannot be changed while the application records are read. You can change it when that is finished or stopped.",
     "Arayüz dilini değiştir (Türkçe / English)": "Change the interface language (Türkçe / English)",
     "Arayüz dili": "Interface language",
 

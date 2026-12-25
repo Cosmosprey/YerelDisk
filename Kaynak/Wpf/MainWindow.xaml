@@ -9,7 +9,7 @@
           <TextBlock Text="{local:Loc 'ALANI ANLAYIN'}" Foreground="{StaticResource SideMuted}" FontSize="10" Margin="0,9,0,0" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="18,10,18,24">
-          <Button x:Name="LanguageButton" Content="TR / EN" Click="ToggleLanguage" ToolTip="{local:Loc 'Arayüz dilini değiştir (Türkçe / English)'}" AutomationProperties.Name="{local:Loc 'Arayüz dili'}" Background="#243452" BorderThickness="0" Foreground="#DAE2F3" Padding="8" Margin="0,0,0,8" />
+          <Button x:Name="LanguageButton" Content="TR / EN" Click="ToggleLanguage" IsEnabled="{Binding CanSwitchLanguage}" ToolTip="{Binding LanguageHint}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{local:Loc 'Arayüz dili'}" Background="#243452" BorderThickness="0" Foreground="#DAE2F3" Padding="8" Margin="0,0,0,8" />
           <Button Content="{local:Loc 'Koyu / açık tema'}" Click="ToggleTheme" Background="#243452" BorderThickness="0" Foreground="#DAE2F3" Padding="8" />
           <TextBlock Text="{local:Loc 'Yalnızca bu bilgisayarda'}" Foreground="{StaticResource SideMuted}" FontSize="11" Margin="4,16,0,3" />
           <TextBlock Text="{local:Loc 'Ağ ve telemetri yok'}" Foreground="{StaticResource SideMuted}" FontSize="11" Margin="4,0,0,0" />

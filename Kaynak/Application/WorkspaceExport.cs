@@ -30,5 +30,5 @@ internal sealed partial class WorkspaceViewModel
         finally { exporting = false; if (!disposed) ReportChanged(); }
     }
 
-    void ReportChanged() { Notify(nameof(IsExporting)); Notify(nameof(CanExport)); Notify(nameof(ReportNotice)); Notify(nameof(ReportNoticeDetail)); }
+    void ReportChanged() { Notify(nameof(IsExporting)); Notify(nameof(CanExport)); Notify(nameof(ReportNotice)); Notify(nameof(ReportNoticeDetail)); Notify(nameof(CanSwitchLanguage)); Notify(nameof(LanguageHint)); }
 }

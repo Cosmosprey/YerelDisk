@@ -31,7 +31,7 @@ internal static class AppearanceUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<Task> test in new Func<Task>[] { MainButtons, TitleBars, TextSizes })
+            foreach (Func<Task> test in new Func<Task>[] { MainButtons, TitleBars, TextSizes, LanguageButton })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { await test(); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -106,6 +106,25 @@ internal static class AppearanceUiTests
         using var model = new WorkspaceViewModel(new Fake()); var main = await Scanned(model); var sizes = Others(model).Select(Shown).Append(main).Select(window => (Window: window, Name: window.GetType().Name, window.FontSize)).ToArray(); await Idle();
         var roots = sizes.Select(size => size.Window).OfType<RootsWindow>().Single(); double button = Descendants<TextBlock>(roots.AddPathButton).First().FontSize; foreach (var size in sizes) size.Window.Close();
         string other = string.Join(", ", sizes.Where(size => size.FontSize != 13).Select(size => $"{size.Name} {size.FontSize}")); Check(other.Length == 0 && button == 13, other.Length == 0 ? "All windows write in the same size" : "Another size than 13: " + other);
+    }
+
+    // The language changes only while nothing runs. A button that does nothing without a word looks broken.
+    static async Task LanguageButton()
+    {
+        var service = new Fake(); var records = new SlowInventory(); using var model = new WorkspaceViewModel(service, records); var window = await Scanned(model); var button = window.LanguageButton; var wrong = new List<string>();
+        const string usual = "Arayüz dilini değiştir (Türkçe / English)"; void Look(string when, bool enabled, string reason) { if (button.IsEnabled != enabled || button.ToolTip as string is not { } tip || !tip.Contains(reason) || (!enabled && !tip.Contains("değiştirebilirsiniz"))) wrong.Add($"{when}: {(button.IsEnabled ? "on" : "off")}, {button.ToolTip}"); }
+        Look("before", true, usual); Check(ToolTipService.GetShowOnDisabled(button), "The hint is shown on a button that is off as well");
+        service.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously); var running = model.ScanAsync(); await Idle(); Look("while scanning", false, "tarama"); service.Gate.SetResult(Fake.Example()); await running; await Idle(); Look("after the scan", true, usual);
+        service.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously); running = model.RemeasureAsync(); await Idle(); Look("while measuring again", false, "tarama"); service.Gate.SetResult(Fake.Example()); await running; await Idle(); Look("after measuring again", true, usual);
+        running = model.ExportAsync(Path.Combine(output, "dil.csv")); Look("while a report is saved", false, "rapor"); await running; await Idle(); Look("after the report", true, usual);
+        running = model.Inventory.InspectAsync(); await Idle(); Look("while the application records are read", false, "uygulama kayıtları"); records.Gate.SetResult(new(DateTimeOffset.Now, DateTimeOffset.Now, [], [new("fixture", InventoryReadState.Complete, 0, 0, 0)])); await running; await Idle(); Look("after the records", true, usual);
+        Check(wrong.Count == 0, wrong.Count == 0 ? "The language button is off while something runs, says what it is and that it can be used afterwards" : string.Join(" | ", wrong));
+        service.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously); running = model.ScanAsync(); await Idle(); L.Use("en"); string english = model.LanguageHint; L.Use("tr"); service.Gate.SetResult(Fake.Example()); await running; Check(english.Contains("scan") && english.IndexOfAny([.. "çğışÇĞİŞ"]) < 0, "The reason is given in English, too"); window.Close();
+    }
+    sealed class SlowInventory : IInventoryProvider
+    {
+        internal TaskCompletionSource<InventorySnapshot> Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<InventorySnapshot> ReadAsync(CancellationToken token) => Gate.Task;
     }
 
     static T Shown<T>(T window) where T : Window

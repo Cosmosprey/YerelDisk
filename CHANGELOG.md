@@ -143,6 +143,8 @@
 - **Dark title bars:** in the dark theme the title bars stayed light. They follow the theme now in every window, also when it changes
   while a window is open.
 - The scope window wrote in a smaller size than all others.
+- The *TR / EN* button did nothing while a scan was running, without saying so. It is off then, also while a report is saved or the
+  application records are read, and its hint names the reason.
 
 ## 1.31.0 — 2026-12-15
 

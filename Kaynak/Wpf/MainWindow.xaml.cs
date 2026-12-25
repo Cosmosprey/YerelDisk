@@ -419,8 +419,7 @@ public partial class MainWindow : Window
     // Texts the model stored earlier (status line, notices) keep the language they were written in.
     internal MainWindow? SwitchLanguage(string language, bool remember = true)
     {
-        if (closing || allowClose || Model.IsExporting || Model.IsDisposed || Model.IsBusy || Model.IsRefreshing || Model.IsRemeasuring
-            || Model.Inventory.IsBusy || language == L.Language) return null;
+        if (closing || allowClose || !Model.CanSwitchLanguage || Model.IsRefreshing || language == L.Language) return null;
         L.Use(language);
         Model.PropertyChanged -= ModelChanged;
         // Width and Height of a window that was opened maximized are those of the screen; what it returns to is in RestoreBounds.

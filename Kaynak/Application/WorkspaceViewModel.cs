@@ -91,7 +91,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         this.scanService = scanService;
         this.refreshService = refreshService ?? new NativeRefreshService();
         Inventory = new(inventoryProvider);
-        Inventory.PropertyChanged += (_, _) => { details = null; Notify(nameof(Details)); Notify(nameof(FullDetails)); Notify(nameof(DetailText)); Notify(nameof(CanRemeasure)); Notify(nameof(RemeasureHint)); Notify(nameof(CanRefreshSelected)); };
+        Inventory.PropertyChanged += (_, _) => { details = null; Notify(nameof(Details)); Notify(nameof(FullDetails)); Notify(nameof(DetailText)); Notify(nameof(CanRemeasure)); Notify(nameof(RemeasureHint)); Notify(nameof(CanRefreshSelected)); Notify(nameof(CanSwitchLanguage)); Notify(nameof(LanguageHint)); };
         Roots.CollectionChanged += (_, _) => { Notify(nameof(RootsLabel)); StateChanged(); };
         Exclusions.CollectionChanged += (_, _) => Notify(nameof(RootsLabel));
     }
@@ -114,6 +114,12 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public bool IsReview => view == WorkspaceView.Review;
     public bool IsSettings => view == WorkspaceView.Settings;
     public bool IsResults => !IsSettings;
+    // A language change builds a new window over the same state, so nothing may be running.
+    public bool CanSwitchLanguage => !disposed && !busy && !exporting && !Inventory.IsBusy;
+    public string LanguageHint => busy ? L.T("Dil, tarama sürerken değiştirilemez. Tarama bitince veya durdurulunca değiştirebilirsiniz.")
+        : exporting ? L.T("Dil, rapor kaydedilirken değiştirilemez. Kayıt bitince değiştirebilirsiniz.")
+        : Inventory.IsBusy ? L.T("Dil, uygulama kayıtları okunurken değiştirilemez. Okuma bitince veya durdurulunca değiştirebilirsiniz.")
+        : L.T("Arayüz dilini değiştir (Türkçe / English)");
     public bool ShowMetrics => view == WorkspaceView.Files || (view == WorkspaceView.Folders && presentation == FolderPresentation.Table);
     public ScanSummary? Summary { get; private set; }
     public bool ShowSummary => !IsSettings && !busy && Summary != null;
@@ -415,7 +421,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     void SelectionChanged() { details = null; Notify(nameof(Details)); Notify(nameof(SelectionTitle)); Notify(nameof(SelectedPath)); Notify(nameof(DetailText)); Notify(nameof(FullDetails)); Notify(nameof(Feedback)); StateChanged(); }
     void StateChanged()
     {
-        foreach (string name in new[] { nameof(IsBusy), nameof(IsRemeasuring), nameof(IsRefreshing), nameof(CanRemeasure), nameof(RemeasureHint), nameof(CanRefreshSelected), nameof(RefreshSelectionHint), nameof(RefreshActionLabel), nameof(RefreshTargetNotice), nameof(ShowRefreshTarget), nameof(CanCompareMeasurements), nameof(ComparisonHint), nameof(CanScan), nameof(CanStop), nameof(CanConfigure), nameof(CanSearch), nameof(CanExport), nameof(CanUseSelection), nameof(CanGoUp), nameof(ListCaption), nameof(ListCaptionDetail), nameof(HasReviewFilters), nameof(CanClearReviewFilters), nameof(EmptyMessage), nameof(CanSwitchPresentation), nameof(CanUseDistribution), nameof(CanUseTreemap), nameof(CanAnalyzePopulation), nameof(PopulationActionHint) }) Notify(name);
+        foreach (string name in new[] { nameof(IsBusy), nameof(IsRemeasuring), nameof(IsRefreshing), nameof(CanRemeasure), nameof(RemeasureHint), nameof(CanRefreshSelected), nameof(RefreshSelectionHint), nameof(RefreshActionLabel), nameof(RefreshTargetNotice), nameof(ShowRefreshTarget), nameof(CanCompareMeasurements), nameof(ComparisonHint), nameof(CanScan), nameof(CanStop), nameof(CanSwitchLanguage), nameof(LanguageHint), nameof(CanConfigure), nameof(CanSearch), nameof(CanExport), nameof(CanUseSelection), nameof(CanGoUp), nameof(ListCaption), nameof(ListCaptionDetail), nameof(HasReviewFilters), nameof(CanClearReviewFilters), nameof(EmptyMessage), nameof(CanSwitchPresentation), nameof(CanUseDistribution), nameof(CanUseTreemap), nameof(CanAnalyzePopulation), nameof(PopulationActionHint) }) Notify(name);
     }
     // Claude 1.31.0 (language pilot): rebuild every computed text in the language L now uses.
     // Gemini 1.32.0 (audit): also rebuild live Summary, metric labels, Distribution and Treemap so TR/EN switch leaves no stale language.
