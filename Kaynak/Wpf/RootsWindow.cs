@@ -48,14 +48,14 @@ internal sealed class RootsWindow : Window
         add.Click += (_, _) =>
         {
             var picker = new OpenFolderDialog { Multiselect = true, Title = editingExclusions ? L.T("Hariç tutulacak alt klasörleri seçin") : L.T("Taranacak klasörleri seçin") };
-            if (picker.ShowDialog(this) == true) foreach (string path in picker.FolderNames) Add(path);
+            if (picker.ShowDialog(this) == true) AddFolders(picker.FolderNames);
         };
-        RemoveButton.Click += (_, _) => { foreach (object item in ActiveList.SelectedItems.Cast<object>().ToArray()) ActiveList.Items.Remove(item); UpdateCounts(); };
+        RemoveButton.Click += (_, _) => { foreach (object item in ActiveList.SelectedItems.Cast<object>().ToArray()) ActiveList.Items.Remove(item); UpdateCounts(); ShowScopeNote(); };
         var controls = new WrapPanel { Margin = new Thickness(0, 12, 0, 10) }; controls.Children.Add(add); controls.Children.Add(RemoveButton); bottom.Children.Add(controls);
         var manual = new DockPanel(); DockPanel.SetDock(AddPathButton, Dock.Right); manual.Children.Add(AddPathButton); manual.Children.Add(PathInput); bottom.Children.Add(manual);
         System.Windows.Automation.AutomationProperties.SetName(PathInput, L.T("Tam yerel klasör yolu"));
-        AddPathButton.Click += (_, _) => { Add(PathInput.Text); PathInput.Clear(); };
-        PathInput.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Add(PathInput.Text); PathInput.Clear(); e.Handled = true; } };
+        AddPathButton.Click += (_, _) => AddTyped();
+        PathInput.KeyDown += (_, e) => { if (e.Key == Key.Enter) { AddTyped(); e.Handled = true; } };
         bottom.Children.Add(new ScrollViewer { Content = Note, MaxHeight = 85, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 10, 0, 10) });
         AcceptButton.Click += (_, _) => { if (AcceptScope()) DialogResult = true; };
         bottom.Children.Add(AcceptButton);
@@ -75,8 +75,9 @@ internal sealed class RootsWindow : Window
         description.Text = selected
             ? L.T("Bu yollar ve altları taranmaz. Önce taranacak kökü ekleyin; ardından örneğin C:\\Windows'u hariç tutun. Seçili kökün tamamı hariç tutulamaz.")
             : L.T("Birden fazla yerel klasör seçebilirsiniz. Üst klasör altlarını zaten kapsar. İstemediğiniz alt klasörleri Hariç tutulanlar bölümüne ekleyin.");
-        Note.Text = L.T("Bu kapsam oturumda kullanılır; Profiller'den isteğe bağlı hatırlanabilir. Hariç yolların varlığı / boyutu ölçülmez; sonuç ve CSV'de kapsam dışında gösterilir. Ağ ve klasör bağlantıları izlenmez.");
+        ShowScopeNote();
     }
+    void ShowScopeNote() => Note.Text = L.T("Bu kapsam oturumda kullanılır; Profiller'den isteğe bağlı hatırlanabilir. Hariç yolların varlığı / boyutu ölçülmez; sonuç ve CSV'de kapsam dışında gösterilir. Ağ ve klasör bağlantıları izlenmez.");
     async void ShowProfiles(object sender, RoutedEventArgs e)
     {
         if (profilesLoading) return;
@@ -96,7 +97,8 @@ internal sealed class RootsWindow : Window
         IncludedList.Items.Clear(); foreach (string path in profile.Roots) IncludedList.Items.Add(path);
         ExcludedList.Items.Clear(); foreach (string path in profile.Exclusions) ExcludedList.Items.Add(path);
         SelectExclusions(false);
-        Note.Text = L.F("{0} kapsamı yüklendi. Yolları düzenleyebilir ve Bu kapsamı kullan ile onaylayabilirsiniz. Henüz tarama başlamadı; yollar kullanılırken yeniden doğrulanır.", profile.Name);
+        Note.Text = L.F("{0} kapsamı yüklendi. Yolları düzenleyebilir ve Bu kapsamı kullan ile onaylayabilirsiniz. Henüz tarama başlamadı; yollar kullanılırken yeniden doğrulanır.", profile.Name)
+            + (profile.CoveredRoots > 0 ? L.F(" Üst klasörü de listede olan {0} klasör çıkarıldı.", profile.CoveredRoots) : "");
     }
     void UpdateCounts()
     {
@@ -104,27 +106,22 @@ internal sealed class RootsWindow : Window
         ExcludedTab.Content = L.F("Hariç tutulanlar · {0}", ExcludedList.Items.Count);
     }
     // A path that is still in the box was meant to be used, so it goes into the list that is open, like with the button beside it.
-    // If the scope is not valid or would leave the path out, it stays in the box to be corrected and the lists are left as they were.
+    // If the scope is not valid, it stays in the box to be corrected and the lists are left as they were.
     bool AcceptScope()
     {
         var list = ActiveList; int count = list.Items.Count;
-        Add(PathInput.Text);
-        bool added = list.Items.Count > count;
-        if (ValidateScope(added && !editingExclusions ? (string)list.Items[count] : null)) { PathInput.Clear(); return true; }
-        if (added) { list.Items.RemoveAt(count); PathInput.Focus(); PathInput.SelectAll(); }
+        // What AddFolders says about the listed folders has to be seen before the window closes.
+        if (AddTyped(out string typed) is AddResult.Refused or AddResult.Replaced) return false;
+        if (ValidateScope()) return true;
+        PathInput.Text = typed;
+        if (list.Items.Count > count) { list.Items.RemoveAt(count); SelectPath(); }
         return false;
     }
-    internal bool ValidateScope(string? typed = null)
+    internal bool ValidateScope()
     {
         try
         {
             string[] normalized = normalizeRoots(Paths);
-            // A folder below another selected one is left out of the scope. For a path that was just typed the user has to know.
-            if (typed != null && CoveringRoot(typed, normalized) is { } parent)
-            {
-                Note.Text = L.F("{0} bu klasörü zaten kapsıyor. Yalnızca bu klasörü taramak için {0} yolunu listeden çıkarın.", parent);
-                return false;
-            }
             string[] excluded = ScanExclusions.Create(normalized, Exclusions).Paths.ToArray();
             IncludedList.Items.Clear(); foreach (string root in normalized) IncludedList.Items.Add(root);
             ExcludedList.Items.Clear(); foreach (string path in excluded) ExcludedList.Items.Add(path);
@@ -132,14 +129,60 @@ internal sealed class RootsWindow : Window
         }
         catch (Exception ex) { Note.Text = ex.Message; return false; }
     }
-    static string? CoveringRoot(string typed, string[] roots)
+    internal enum AddResult { Done, Replaced, Refused }
+    AddResult AddTyped() => AddTyped(out _);
+    AddResult AddTyped(out string typed)
     {
-        string path = MultiScan.NormalizeRootPaths([typed])[0];
-        return roots.FirstOrDefault(root => !root.Equals(path, StringComparison.OrdinalIgnoreCase) && ScanExclusions.SameOrBelow(path, root));
+        typed = PathInput.Text;
+        var result = AddFolders([typed]);
+        if (result == AddResult.Refused) SelectPath(); else PathInput.Clear();
+        return result;
     }
-    void Add(string path)
+    void SelectPath() { PathInput.Focus(); PathInput.SelectAll(); }
+
+    // The scan leaves out a folder below another selected one. The list must not show a folder that will not be scanned on its own, so
+    // such a folder is not added, and it leaves the list when a folder that covers it is added. The note says so in both cases.
+    internal AddResult AddFolders(string[] paths)
     {
-        path = path.Trim().Trim('"'); if (path.Length == 0) return;
-        if (!ActiveList.Items.Cast<string>().Contains(path, StringComparer.OrdinalIgnoreCase)) ActiveList.Items.Add(path);
+        var added = new List<string>(); var refused = new List<(string Path, string Root, string? Excluded)>();
+        foreach (string path in paths.Select(path => path.Trim().Trim('"')).Where(path => path.Length > 0))
+        {
+            if (ActiveList.Items.Cast<string>().Any(item => Same(item, path))) continue;
+            if (!editingExclusions)
+            {
+                string? parent = Paths.FirstOrDefault(root => Below(path, root));
+                string[] covered = Paths.Where(root => Below(root, path)).ToArray();
+                // A path that the scan would refuse covers nothing. It is added as it is, and accepting the scope says what is wrong with it.
+                if ((parent != null || covered.Length > 0) && IsUsable(path))
+                {
+                    if (parent != null) { refused.Add((path, parent, Exclusions.FirstOrDefault(item => Same(path, item) || Below(path, item)))); continue; }
+                    foreach (string root in covered) IncludedList.Items.Remove(root);
+                    added.Add(L.F("{0} eklendi; kapsadığı {1} klasör listeden çıkarıldı.", path, covered.Length));
+                }
+            }
+            ActiveList.Items.Add(path);
+        }
+        ShowScopeNote();
+        if (added.Count + refused.Count > 0) Note.Text = string.Join("\n", added.Concat(paths.Length == 1 ? refused.Select(Reason) : refused.GroupBy(item => (item.Root, item.Excluded)).Select(Reasons)));
+        return refused.Count > 0 ? AddResult.Refused : added.Count > 0 ? AddResult.Replaced : AddResult.Done;
     }
+    static string Reason((string Path, string Root, string? Excluded) item) => item.Excluded switch
+    {
+        null => L.F("{0} bu klasörü zaten kapsıyor. Yalnızca bu klasörü taramak için {0} yolunu listeden çıkarın.", item.Root),
+        { } excluded when Same(item.Path, excluded) => L.T("Bu klasör hariç tutulanlarda; taramak için onu hariç tutulanlardan çıkarın."),
+        { } excluded => L.F("Bu klasör hariç tutulan {0} içinde; taramak için onu hariç tutulanlardan çıkarın.", excluded)
+    };
+    static string Reasons(IGrouping<(string Root, string? Excluded), (string Path, string Root, string? Excluded)> group)
+    {
+        string names = string.Join(", ", group.Select(item => item.Path));
+        return group.Key.Excluded is { } excluded
+            ? L.F("Eklenmedi: {1}. Hariç tutulanlarda ({0}); taramak için onu hariç tutulanlardan çıkarın.", excluded, names)
+            : L.F("Eklenmedi: {1}. {0} bunları zaten kapsıyor; yalnızca bunları taramak için {0} yolunu listeden çıkarın.", group.Key.Root, names);
+    }
+
+    // Compared like the scan does it: without regard to case, to a trailing backslash or to the way the path is written.
+    static string Spelling(string path) { try { return MultiScan.NormalizeRootPaths([path])[0]; } catch (Exception) { return path; } }
+    static bool Same(string a, string b) => Spelling(a).Equals(Spelling(b), StringComparison.OrdinalIgnoreCase);
+    static bool Below(string path, string parent) => !Same(path, parent) && ScanExclusions.SameOrBelow(Spelling(path), Spelling(parent));
+    bool IsUsable(string path) { try { return normalizeRoots([path]).Length > 0; } catch (Exception) { return false; } }
 }

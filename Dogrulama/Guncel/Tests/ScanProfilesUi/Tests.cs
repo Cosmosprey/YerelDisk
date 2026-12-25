@@ -74,6 +74,11 @@ internal static class Tests
                 Check(service.ScanCalls==1 && ReferenceEquals(model.Scan,oldScan) && model.Scan!.RootPaths.SequenceEqual([@"C:\existing-scan"]),"Editing a profile never mutates the existing scan snapshot or starts a scan");
                 scope.IncludedList.Items.Add(@"C:\extra");Check(offline.Roots.Count==1,"Editing an applied scope cannot mutate its stored profile");
                 Check(scope.ValidateScope(),"Applied scope follows the same normal acceptance path");
+                string oldStore=Path.Combine(fixtures,"old.json");
+                File.WriteAllText(oldStore,"""{"Version":1,"Consent":"6f1c1f5e-1f0f-4a55-9a53-0c1f6f7b2a11","Profiles":[{"Id":"6f1c1f5e-1f0f-4a55-9a53-0c1f6f7b2a12","Name":"Eski","Roots":["C:\\Users\\a","C:\\","c:\\users\\B\\","D:\\x"],"Exclusions":[]},{"Id":"6f1c1f5e-1f0f-4a55-9a53-0c1f6f7b2a13","Name":"Düz","Roots":["C:\\Users\\a"],"Exclusions":[]}]}""");
+                var old=ScanProfiles.Load(oldStore);scope.ApplyProfile(old.Profiles.Single(p=>p.Name=="Eski"));log.Add("Eski profil: "+scope.Note.Text);
+                Check(scope.Paths.SequenceEqual([@"C:\",@"D:\x"]) && scope.Note.Text.StartsWith("Eski kapsamı yüklendi.") && scope.Note.Text.EndsWith("Üst klasörü de listede olan 2 klasör çıkarıldı."),"An old profile with a folder and its parent opens with the parent and says how many folders were removed");
+                scope.ApplyProfile(old.Profiles.Single(p=>p.Name=="Düz"));Check(scope.Paths.SequenceEqual([@"C:\Users\a"]) && !scope.Note.Text.Contains("çıkarıldı"),"A profile without such folders does not mention any");
                 string conflictStore=Path.Combine(fixtures,"conflict.json");var seed=new ScanProfiles(conflictStore);var initial=seed.Save("Original",[@"C:\Original"],[]);seed.SetRemember(true);seed.Persist();
                 var remote=ScanProfiles.Load(conflictStore);var local=ScanProfiles.Load(conflictStore);
                 var conflictWindow=new ProfilesWindow(local,[@"D:\Local"],[]){Owner=scope};Position(conflictWindow);conflictWindow.Show();

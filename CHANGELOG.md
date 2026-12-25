@@ -74,8 +74,11 @@
   message was always English (`Access to the path is denied.`).
 - **Scan scope:** a path that was typed but not added is no longer dropped without a word. *Use this scope* adds it to the list
   that is open, folders to scan or excluded folders. If it is not valid, the window stays open, says why and keeps the text.
-  The same holds for a folder that another selected folder already covers, such as `C:\Users` while `C:\` is selected: the window
-  closed as if the path had been added. The text names the folder to remove to scan only the typed one.
+- **Folders that cover each other:** the scan leaves out a folder below another selected one, but the scope window listed both and
+  dropped the lower one without a word. The list now shows what will be scanned. `C:\Users` is not added while `C:\` is selected;
+  the text names the folder to remove. Adding `C:\` takes the folders below it out of the list and says how many. The same rule
+  holds for the box, for several folders chosen at once and for an old profile. A folder that is not scanned because it is excluded
+  is named as such.
 - **Scan comparison by keyboard:** the same rules hold in the comparison window. Enter opens the row that has the focus and does
   nothing on a folder without subfolders. Opening a folder focuses its first row; going up selects and focuses the folder that
   was left. The buttons of the window no longer lose the focus after they were used.

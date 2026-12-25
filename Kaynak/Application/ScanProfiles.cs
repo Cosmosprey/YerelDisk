@@ -10,6 +10,8 @@ internal sealed class ScanProfile
     public string Name { get; }
     internal IReadOnlyList<string> Roots { get; }
     internal IReadOnlyList<string> Exclusions { get; }
+    // Folders of the given scope that are not among the roots, because another root covers them.
+    internal int CoveredRoots { get; private init; }
     public string ScopeText => L.F("{0} kök · {1} hariç yol", Roots.Count, Exclusions.Count);
     ScanProfile(Guid id, string name, string[] roots, string[] exclusions)
     { Id = id; Name = name; Roots = Array.AsReadOnly(roots); Exclusions = Array.AsReadOnly(exclusions); }
@@ -29,9 +31,10 @@ internal sealed class ScanProfile
                 throw new ArgumentException(L.T("Profillerde tam yerel klasör yolları kullanın; ağ, joker veya sonu nokta/boşluk olan yollar desteklenmez."));
         // Lexical only: disconnected or missing roots are checked by the normal
         // scope acceptance and scan pipeline, never by loading a profile.
+        int different = included.Select(DiskScanner.NormalizeRootPath).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         included = MultiScan.NormalizeRootPaths(included);
         excluded = ScanExclusions.Create(included, excluded).Paths.ToArray();
-        return new(id, name, included, excluded);
+        return new(id, name, included, excluded) { CoveredRoots = different - included.Length };
     }
 }
 
