@@ -418,10 +418,12 @@ public partial class MainWindow : Window
             || Model.Inventory.IsBusy || language == L.Language) return null;
         L.Use(language);
         Model.PropertyChanged -= ModelChanged;
+        // Width and Height of a window that was opened maximized are those of the screen; what it returns to is in RestoreBounds.
+        var place = WindowState == WindowState.Maximized && !RestoreBounds.IsEmpty ? RestoreBounds : new Rect(Left, Top, Width, Height);
         var next = new MainWindow(Model, preferences)
         {
             WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = ShowActivated, ShowInTaskbar = ShowInTaskbar,
-            MinWidth = MinWidth, MinHeight = MinHeight, Left = Left, Top = Top, Width = Width, Height = Height, WindowState = WindowState
+            MinWidth = MinWidth, MinHeight = MinHeight, Left = place.Left, Top = place.Top, Width = place.Width, Height = place.Height, WindowState = WindowState
         };
         FitDetails(); next.widths = widths; // First the width of a drag that was not followed by anything else.
         next.referenceLibrary = referenceLibrary; next.scanProfiles = scanProfiles;

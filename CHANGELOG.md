@@ -130,6 +130,7 @@
   of the previous list are not in the profile, and *Back to the previous list* restores them.
 - When the recent references could not be saved, the warning stood behind the text about the comparison and was cut off in a small
   window. It comes first now.
+- A maximized window forgot the size it had before when the language was changed, at the latest at the second change.
 
 ## 1.31.0 — 2026-12-15
 

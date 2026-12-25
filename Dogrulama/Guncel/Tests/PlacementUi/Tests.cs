@@ -34,10 +34,11 @@ internal static class PlacementUiTests
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/YerelDisk;component/Theme.xaml") });
         var errors = new StringWriter(); PresentationTraceSources.DataBindingSource.Listeners.Add(new TextWriterTraceListener(errors)); PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
         EventManager.RegisterClassHandler(typeof(MainWindow), FrameworkElement.LoadedEvent, new RoutedEventHandler(AnySize));
+        EventManager.RegisterClassHandler(typeof(MainWindow), FrameworkElement.LoadedEvent, new RoutedEventHandler(Hide));
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<Task> test in new Func<Task>[] { Sidebar, SmallScreen, SecondaryWindows, DetailsWidth, DetailsLeaveRoom, HeaderLines, ColumnWidths, ColumnWidthsInUse, SessionOnly })
+            foreach (Func<Task> test in new Func<Task>[] { Sidebar, SmallScreen, SecondaryWindows, DetailsWidth, DetailsLeaveRoom, HeaderLines, ColumnWidths, ColumnWidthsInUse, SessionOnly, RestoredSize })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { await test(); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -297,6 +298,27 @@ internal static class PlacementUiTests
         Check(Details(reset) == 310 && Column(reset, "Size") == 130, "Restoring the defaults restores the widths too"); reset.Close(); L.Use("tr");
         using var second = new WorkspaceViewModel(new Fake()); var next = await Open(second, preferences: AppearancePreferences.Load(store)); Check(Details(next) == 310 && Column(next, "Size") == 130, "A new start has the usual widths"); next.Close();
     }
+    // A maximized window remembers the size it had before, and WPF shows one only if it may be activated. Each language has a window of its own, so the size has to move along.
+    static async Task RestoredSize()
+    {
+        wanted = null; hidden = true; using var model = new WorkspaceViewModel(new Fake()); var window = new MainWindow(model) { ShowInTaskbar = false, ShowActivated = false };
+        try
+        {
+            window.Show(); await Idle(); window.WindowState = WindowState.Normal; window.MinWidth = 400; window.MinHeight = 300; window.Left = 40; window.Top = 30; window.Width = 700; window.Height = 500; await Idle();
+            var before = new Rect(window.Left, window.Top, window.ActualWidth, window.ActualHeight); window.WindowState = WindowState.Maximized; await Idle(); Check(window.ActualWidth > 700 && window.RestoreBounds == before, $"The window is maximized and knows its size ({window.RestoreBounds})");
+            for (int i = 1; i <= 3; i++)
+            {
+                window.ShowActivated = true; window = window.SwitchLanguage(L.Language == "tr" ? "en" : "tr")!; await Idle(); if (window.WindowState != WindowState.Maximized) throw new Exception("The window in the other language is not maximized");
+                window.WindowState = WindowState.Normal; await Idle(); var now = new Rect(window.Left, window.Top, window.ActualWidth, window.ActualHeight); bool same = Math.Abs(now.Left - before.Left) <= 1 && Math.Abs(now.Top - before.Top) <= 1 && Math.Abs(now.Width - before.Width) <= 1 && Math.Abs(now.Height - before.Height) <= 1;
+                Check(same, $"After {i} language switch{(i > 1 ? "es" : "")} it is restored to its size{(same ? "" : $": {now} instead of {before}")}"); window.WindowState = WindowState.Maximized; await Idle();
+            }
+        }
+        finally { hidden = false; window.Close(); L.Use("tr"); }
+    }
+    // A maximized window moves to a real screen. It is not drawn there (DWMWA_CLOAK), so the test does not cover the work of the user.
+    static bool hidden;
+    static void Hide(object sender, RoutedEventArgs e) { if (hidden && ReferenceEquals(sender, e.OriginalSource)) { int on = 1; _ = DwmSetWindowAttribute(new WindowInteropHelper((Window)sender).Handle, 13, ref on, 4); } }
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
     sealed class Fake : IScanService
     {
         public string[] NormalizeRoots(IEnumerable<string> roots) => roots.ToArray();
