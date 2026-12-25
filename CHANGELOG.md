@@ -29,6 +29,10 @@
   one single file: almost all of them were missing from the totals, each with a false warning about a moved file. That value now
   counts as "no ID", like 0. Names of a hard-linked file cannot be matched without an ID, so its allocated space may be counted
   more than once; the file says so and counts as an incomplete measurement. Tested only with simulated IDs.
+- **Copied disks:** a disk that was copied sector by sector has the serial number and the file IDs of the original. When both were
+  scanned together, the files of the first one were taken for files that had moved to the second, so the first disk looked almost
+  empty. The GUID that Windows gives each volume now tells them apart, also when a folder is refreshed. Hard links between two
+  selected folders of one volume are still counted once. Tested only with simulated disks.
 - The scan no longer mistakes its own effect for a change. Opening a file makes NTFS refresh the size and date in the
   folder listing, so files with several hard links and files that another program keeps open caused needless rounds.
 

@@ -101,8 +101,9 @@ internal static class RefreshRebuild
         result.Issues.AddRange(previous.Issues.Where(issue => !RefreshPlanner.Below(issue.Path, selected)).Take(ScanResult.IssueLimit));
         result.VerificationHistory.AddRange(previous.VerificationHistory.TakeLast(127));
         result.VerificationHistory.Add(L.T("Seçili alan yeniden ölçüldü; diğer alanların önceki gözlemleri korundu: ") + selected);
+        var copyOf = FileKey.CopyLookup(roots);
         var owners = data.Select(item => new ObservationOwner(folders[item.Data.Path], item.Data.OwnStreams,
-            item.Files, checked((int)(item.Original.FileCount - item.Original.Children.Sum(child => child.FileCount))))).ToArray();
+            item.Files, checked((int)(item.Original.FileCount - item.Original.Children.Sum(child => child.FileCount))), copyOf(item.Data.Path))).ToArray();
         ObservationAggregate.Apply(result, owners, fileLimit, Math.Min(IdentityCapacity.MaxInitialHint, oldIndex.FileCount),
             (_, _) => throw new RefreshPreparationException(L.T("Taşınmış dosya gözlemi; tam ölçüm gerekli.")), token);
         var order = Walk(root).ToArray();

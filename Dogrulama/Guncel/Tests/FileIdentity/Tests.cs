@@ -15,7 +15,8 @@ static class FileIdentityTests
     {
         string output = Path.GetFullPath(args[0]), fixtures = Directory.CreateDirectory(Path.Combine(output, "own-fixtures")).FullName;
         int failures = 0;
-        foreach (Action test in new Action[] { Counting, HardLinks, UncertainSharing, MovedFolders, () => OpeningFolders(fixtures), () => OpeningFiles(fixtures), Index, Planner, Execution })
+        foreach (Action test in new Action[] { Counting, HardLinks, UncertainSharing, MovedFolders, () => OpeningFolders(fixtures), () => OpeningFiles(fixtures), Index, Planner, Execution,
+            CopiedDisk, SameVolume, UnknownVolume, CopiedDiskRefresh, () => RealSameVolume(fixtures) })
         {
             if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
             try { test(); } catch (Exception ex) { failures++; log.Add("FAIL " + ex); }
@@ -157,6 +158,101 @@ static class FileIdentityTests
             Check(Fixture.Plan(before) is { Action: RefreshAction.KeepPrevious, Reason: RefreshReason.RootIdentityUnavailable }, $"Two missing IDs do not prove the same root ({Name(none)})");
         }
     }
+
+    // A disk that was copied sector by sector has the serial number and the file IDs of the original. Only the volume GUID differs.
+    static readonly Guid First = Guid.Parse("6b957104-63e5-48ba-84c9-e299aa9a89d0"), Second = Guid.Parse("0f0ed7fd-6d5e-4d0c-9d5c-3a5f2f1f7a11");
+    const long Budget = 1024 * 1024;
+
+    // Two finished root scans, merged by the same code as in a real scan of several roots. Each root has the folders a and b.
+    static ScanResult Merge((string Path, uint Serial, Guid? Volume, FileObservation[] A, FileObservation[] B)[] roots, long budget = Budget)
+    {
+        var type = typeof(VerifiedScan).GetNestedType("RootState", BindingFlags.NonPublic)!; var states = Array.CreateInstance(type, roots.Length);
+        for (int i = 0; i < roots.Length; i++)
+        {
+            var (path, serial, volume, a, b) = roots[i]; var root = new FolderEntry(path, null) { ObservedId = 10 };
+            var folders = new[] { root, new FolderEntry(path + @"\a", root) { ObservedId = 20 }, new FolderEntry(path + @"\b", root) { ObservedId = 30 } }; root.Children.AddRange(folders[1..]);
+            var scan = new ScanResult(root) { Folders = 3 }; FileObservation[][] files = [[], a, b];
+            FileMetadata Own(FolderEntry folder) => new(0, 0, 1, serial, folder.ObservedId, FileAttributes.Directory, 0, 0, true, "");
+            ObservationAggregate.Apply(scan, folders.Select((folder, k) => new ObservationOwner(folder, Own(folder), files[k], files[k].Length)).ToArray(), 100, 0, (_, _) => throw new Exception("Stale within one root"));
+            foreach (var child in root.Children) { root.LogicalBytes += child.LogicalBytes; root.AllocatedBytes += child.AllocatedBytes; root.FileCount += child.FileCount; }
+            scan.RefreshDirectoryCandidates = folders.Select(f => (f, new RefreshDirectoryData(f.Path, f.Parent?.Path, f.ObservedId, Own(f), default, f.Measurement, true, f.LogicalBytes, f.AllocatedBytes, f.FileCount, f.IssueCount)));
+            var state = Activator.CreateInstance(type, Flags, null, [path], null)!;
+            type.GetField("Identity", Flags)!.SetValue(state, (serial, 10UL)); type.GetField("VolumeId", Flags)!.SetValue(state, volume); type.GetField("Result", Flags)!.SetValue(state, scan); states.SetValue(state, i);
+        }
+        var merged = (ScanResult)typeof(VerifiedScan).GetMethod("Merge", Flags)!.Invoke(null, [states, 100, TimeSpan.Zero, ScanExclusions.None, budget, CancellationToken.None])!;
+        merged.RootVolumeIds = roots.Where(root => root.Volume.HasValue).ToDictionary(root => root.Path, root => root.Volume!.Value); return merged;
+    }
+    static string Totals(ScanResult scan) => string.Join(" | ", scan.Root.Children.Append(scan.Root).Select(f => $"{f.FileCount}/{f.LogicalBytes}/{f.AllocatedBytes}/{f.Measurement}")) + $" aliases {scan.HardLinkAliases} issues {scan.IssueCount} unverified {scan.UnverifiedPaths.Count} files {scan.Files.Count(f => !f.Unverified)}";
+    // Ordinary files and one pair of hard links inside the root.
+    static (FileObservation[] A, FileObservation[] B) Content(uint serial) => (
+        [Observed("1", 1000, 101, volume: serial), Observed("2", 2000, 102, volume: serial), Observed("ad", 3000, 103, true, serial)],
+        [Observed("4", 4000, 104, volume: serial), Observed("takma", 3000, 103, true, serial)]);
+    static (string, uint, Guid?, FileObservation[], FileObservation[]) Disk(string path, uint serial, Guid? volume) => (path, serial, volume, Content(serial).A, Content(serial).B);
+
+    static void CopiedDisk()
+    {
+        string expected = Totals(Merge([Disk(@"X:\", 7, First), Disk(@"Y:\", 8, Second)])); log.Add("Ayrı seri numarası: " + expected);
+        string copied = Totals(Merge([Disk(@"X:\", 7, First), Disk(@"Y:\", 7, Second)])); log.Add("Klon: " + copied);
+        Check(copied == expected && expected.Contains("aliases 2 issues 0 unverified 0 files 10"), "A copied disk gives the same totals as an unrelated disk with the same content, without a warning");
+        string three = Totals(Merge([Disk(@"X:\", 7, First), Disk(@"Y:\", 7, Second), Disk(@"Z:\", 9, Guid.Parse("aa0ed7fd-6d5e-4d0c-9d5c-3a5f2f1f7a11"))]));
+        Check(three.Contains("aliases 3 issues 0 unverified 0 files 15"), "A third disk with a serial of its own does not change that");
+    }
+
+    // Two selected folders of one volume, for example C:\A and C:\B.
+    static (string, uint, Guid?, FileObservation[], FileObservation[])[] Shared(Guid? first, Guid? second) => [
+        (@"C:\A", 7, first, [Observed("ad", 5000, 201, true, 7), Observed("tek", 1000, 202, volume: 7)], []),
+        (@"C:\B", 7, second, [Observed("takma", 5000, 201, true, 7)], [Observed("başka", 2000, 203, volume: 7)])];
+    static void SameVolume()
+    {
+        var merged = Merge(Shared(First, First));
+        Check(merged.HardLinkAliases == 1 && merged.Root.AllocatedBytes == 3 * 4096 && merged.Root.LogicalBytes == 13_000 && merged.IssueCount == 0, "Hard links between two selected folders of one volume are counted once");
+        Check(merged.Files.Count(file => file.HardLinked) == 2, "Both names are marked as shared");
+        var moved = Merge([(@"C:\A", 7, First, [Observed("eski", 5000, 301, volume: 7)], []), (@"C:\B", 7, First, [Observed("yeni", 5000, 301, volume: 7)], [])]);
+        Check(moved.Root.FileCount == 1 && moved.IssueCount == 1, "A file that moved from one selected folder to the other is still counted once");
+    }
+
+    static void UnknownVolume()
+    {
+        string today = Totals(Merge(Shared(First, First)));
+        foreach (var (first, second) in new (Guid?, Guid?)[] { (null, null), (First, null), (null, First) })
+            Check(Totals(Merge(Shared(first, second), 0)) == today, $"Without a readable GUID the serial number decides as before ({(first == null ? "-" : "GUID")}, {(second == null ? "-" : "GUID")})");
+    }
+
+    // Refreshing one folder of a copied disk: the plan, the fresh measurement and the rebuilt result.
+    static void CopiedDiskRefresh()
+    {
+        RefreshRoot[] Live(ScanResult scan) => scan.RootPaths.Select(path => new RefreshRoot(path, 7, 10, scan.RootVolumeIds![path])).ToArray();
+        var old = Merge([Disk(@"X:\", 7, First), Disk(@"Y:\", 7, Second)]);
+        Check(old.RefreshIndex is { Captured: true, HasUncertainty: false }, "The result with a copied disk has a complete index");
+        foreach (int disk in new[] { 0, 1 })
+        {
+            // Without the pair of hard links, which goes through both folders and would ask for a full scan on any disk.
+            var plain = Merge([(@"X:\", 7, First, [Observed("1", 1000, 101, volume: 7)], [Observed("4", 4000, 104, volume: 7)]), (@"Y:\", 7, Second, [Observed("1", 1000, 101, volume: 7)], [Observed("4", 4000, 104, volume: 7)])]);
+            var selected = plain.Root.Children[disk].Children[1]; var live = Live(plain); var limits = new RefreshMemoryLimits(Budget, 4 * Budget, 64 * 1024);
+            var plan = RefreshPlanner.Evaluate(plain, selected, live, limits); Check(plan is { Action: RefreshAction.MeasureSelected }, $"The same IDs on the other disk do not ask for a full scan (disk {disk + 1}: {plan.Reason})");
+            var root = new FolderEntry(selected.Path, null) { ObservedId = 30 }; var fresh = Fixture.Seal(root, [(root, Observed("4", 4500, 104, volume: 7)), (root, Observed("5", 500, 105, volume: 7))], [], Budget, 7, disk == 0 ? First : Second);
+            plan = RefreshPlanner.Evaluate(plain, selected, live, limits, fresh.RefreshIndex); Check(plan is { Action: RefreshAction.MergeSelected }, $"Neither does the new measurement (disk {disk + 1}: {plan.Reason})");
+            var next = RefreshRebuild.Build(plain, fresh, plan, live, 100, RefreshRebuild.DefaultScratchBudget, DateTimeOffset.UtcNow, default); var changed = next.Root.Children[disk]; var other = next.Root.Children[1 - disk];
+            Check(changed.FileCount == 3 && changed.LogicalBytes == 6000 && other.FileCount == 2 && other.LogicalBytes == 5000 && next.Root.AllocatedBytes == 5 * 4096 && next.HardLinkAliases == 0 && next.IssueCount == 0, $"The rebuilt result has both disks in full (disk {disk + 1})");
+            Check(next.RefreshIndex is { Captured: true } && RefreshPlanner.Evaluate(next, next.Root.Children[1 - disk].Children[0], live, limits).Action == RefreshAction.MeasureSelected, $"The next folder can be refreshed as well (disk {disk + 1})");
+        }
+        var sharedOld = Merge(Shared(First, First)); var target = sharedOld.Root.Children[0].Children[0];
+        Check(RefreshPlanner.Evaluate(sharedOld, target, Live(sharedOld), Fixture.Limits) is { Action: RefreshAction.MeasureScope, Reason: RefreshReason.SharedOutside }, "A hard link into the other selected folder of the same volume still asks for a full scan");
+    }
+
+    // The same on a real NTFS volume, whose GUID can be read.
+    static void RealSameVolume(string fixtures)
+    {
+        string a = Directory.CreateDirectory(Path.Combine(fixtures, "iki-kök", "A", "alt")).Parent!.FullName, b = Directory.CreateDirectory(Path.Combine(fixtures, "iki-kök", "B")).FullName;
+        File.WriteAllBytes(Path.Combine(a, "alt", "ad.bin"), new byte[20_000]); File.WriteAllBytes(Path.Combine(b, "tek.bin"), new byte[9_000]);
+        if (!CreateHardLinkW(Path.Combine(b, "takma.bin"), Path.Combine(a, "alt", "ad.bin"), 0)) throw new System.ComponentModel.Win32Exception();
+        var scan = VerifiedScan.Scan([a, b], null, default, 10, 2, null, 4 * Budget); long one = scan.Files.First(file => file.Name == "ad.bin").Allocated!.Value, single = scan.Files.First(file => file.Name == "tek.bin").Allocated!.Value;
+        Check(scan.RootVolumeIds!.Values.Distinct().Count() == 1 && scan.HardLinkAliases == 1 && scan.Root.AllocatedBytes == one + single && scan.Root.FileCount == 3 && scan.IssueCount == 0, "Real hard links between two selected folders are counted once");
+        using var refresh = RefreshExecution.Prepare(scan, scan.Root.Children[0].Children[0], 10, 2, new RefreshMemoryLimits(4 * Budget, 16 * Budget, 64 * 1024));
+        Check(refresh is { Action: RefreshAction.MeasureScope, Reason: RefreshReason.SharedOutside } && refresh.ValidateForCommit().Root.AllocatedBytes == one + single, "Refreshing one of them measures everything and keeps the total");
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateHardLinkW(string alias, string original, nint security);
 
     static void Execution()
     {

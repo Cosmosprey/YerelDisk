@@ -56,8 +56,6 @@ internal sealed class RefreshPlan
 internal static class RefreshPlanner
 {
     const long MinimumFreshBudget=64*1024, SortReserve=4096;
-    readonly record struct FileId(uint Volume,ulong Id):IComparable<FileId>
-    { public int CompareTo(FileId other){int c=Volume.CompareTo(other.Volume);return c!=0?c:Id.CompareTo(other.Id);} }
 
     internal static RefreshPlan Evaluate(ScanResult previous,FolderEntry selected,IReadOnlyList<RefreshRoot> verifiedRoots,
         RefreshMemoryLimits? limits=null,RefreshIndex? fresh=null,CancellationToken token=default)
@@ -140,20 +138,23 @@ internal static class RefreshPlanner
         if(idBytes>limits.IdentityBytes || idCount>int.MaxValue)return Full(RefreshReason.IdentityBudget);
         try
         {
-            var ids=idCount==0?Array.Empty<FileId>():new FileId[(int)idCount];int pos=0;
+            // The selected folder has one volume. Files of a copied disk have the same IDs without being shared.
+            var copyOf=FileKey.CopyLookup(indexRoots);uint own=copyOf(selected.Path);
+            var ids=idCount==0?Array.Empty<FileKey>():new FileKey[(int)idCount];int pos=0;
             foreach(var item in Entries(index))
             {
                 if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);
-                if(Below(item.Owner.Data.Path,selected.Path))ids[pos++]=new(item.File.Volume,item.File.Id);
+                if(Below(item.Owner.Data.Path,selected.Path))ids[pos++]=new(item.File.Volume,own,item.File.Id);
             }
             if(fresh!=null)foreach(var file in fresh.Files)
-            {if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);ids[pos++]=new(file.Volume,file.Id);}
+            {if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);ids[pos++]=new(file.Volume,own,file.Id);}
             if(pos!=ids.Length)return Full(RefreshReason.IndexMismatch);
-            Array.Sort(ids);
+            Array.Sort(ids);int folder=-1;uint copy=0;
             foreach(var item in Entries(index))
             {
                 if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);
-                if(!Below(item.Owner.Data.Path,selected.Path)&&Array.BinarySearch(ids,new FileId(item.File.Volume,item.File.Id))>=0)return Full(RefreshReason.SharedOutside);
+                if(item.Owner.Number!=folder){folder=item.Owner.Number;copy=copyOf(item.Owner.Data.Path);}
+                if(!Below(item.Owner.Data.Path,selected.Path)&&Array.BinarySearch(ids,new FileKey(item.File.Volume,copy,item.File.Id))>=0)return Full(RefreshReason.SharedOutside);
             }
             if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);
             return Result(fresh==null?RefreshAction.MeasureSelected:RefreshAction.MergeSelected,

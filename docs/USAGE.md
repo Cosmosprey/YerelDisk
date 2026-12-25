@@ -112,6 +112,10 @@ an index accounting budget, not a process-RAM limit.
   among such files are not recognized: each name adds the allocated space again, and the
   files count as incomplete measurements. A folder refresh measures the whole scope there.
   This was tested with simulated IDs, not on a real ReFS volume.
+- A disk copied sector by sector has the serial number and the file IDs of the original.
+  Both can be scanned together: their volume GUIDs tell them apart. If Windows does not
+  return the GUID of one of them, equal files still count only once and the earlier disk
+  shows warnings and too small a total. This was tested with simulated disks only.
 - Exclusions ignore letter case. Inside Windows case-sensitive folders (for example WSL
   style) a sibling that differs only by case is excluded too; check the totals there.
 - Very deep folder trees (hundreds of levels) scan slowly; time grows roughly with the

@@ -187,18 +187,20 @@ internal static class VerifiedScan
             single.VerificationHistory.AddRange(states[0].History);
             return single;
         }
-        var seenLinks = new Dictionary<(uint Volume, ulong Id), LinkAllocation>(
+        var seenLinks = new Dictionary<FileKey, LinkAllocation>(
             IdentityCapacity.ForRoots(states.Select(state => state.Result!)));
+        uint[] copies = FileKey.CopyNumbers(states.Select(state => (state.Identity.Volume, state.VolumeId)).ToArray());
         var sharedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var stalePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var refill = new HashSet<ScanResult>();
-        foreach (var state in states)
+        foreach (var (state, copy) in states.Zip(copies))
         {
             var part = state.Result!;
             foreach (var link in part.PhysicalLinks)
             {
-                if (seenLinks.TryAdd(link.Key, link.Value)) continue;
-                var first = seenLinks[link.Key];
+                var key = link.Key with { Copy = copy };
+                if (seenLinks.TryAdd(key, link.Value)) continue;
+                var first = seenLinks[key];
                 // Claude 1.9.1: roots are measured one after another. A file with one link at both
                 // observations was moved after the earlier root finished; that observation is stale.
                 // Remove it from the earlier root's totals and list, and mark that folder unverified.
@@ -215,7 +217,7 @@ internal static class VerifiedScan
                     }
                     earlier.UnverifiedPaths.Add(first.Owner.Path);
                     AddIssue(earlier, stale, L.T("Ölçüm doğrulanamadı: bu dosya kökün taranmasından sonra başka bir seçili köke taşınmış görünüyor; bu konum toplamdan çıkarıldı."));
-                    seenLinks[link.Key] = link.Value;
+                    seenLinks[key] = link.Value;
                     continue;
                 }
                 if (first.Name != null) sharedPaths.Add(Path.Combine(first.Owner.Path, first.Name));

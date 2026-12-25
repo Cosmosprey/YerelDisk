@@ -76,7 +76,7 @@ internal sealed class ScanResult(FolderEntry root)
     // Gemini 1.31.1: true when the user chose single-pass fast scan (directory re-verification skipped).
     public bool VerificationSkipped;
     internal bool NeedsRetry;
-    internal Dictionary<(uint Volume, ulong Id), LinkAllocation> PhysicalLinks { get; } = [];
+    internal Dictionary<FileKey, LinkAllocation> PhysicalLinks { get; } = [];
     internal IEnumerable<(FolderEntry Owner, FileObservation File)>? FileCandidates;
     internal ObservedFileEvidence? ObservedEvidence;
     internal RefreshIndex? RefreshIndex;
