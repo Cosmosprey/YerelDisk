@@ -11,6 +11,9 @@
   <SolidColorBrush x:Key="SideMuted" Color="#A4B1CE" />
   <SolidColorBrush x:Key="WarningSurface" Color="#FFF4DE" />
   <SolidColorBrush x:Key="WarningLine" Color="#EBD6AA" />
+  <SolidColorBrush x:Key="ErrorSurface" Color="#FDE8E8" />
+  <SolidColorBrush x:Key="ErrorLine" Color="#C8373B" />
+  <SolidColorBrush x:Key="ErrorInk" Color="#A61B22" />
   <BooleanToVisibilityConverter x:Key="Visible" />
   <local:CellTextConverter x:Key="Cell" />
   <local:MeasurementContextConverter x:Key="MeasurementTime" />

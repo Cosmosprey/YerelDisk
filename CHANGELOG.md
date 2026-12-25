@@ -55,6 +55,9 @@
 - **CSV report:** the window now says that the report was saved, with the time and the file name; it said nothing before. While a
   report is being saved, the button is off. A new attempt removes the error of the last one, which stayed on the screen even
   after a report was saved. Closing the window at the moment when a report was finished could crash the application.
+- **Error box:** an error had the colour of a selected row and looked less serious than the ordinary notice below it. It now has a
+  heading, a thick edge, colours of its own in both themes and a *Close* button. Opening a location and copying a path remove
+  the last error as well. In the smallest window the scope notice is shortened meanwhile, so that the list keeps two rows.
 - A CSV report that cannot be saved is explained in the interface language, with the same texts as in the comparison window; the
   message was always English (`Access to the path is denied.`).
 - **Scan scope:** a path that was typed but not added is no longer dropped without a word. *Use this scope* adds it to the list

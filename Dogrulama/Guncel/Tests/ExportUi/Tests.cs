@@ -2,9 +2,13 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using YerelDisk;
 using YerelDisk.Presentation;
@@ -29,7 +33,7 @@ internal static class ExportUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<View, Task> test in new Func<View, Task>[] { ErrorText, SavedReport, WhileSaving, ErrorThenSuccess, NoticeLifetime, CloseWhileSaving })
+            foreach (Func<View, Task> test in new Func<View, Task>[] { ErrorText, SavedReport, WhileSaving, ErrorThenSuccess, NoticeLifetime, CloseWhileSaving, ErrorBox, ErrorBoxByKeyboard, SmallWindow })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { L.Use("tr"); using var view = await View.Open(); await test(view); }
@@ -110,6 +114,75 @@ internal static class ExportUiTests
         Check(closed && File.Exists(target) && !Directory.EnumerateFiles(fixtures, "*.tmp").Any(), "The window closes by itself after the report was saved");
     }
 
+    // The error has to be told from the ordinary scope notice below it, also by somebody who does not see the colours.
+    static async Task ErrorBox(View v)
+    {
+        await v.Window.ExportAsync(Path.Combine(fixtures, "yok", "rapor.csv"));
+        foreach (bool dark in new[] { false, true })
+        {
+            v.Window.SetTheme(dark); await Idle(); string theme = dark ? "dark" : "light"; var box = v.ErrorBox; var notice = v.Window.ScopeNoticeCard;
+            var texts = View.Descendants<TextBlock>(box).Where(text => text.IsVisible && text.Text != "Kapat").ToArray();
+            Check(texts[0].Text == "Hata" && texts[0].FontWeight.ToOpenTypeWeight() >= 600 && texts[0].TranslatePoint(new Point(), box).X < texts[1].TranslatePoint(new Point(), box).X && View.Descendants<Button>(box).Single().Content is "Kapat", $"The box has a heading and a close button ({theme})");
+            Check(notice.IsVisible && box.BorderThickness != notice.BorderThickness, $"Its shape differs from the scope notice, not only its colour ({theme})");
+            Color surface = Of(box.Background); Color[] others = [Of(notice.Background), Of(Application.Current.Resources["Selection"]), Of(Application.Current.Resources["Surface"])];
+            Check(others.All(other => Distance(surface, other) > 12), $"Its colour is neither that of the notice nor that of a selected row ({theme})");
+            double heading = Contrast(Of(texts[0].Foreground), surface), message = Contrast(Of(texts.Single(text => text.Text == v.Model.Error).Foreground), surface);
+            log.Add($"Karşıtlık ({theme}): başlık {heading:N1}, metin {message:N1}, kenar {Contrast(Of(box.BorderBrush), surface):N1}");
+            Check(heading >= 4.5 && message >= 4.5 && Contrast(Of(box.BorderBrush), surface) >= 3, $"Heading, message and edge are readable ({theme})");
+        }
+        View.Descendants<Button>(v.ErrorBox).Single().RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await Idle();
+        Check(!v.Model.HasError && !v.Texts().Contains("Hata") && v.Window.ScopeNoticeCard.IsVisible, "The button closes the error and nothing else");
+    }
+    static Color Of(object brush) => ((SolidColorBrush)brush).Color;
+    static double Distance(Color a, Color b) => Math.Sqrt(Math.Pow(a.R - b.R, 2) + Math.Pow(a.G - b.G, 2) + Math.Pow(a.B - b.B, 2));
+    static double Contrast(Color a, Color b)
+    {
+        static double Light(Color c) { double Part(byte v) { double s = v / 255.0; return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); } return 0.2126 * Part(c.R) + 0.7152 * Part(c.G) + 0.0722 * Part(c.B); }
+        double x = Light(a) + 0.05, y = Light(b) + 0.05; return x > y ? x / y : y / x;
+    }
+
+    static async Task ErrorBoxByKeyboard(View v)
+    {
+        await v.Window.ExportAsync(Path.Combine(fixtures, "yok", "rapor.csv")); await Idle();
+        var close = View.Descendants<Button>(v.ErrorBox).Single(); Keyboard.Focus(close); await Idle();
+        Check(close.IsKeyboardFocused && AutomationProperties.GetName(close) == "Hatayı kapat", "The close button can be reached with the keyboard and says what it closes");
+        close.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); await Idle();
+        Check(!v.Model.HasError && Keyboard.FocusedElement is Control { IsVisible: true, IsEnabled: true } next && next is not Window, "The focus goes on to the next control instead of getting lost");
+    }
+
+    // The smallest window with a long error, the scope notice and the metrics above the list.
+    static async Task SmallWindow(View v)
+    {
+        string target = Path.Combine(fixtures, "küçük.csv"); File.WriteAllText(target, "eski"); v.Window.Close();
+        foreach (string language in new[] { "tr", "en" })
+        {
+            L.Use(language); using var small = await View.Open(940, 680);
+            double before = small.Rows();
+            using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)) await small.Window.ExportAsync(target);
+            foreach (bool dark in new[] { false, true })
+            {
+                small.Window.SetTheme(dark); await Idle(); small.Window.UpdateLayout(); string label = $"{language}, {(dark ? "dark" : "light")}";
+                var content = (FrameworkElement)small.Window.Content; var box = small.ErrorBox; var close = View.Descendants<Button>(box).Single();
+                Rect Place(FrameworkElement element) => element.TransformToAncestor(content).TransformBounds(new Rect(element.RenderSize));
+                var message = View.Descendants<TextBlock>(box).Single(text => text.Text == small.Model.Error); double lines = message.ActualHeight / 17.3;
+                log.Add($"{small.Window.ActualWidth:N0}x{small.Window.ActualHeight:N0} {label}: hatadan önce {before:N1}, hata varken {small.Rows():N1} satır; kutu {box.ActualHeight:N0} px, metin {lines:N1} satır");
+                Screenshot(small.Window, $"error-940-{language}-{(dark ? "dark" : "light")}");
+                Check(Place(box).Contains(Place(message)) && Place(box).Contains(Place(close)) && !Place(message).IntersectsWith(Place(close)) && Place(box).Right <= content.ActualWidth, $"Message and close button fit into the box ({label})");
+                Check(small.Rows() >= 2, $"The list keeps two rows below the error ({label})");
+            }
+            await small.Window.ExportAsync(Path.Combine(fixtures, "küçük-tamam.csv")); await Idle(); var notice = small.Window.ReportNoticeText;
+            Check(notice.IsVisible && notice.ActualWidth > 100 && notice.TranslatePoint(new Point(notice.ActualWidth, 0), (UIElement)small.Window.Content).X <= ((FrameworkElement)small.Window.Content).ActualWidth && small.Rows() == before, $"The notice of the saved report fits beside the status ({language})");
+            Screenshot(small.Window, $"saved-940-{language}");
+        }
+    }
+    static void Screenshot(Window window, string name)
+    {
+        var area = (FrameworkElement)window.Content; var dpi = VisualTreeHelper.GetDpi(area);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(area.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(area.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        var visual = new DrawingVisual(); using (var context = visual.RenderOpen()) { var all = new Rect(0, 0, area.ActualWidth, area.ActualHeight); context.DrawRectangle(window.Background, null, all); context.DrawRectangle(new VisualBrush(area) { Stretch = Stretch.Fill }, null, all); }
+        bitmap.Render(visual); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap)); using var stream = File.Create(Path.Combine(fixtures, "..", name + ".png")); png.Save(stream);
+    }
+
     sealed class View : IDisposable
     {
         internal WorkspaceViewModel Model { get; } = new(new Fake());
@@ -125,6 +198,8 @@ internal static class ExportUiTests
         public void Dispose() { Window.Close(); Model.Dispose(); }
         internal Button ExportButton => Descendants<Button>(Window).Single(button => button.Content is "CSV kaydet" or "Save CSV");
         internal string[] Texts() { Window.UpdateLayout(); return Descendants<TextBlock>(Window).Where(text => text.IsVisible && text.Text.Length > 0).Select(text => text.Text).ToArray(); }
+        internal Border ErrorBox { get { DependencyObject at = Descendants<TextBlock>(Window).First(text => text.IsVisible && text.Text == Model.Error); while (at is not Border) at = VisualTreeHelper.GetParent(at); return (Border)at; } }
+        internal double Rows() { Window.UpdateLayout(); return (Window.ResultsGrid.ActualHeight - Window.ResultsGrid.ColumnHeaderHeight) / Window.ResultsGrid.RowHeight; }
         internal TextBlock Notice(string text) => Descendants<TextBlock>(Window).Single(block => block.Text == text);
         internal static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
         {

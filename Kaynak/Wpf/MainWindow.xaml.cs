@@ -291,11 +291,13 @@ public partial class MainWindow : Window
     void OpenLocation(object sender, RoutedEventArgs e)
     {
         if (!Model.CanUseSelection || Model.SelectedPath is not { } path) return;
+        Model.ClearError();
         try { Process.Start(PresentationText.Explorer(path)); } catch (Exception ex) { Model.ShowError(ex.Message); }
     }
     void CopyPath(object sender, RoutedEventArgs e)
     {
         if (!Model.CanUseSelection || Model.SelectedPath is not { } path) return;
+        Model.ClearError();
         try { Clipboard.SetText(path); } catch (Exception ex) { Model.ShowError(ex.Message); }
     }
     void ShowDetails(object sender, RoutedEventArgs e)
@@ -313,7 +315,7 @@ public partial class MainWindow : Window
             ? new(scan, target) { Owner = this } : null;
     void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is null or nameof(WorkspaceViewModel.IsDistribution) or nameof(WorkspaceViewModel.IsTreemap) or nameof(WorkspaceViewModel.IsVisualPresentation)) FitWorkspace();
+        if (e.PropertyName is null or nameof(WorkspaceViewModel.IsDistribution) or nameof(WorkspaceViewModel.IsTreemap) or nameof(WorkspaceViewModel.IsVisualPresentation) or nameof(WorkspaceViewModel.HasError)) FitWorkspace();
         if (e.PropertyName is null or nameof(WorkspaceViewModel.Treemap) or nameof(WorkspaceViewModel.IsTreemap))
         {
             if (Model.IsTreemap) TreemapChart.UpdateModel(Model.Treemap, Model.SelectedRow);
@@ -322,6 +324,13 @@ public partial class MainWindow : Window
         if (e.PropertyName is not (null or nameof(WorkspaceViewModel.SelectedRow))) return;
         if (Model.IsTreemap) TreemapChart.UpdateSelection(Model.SelectedRow);
         if (!ReferenceEquals(lastSelection, Model.SelectedRow)) { lastSelection = Model.SelectedRow; SelectionScroll.ScrollToTop(); }
+    }
+
+    void CloseError(object sender, RoutedEventArgs e)
+    {
+        // The button disappears together with the message, so the focus goes on to what follows it.
+        if (ErrorCloseButton.IsKeyboardFocused) ErrorCloseButton.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        Model.ClearError();
     }
 
     async void Export(object sender, RoutedEventArgs e)
@@ -402,8 +411,8 @@ public partial class MainWindow : Window
     internal void SetTheme(bool useDark)
     {
         dark = useDark;
-        string[] keys = ["Canvas", "Surface", "Soft", "Ink", "Muted", "Line", "Accent", "Selection", "WarningSurface", "WarningLine"];
-        string[] colors = dark ? ["#101827", "#192437", "#202E43", "#EDF2FA", "#A9B7CC", "#314159", "#8FA7FF", "#2C3F66", "#352E24", "#6F5B35"] : ["#F3F5FA", "#FFFFFF", "#F5F7FC", "#202C45", "#64728B", "#E2E7F0", "#4263EB", "#EAF0FF", "#FFF4DE", "#EBD6AA"];
+        string[] keys = ["Canvas", "Surface", "Soft", "Ink", "Muted", "Line", "Accent", "Selection", "WarningSurface", "WarningLine", "ErrorSurface", "ErrorLine", "ErrorInk"];
+        string[] colors = dark ? ["#101827", "#192437", "#202E43", "#EDF2FA", "#A9B7CC", "#314159", "#8FA7FF", "#2C3F66", "#352E24", "#6F5B35", "#40222A", "#D9666F", "#FFB3B8"] : ["#F3F5FA", "#FFFFFF", "#F5F7FC", "#202C45", "#64728B", "#E2E7F0", "#4263EB", "#EAF0FF", "#FFF4DE", "#EBD6AA", "#FDE8E8", "#C8373B", "#A61B22"];
         for (int i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
         TreemapChart?.SetTheme(dark);
     }
@@ -432,7 +441,7 @@ public partial class MainWindow : Window
         VersionCard.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         bool compactReview = compact && Model.IsReview;
         ResultsPathRow.Visibility = compactReview ? Visibility.Collapsed : Visibility.Visible;
-        ScopeNoticeCard.Tag = compact && (Model.IsReview || Model.HasMixedMeasurements);
+        ScopeNoticeCard.Tag = compact && (Model.IsReview || Model.HasMixedMeasurements || Model.HasError);
         PageHeader.Tag = compact;
         bool compactChart = compact && Model.IsVisualPresentation || compactReview;
         ScopeCard.Padding = compactReview ? new Thickness(14, 4, 14, 4) : compactChart ? new Thickness(14, 7, 14, 7) : new Thickness(16, 12, 16, 12);
