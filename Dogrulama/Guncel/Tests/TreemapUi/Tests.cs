@@ -113,6 +113,7 @@ internal static class TreemapUiTests
             "No-op UpdateModel preserves existing tile Border controls without tearing down focus");
 
         await ScreenReader(model, window, fake);
+        DrawnAreas(window, model);
 
         // TR -> EN -> TR language switch while in Treemap mode (NO manual RefreshAsync needed!)
         Check(model.LogicalSize.Contains(','), "Turkish metric size uses comma decimal separator before switch");
@@ -142,6 +143,27 @@ internal static class TreemapUiTests
         PresentationTraceSources.DataBindingSource.Flush();
         Check(errors.ToString().Length == 0, "No WPF binding errors across Treemap themes, sizes, navigation and language switches");
         back.Close();
+    }
+
+    // What is really drawn, also for folders with an unknown size: it stays within the gap between the tiles.
+    static void DrawnAreas(MainWindow window, WorkspaceViewModel model)
+    {
+        var chart = window.TreemapChart; var random = new Random(20261225); int drawn = 0, unseen = 0; double narrower = 0, wider = 0, worst = 0;
+        for (int tree = 0; tree < 60; tree++)
+        {
+            var folder = new FolderEntry(@"C:\random", null);
+            for (int i = random.Next(1, 60); i > 0; i--) { long bytes = (long)Math.Pow(10, random.NextDouble() * 9); folder.LogicalBytes += bytes; folder.Children.Add(new(folder.Path + @"\folder-" + i, folder) { LogicalBytes = bytes, Measurement = random.Next(4) == 0 ? MeasurementState.Unknown : MeasurementState.Measured }); }
+            var map = TreemapModel.Create(new(folder), folder, folder.Children.ToArray<object>(), false, CancellationToken.None); chart.UpdateModel(map, null); chart.UpdateLayout();
+            double width = chart.MapCanvas.ActualWidth, height = chart.MapCanvas.ActualHeight; var borders = chart.MapCanvas.Children.OfType<Border>().ToDictionary(border => (TreemapTile)border.Tag);
+            foreach (var tile in chart.CurrentTiles)
+            {
+                double share = tile.Segment.Share!.Value; worst = Math.Max(worst, Math.Abs(tile.Rect.Area / (width * height) - share)); if (ReferenceEquals(tile.Segment, map.Unseen)) unseen++;
+                if (!borders.TryGetValue(tile, out var border)) { if (tile.Rect.Width >= .5 && tile.Rect.Height >= .5) throw new Exception($"Not drawn: {tile}"); continue; }
+                drawn++; foreach (double less in new[] { tile.Rect.Width - border.Width, tile.Rect.Height - border.Height }) { narrower = Math.Max(narrower, less); wider = Math.Max(wider, -less); }
+            }
+        }
+        Check(drawn > 500 && unseen > 30 && worst < 1e-6 && narrower <= 3 + 1e-6 && wider <= .5 + 1e-6, $"In 60 random folders the tiles cover their percentages; each is drawn at most 3 units smaller for the gap ({narrower:F1}) and at most half a unit larger to stay visible ({wider:F2})");
+        chart.UpdateModel(model.Treemap, model.SelectedRow); chart.UpdateLayout();
     }
 
     // The tiles as Windows finds them from the window. A name on an element that Windows does not see helps nobody.

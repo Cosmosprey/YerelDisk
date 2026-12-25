@@ -12,6 +12,10 @@ internal sealed record TreemapTile(DistributionSegment Segment, TreemapRect Rect
 internal sealed record TreemapModel(string Caption, string Notice, IReadOnlyList<DistributionSegment> Segments)
 {
     internal const int FolderLimit = 48;
+    // What was seen in the folders whose size is not known. The percentages refer to a total that includes it, so without an area of its
+    // own every other tile would cover more than it says. It is not one of the folders and not part of Segments.
+    internal DistributionSegment? Unseen { get; init; }
+    internal IReadOnlyList<DistributionSegment> Tiles => Unseen == null ? Segments : [.. Segments, Unseen];
     static TreemapModel? emptyTurkish, emptyEnglish;
     internal static TreemapModel Empty => L.Language == "en"
         ? emptyEnglish ??= new(L.T("Bir klasörü taradıktan sonra kutu haritasını açabilirsiniz."), "", [])
@@ -22,14 +26,14 @@ internal sealed record TreemapModel(string Caption, string Notice, IReadOnlyList
     {
         var largest = new List<FolderEntry>(FolderLimit + 1);
         decimal allBytes = 0, knownBytes = 0, unknownBytes = 0, matchingBytes = 0;
-        int unknown = 0, zero = 0, matchingPositive = 0, allPositive = 0, index = 0;
+        int unknown = 0, unknownSeen = 0, zero = 0, matchingPositive = 0, allPositive = 0, index = 0;
         bool invalid = folder.LogicalBytes < 0;
         foreach (var child in folder.Children)
         {
             if ((index++ & 1023) == 0) token.ThrowIfCancellationRequested();
             if (child.LogicalBytes < 0) { invalid = true; continue; }
             allBytes += child.LogicalBytes;
-            if (child.Measurement == MeasurementState.Unknown) { unknown++; unknownBytes += child.LogicalBytes; continue; }
+            if (child.Measurement == MeasurementState.Unknown) { unknown++; unknownBytes += child.LogicalBytes; if (child.LogicalBytes > 0) unknownSeen++; continue; }
             knownBytes += child.LogicalBytes;
             if (child.LogicalBytes == 0) zero++; else allPositive++;
         }
@@ -68,19 +72,22 @@ internal sealed record TreemapModel(string Caption, string Notice, IReadOnlyList
         if (!invalid && folder.Measurement != MeasurementState.Unknown)
             Group(L.T("Bu klasördeki dosyalar ve kendi ek akışları"), folder.LogicalBytes - allBytes,
                 L.T("Alt klasörlere ait olmayan taranmış veri; ayrı bir klasör değildir."), DistributionGroup.Direct);
+        var unseen = sharesKnown && unknownBytes > 0 && unknownBytes <= long.MaxValue
+            ? new DistributionSegment(L.F("Ölçülemeyen klasörlerde görülen kısım ({0:N0})", unknownSeen), (long)unknownBytes, Share((long)unknownBytes),
+                L.T("Bu klasörlerin tamamı ölçülemedi; gerçek boyutları daha büyük olabilir."), DistributionGroup.Unseen) : null;
         string caption = folder.Measurement == MeasurementState.Unknown ? L.T("Seçili klasörün toplam boyutu bilinmiyor; paylar gösterilmez.")
             : L.F("{0} · {1}. Alanlar seçili klasörün taranan mantıksal toplamına göredir.", RowValues.Text(folder, "Size"), RowValues.MeasurementOf(folder));
-        string notice = L.F("En büyük {0} eşleşen alt klasör kutu olarak gösterilir. {1:N0} klasörün boyutu bilinmiyor; {2:N0} klasör 0 bayt ölçüldü. Bunlara kutu çizilmez. ", FolderLimit, unknown, zero)
-            + (unknownBytes > 0 ? L.T("Bilinmeyen klasörlerden kalan kısmi gözlemler toplamda bulunabilir; bunlar doğrudan dosyalara atanmaz ve kutuları çizilmez. ") : "")
+        string notice = L.F("En büyük {0} eşleşen alt klasör kutu olarak gösterilir. {1:N0} klasörün boyutu bilinmiyor; {2:N0} klasör 0 bayt ölçüldü. Bunlara ayrı kutu çizilmez. ", FolderLimit, unknown, zero)
+            + (unseen != null ? L.T("Bilinmeyen klasörlerden kalan kısmi gözlemler toplamın içindedir; doğrudan dosyalara atanmaz, tek bir gri kutuda birlikte gösterilir. ") : "")
             + (filtered ? L.T("Arama yalnız eşleşen klasörleri ayırır; arama dışı toplam ayrı gruptadır. ") : "")
             + (folder.Measurement != MeasurementState.Measured || scan.Cancelled || scan.Failed || scan.ScopeChanged || scan.NeedsRetry || scan.VerificationSkipped
                 ? L.T("Kısmi / son gözlemler içerir; güncellik ve eksiksizlik doğrulanmış sayılmaz. ") : "")
             + (folder.ExcludedSubtrees > 0 ? L.F("{0:N0} yol hariç tutuldu; toplamlar ve paylar bunları içermez. ", folder.ExcludedSubtrees) : "")
             + (invalid ? L.T("Toplamlar arasında tutarsızlık var; paylar ve doğrudan veri farkı gösterilmez. ") : "")
             + L.T("Silerek kazanılacak alanı göstermez. CSV, filtrelenmiş klasör tablosunun tüm satırlarını kaydeder; kutu grupları CSV satırı değildir.");
-        if (segments.Count == 0) notice = L.T("Kutu haritasında gösterilebilen pozitif boyut yok. Bu, bilinmeyen veya hariç tutulan alanların boş olduğunu kanıtlamaz. ") + notice;
+        if (segments.Count == 0 && unseen == null) notice = L.T("Kutu haritasında gösterilebilen pozitif boyut yok. Bu, bilinmeyen veya hariç tutulan alanların boş olduğunu kanıtlamaz. ") + notice;
         token.ThrowIfCancellationRequested();
-        return new(caption, notice, segments);
+        return new(caption, notice, segments) { Unseen = unseen };
     }
 }
 

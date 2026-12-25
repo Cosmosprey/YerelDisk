@@ -1,6 +1,6 @@
 namespace YerelDisk.Presentation;
 
-internal enum DistributionGroup { Folder, Remaining, FilteredOut, Direct }
+internal enum DistributionGroup { Folder, Remaining, FilteredOut, Direct, Unseen }
 internal sealed record DistributionSegment(string Title, long Bytes, double? Share, string Note,
     DistributionGroup Group, FolderEntry? Folder = null, bool CanEnter = false)
 {

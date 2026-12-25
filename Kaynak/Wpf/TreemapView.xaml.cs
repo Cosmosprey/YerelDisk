@@ -84,7 +84,7 @@ public partial class TreemapView : UserControl
     {
         double width = MapCanvas.ActualWidth;
         double height = MapCanvas.ActualHeight;
-        if (width <= 1 || height <= 1 || model.Segments.Count == 0)
+        if (width <= 1 || height <= 1 || model.Tiles.Count == 0)
         {
             if (MapCanvas.Children.Count > 0 || CurrentTiles.Count > 0)
             {
@@ -104,12 +104,14 @@ public partial class TreemapView : UserControl
         var focused = MapCanvas.IsKeyboardFocusWithin && Keyboard.FocusedElement is Border { Tag: TreemapTile old } ? old.Segment.Folder : null;
         MapCanvas.Children.Clear();
         renderedModel = model; renderedWidth = width; renderedHeight = height; renderedDark = dark;
-        var tiles = TreemapLayout.Arrange(model.Segments, width, height);
+        var tiles = TreemapLayout.Arrange(model.Tiles, width, height);
         CurrentTiles = tiles;
         var accent = TryFindResource("Accent") as Brush ?? Brushes.RoyalBlue;
         var ink = dark ? DarkInk : LightInk;
         var subtle = dark ? DarkSubtle : LightSubtle;
 
+        // The areas are exact. What is drawn differs from them by the gap, at most 3 units in each direction, and a tile between half a unit
+        // and one unit is drawn one unit wide. Below that nothing would be left to see, and the table lists the folder anyway.
         foreach (var tile in tiles)
         {
             var rect = tile.Rect;

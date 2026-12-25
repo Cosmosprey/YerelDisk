@@ -5,7 +5,8 @@
 ### Views
 
 - **Treemap** next to Table and Distribution in the Folders view: up to 48 of the largest matching subfolders as
-  proportional tiles, plus grouped tiles for the rest. Click selects, double-click or Enter opens. Unknown and
+  proportional tiles, plus grouped tiles for the rest. Click selects, double-click or Enter opens. The area of a
+  tile is the percentage that it shows. What was seen of folders whose size is unknown has one grey tile of its own;
   excluded areas are described in text and never drawn as empty space.
 
 ### Scan

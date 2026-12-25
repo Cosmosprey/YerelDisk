@@ -52,6 +52,19 @@ internal static class TreemapTests
         return Math.Abs(sumArea - width * height) <= Math.Max(1.0, width * height * 1e-4);
     }
 
+    static (ScanResult Scan, FolderEntry Folder, object[] Visible, bool Filtered) RandomTree(Random random)
+    {
+        var folder = new FolderEntry(@"C:\random", null); int count = random.Next(1, 90);
+        for (int i = 0; i < count; i++)
+        {
+            // From a few bytes to many gigabytes, as on a disk.
+            long bytes = random.Next(12) == 0 ? 0 : (long)Math.Pow(10, random.NextDouble() * 11); var state = random.Next(6) switch { 0 => MeasurementState.Unknown, 1 => MeasurementState.Partial, 2 => MeasurementState.Previous, _ => MeasurementState.Measured };
+            folder.Children.Add(new(folder.Path + @"\folder-" + i, folder) { LogicalBytes = bytes, Measurement = state }); folder.LogicalBytes += bytes;
+        }
+        folder.LogicalBytes += random.Next(3) == 0 ? 0 : (long)Math.Pow(10, random.NextDouble() * 11); if (folder.LogicalBytes == 0) folder.LogicalBytes = 1;
+        bool filtered = random.Next(3) == 0; return (new(folder), folder, folder.Children.Where(_ => !filtered || random.Next(2) == 0).ToArray<object>(), filtered);
+    }
+
     static async Task Run()
     {
         // 1. Degenerate inputs
@@ -123,6 +136,25 @@ internal static class TreemapTests
         Check(filteredMap.Segments.Any(s => s.Group == DistributionGroup.FilteredOut && s.Bytes == 200)
             && filteredMap.Segments.Single(s => ReferenceEquals(s.Folder, a)).Share is { } aShare && Math.Abs(aShare - 0.5) < 1e-6,
             "Filtered treemap keeps FilteredOut group and preserves the folder total as the share base");
+
+        // 7b. The area of a tile is its written percentage, whatever was measured, unknown, filtered out or directly in the folder
+        var random = new Random(20261225); int compared = 0, withUnknown = 0; double worst = 0;
+        for (int tree = 0; tree < 400; tree++)
+        {
+            var (treeScan, folder, visible, filtered) = RandomTree(random); var map = TreemapModel.Create(treeScan, folder, visible, filtered, CancellationToken.None);
+            double w = random.Next(150, 1800), h = random.Next(120, 1000); var laid = TreemapLayout.Arrange(map.Tiles, w, h);
+            if (laid.Count != map.Tiles.Count || (laid.Count > 0 && !GeometryValid(laid, w, h, out _))) throw new Exception("Random tree without a valid layout: " + tree);
+            foreach (var tile in laid)
+            {
+                double area = tile.Rect.Area / (w * h) * 100, share = tile.Segment.Share!.Value * 100; worst = Math.Max(worst, Math.Abs(area - share)); compared++;
+                string label = tile.Segment.ShareLabel; double written = double.Parse(label.Trim('<', '>', ' ', '%'), CultureInfo.GetCultureInfo("tr-TR")); bool fits = label[0] switch { '<' => area < .1 + 1e-6, '>' => area > 99.9 - 1e-6, _ => Math.Abs(area - written) <= .05 + 1e-6 };
+                if (!fits) throw new Exception($"Tree {tree}: {tile.Segment.Title} says {label} and covers {area:F2} percent of the map");
+            }
+            if (folder.Children.Any(child => child.Measurement == MeasurementState.Unknown && child.LogicalBytes > 0)) withUnknown++;
+        }
+        Check(compared > 5000 && withUnknown > 100 && worst < 1e-6, "In 400 random folders every tile covers the percentage that it shows");
+        Check(!fullMap.Segments.Any(s => s.Title.Contains("görülen kısım")) && fullMap.Tiles.Count == 4 && fullMap.Tiles[^1] is { Bytes: 50, Folder: null, CanEnter: false, ShareLabel: "%5,0" } rest && rest.Title.Contains("(1)") && rest.ToolTip.Contains("daha büyük olabilir"),
+            "What was seen in folders of unknown size has one tile of its own, which is no folder and says that they may be larger");
 
         // 8. Unknown root & inconsistent totals
         var unkRoot = new FolderEntry(@"C:\unk", null) { Measurement = MeasurementState.Unknown };
