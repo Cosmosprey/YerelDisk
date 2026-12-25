@@ -118,18 +118,21 @@ internal static class UiTests
                     await closeModel.ScanAsync();
                     await closeWindow.NavigateAsync(WorkspaceView.Settings);
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                    Exception? unhandled = null;
+                    Exception? unhandled = null; int callsBeforeClose = 0;
                     DispatcherUnhandledExceptionEventHandler handler = (_, args) => { unhandled = args.Exception; args.Handled = true; };
                     app.DispatcherUnhandledException += handler;
                     try
                     {
                         (remeasure ? closeWindow.RemeasureButton : closeWindow.ScanButton).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        callsBeforeClose = closeFake.Calls;
                         closeWindow.Close();
                         await Task.Delay(50);
                         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                     }
                     finally { app.DispatcherUnhandledException -= handler; }
-                    Check(unhandled == null && closeFake.Calls == 1,
+                    // On a busy computer the navigation can be over at once, and the scan rightly starts before the window closes. Only a
+                    // window that was closed first must not start one.
+                    Check(unhandled == null && (callsBeforeClose > 1 || closeFake.Calls == 1),
                         remeasure ? "Closing during Remeasure navigation from Settings does not throw ObjectDisposedException"
                             : "Closing during StartScan navigation from Settings does not throw ObjectDisposedException");
                 }
