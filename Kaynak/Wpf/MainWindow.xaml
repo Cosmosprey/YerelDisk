@@ -21,13 +21,13 @@
         </ScrollViewer.Resources>
         <StackPanel>
           <TextBlock Text="{local:Loc 'ÇALIŞMA ALANI'}" Foreground="{StaticResource SideMuted}" FontSize="10" Margin="26,3,0,13" />
-          <RadioButton x:Name="FoldersNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '▤   Klasörler'}" Tag="Folders" IsChecked="True" Click="Navigate" />
-          <RadioButton x:Name="FilesNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '▥   Büyük dosyalar'}" Tag="Files" Click="Navigate" />
-          <RadioButton x:Name="ReviewNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '◇   İnceleme adayları'}" Tag="Review" Click="Navigate" />
-          <RadioButton x:Name="IssuesNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '△   Uyarılar'}" Tag="Issues" Click="Navigate" />
-          <Button x:Name="ComparisonButton" ToolTipService.ShowOnDisabled="True" Content="{local:Loc '↕   Tarama farkı'}" Click="ShowComparison" Margin="18,9,18,0" Padding="9,6" HorizontalContentAlignment="Left" Background="#243452" Foreground="#DAE2F3" BorderThickness="0" IsEnabled="{Binding CanCompareMeasurements}" ToolTip="{Binding ComparisonHint}" />
+          <RadioButton x:Name="FoldersNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '▤   Klasörler'}" AutomationProperties.Name="{local:Loc 'Klasörler'}" Tag="Folders" IsChecked="True" Click="Navigate" />
+          <RadioButton x:Name="FilesNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '▥   Büyük dosyalar'}" AutomationProperties.Name="{local:Loc 'Büyük dosyalar'}" Tag="Files" Click="Navigate" />
+          <RadioButton x:Name="ReviewNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '◇   İnceleme adayları'}" AutomationProperties.Name="{local:Loc 'İnceleme adayları'}" Tag="Review" Click="Navigate" />
+          <RadioButton x:Name="IssuesNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '△   Uyarılar'}" AutomationProperties.Name="{local:Loc 'Uyarılar'}" Tag="Issues" Click="Navigate" />
+          <Button x:Name="ComparisonButton" ToolTipService.ShowOnDisabled="True" Content="{local:Loc '↕   Tarama farkı'}" AutomationProperties.Name="{local:Loc 'Tarama farkı'}" Click="ShowComparison" Margin="18,9,18,0" Padding="9,6" HorizontalContentAlignment="Left" Background="#243452" Foreground="#DAE2F3" BorderThickness="0" IsEnabled="{Binding CanCompareMeasurements}" ToolTip="{Binding ComparisonHint}" />
           <Border Height="1" Background="#30405D" Margin="24,18" />
-          <RadioButton x:Name="SettingsNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '⚙   Ayarlar'}" Tag="Settings" Click="Navigate" />
+          <RadioButton x:Name="SettingsNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '⚙   Ayarlar'}" AutomationProperties.Name="{local:Loc 'Ayarlar'}" Tag="Settings" Click="Navigate" />
           <Border x:Name="VersionCard" CornerRadius="8" Background="#202E4A" Padding="13" Margin="18,28,18,0"><TextBlock Text="YERELDİSK&#10;Sürüm 1.31.0" Foreground="{StaticResource SideMuted}" FontSize="11" LineHeight="20" /></Border>
         </StackPanel>
         </ScrollViewer>
@@ -77,12 +77,12 @@
         <Grid x:Name="ResultsArea" Visibility="{Binding IsResults, Converter={StaticResource Visible}}">
           <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
           <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <Button Content="↑" Click="GoUp" IsEnabled="{Binding CanGoUp}" Margin="0,0,8,0" ToolTip="{local:Loc 'Üst klasöre dön (Alt+Yukarı)'}" />
+            <Button Content="↑" AutomationProperties.Name="{local:Loc 'Üst klasöre dön'}" Click="GoUp" IsEnabled="{Binding CanGoUp}" Margin="0,0,8,0" ToolTip="{local:Loc 'Üst klasöre dön (Alt+Yukarı)'}" />
             <Border Grid.Column="1" Style="{StaticResource Card}" CornerRadius="7" Padding="1" IsEnabled="{Binding CanSearch}">
               <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSearch}" TextChanged="SearchChanged" BorderThickness="0" Background="Transparent" Padding="12,8" VerticalContentAlignment="Center" AutomationProperties.Name="{local:Loc 'Sonuçlarda ara'}" />
                 <TextBlock Text="{local:Loc 'Bu görünümde ara…  Ctrl+F'}" IsHitTestVisible="False" Foreground="{DynamicResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Search}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-                <Button Grid.Column="1" Content="×" Click="ClearSearch" Background="Transparent" BorderThickness="0" Padding="12,3" ToolTip="{local:Loc 'Aramayı temizle'}" />
+                <Button Grid.Column="1" Content="×" AutomationProperties.Name="{local:Loc 'Aramayı temizle'}" Click="ClearSearch" Background="Transparent" BorderThickness="0" Padding="12,3" ToolTip="{local:Loc 'Aramayı temizle'}" />
               </Grid>
             </Border>
             <StackPanel Grid.Column="2" Orientation="Horizontal"><Button Content="{local:Loc 'Ayrıntı · F6'}" Click="ShowDetails" IsEnabled="{Binding CanSearch}" Margin="8,0,0,0" /><Button x:Name="ExportButton" Content="{local:Loc 'CSV kaydet'}" IsEnabled="{Binding CanExport}" Click="Export" Margin="8,0,0,0" ToolTip="{local:Loc 'Görünür listedeki kayıtları ve filtreleri kaydeder. Üstbilgide tarama kökleri, hariç tutulan ve doğrulanamayan yollar filtreden bağımsız yer alır.'}" /></StackPanel>
@@ -132,22 +132,22 @@
                 </Grid></Border>
               </Grid>
             </Border>
-            <GridSplitter x:Name="DetailSplitter" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" />
+            <GridSplitter x:Name="DetailSplitter" Grid.Column="1" AutomationProperties.Name="{local:Loc 'Ayrıntı paneli genişliği'}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" />
             <Border x:Name="DetailsCard" Grid.Column="2" Style="{StaticResource Card}" Padding="18">
               <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Top"><TextBlock Text="{local:Loc 'SEÇİM AYRINTILARI'}" Foreground="{DynamicResource Muted}" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,8" /><TextBlock Text="{Binding Details.Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="45" ToolTip="{Binding Details.Title}" /><TextBlock Text="{Binding Details.Path}" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,6,0,7" TextTrimming="CharacterEllipsis" ToolTip="{Binding Details.Path}" /><TextBlock Text="{Binding Details.Summary}" FontWeight="SemiBold" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,14" /></StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
                   <WrapPanel><Button Content="{local:Loc 'Konumu aç'}" Click="OpenLocation" IsEnabled="{Binding CanUseSelection}" Padding="10,7" Margin="0,0,6,0" /><Button Content="{local:Loc 'Yolu kopyala'}" Click="CopyPath" IsEnabled="{Binding CanUseSelection}" Padding="10,7" /></WrapPanel>
                 </StackPanel>
-                <ScrollViewer x:Name="SelectionScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+                <ScrollViewer x:Name="SelectionScroll" AutomationProperties.Name="{local:Loc 'Seçim ayrıntıları'}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
                   <local:DetailsContent x:Name="SelectionContent" DataContext="{Binding Details}" />
-                  <StackPanel Visibility="{Binding IsKnownReview, Converter={StaticResource Visible}}" IsEnabled="{Binding CanUseSelection}" Margin="0,3,0,10"><TextBlock Text="{local:Loc 'Oturumluk kişisel not'}" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,0,0,5" /><ComboBox ItemsSource="{Binding FeedbackChoices}" DisplayMemberPath="Label" SelectedValuePath="Key" SelectedValue="{Binding Feedback}" ToolTip="{local:Loc 'Bu işaretler kuralları eğitmez ve silme izni vermez.'}" /></StackPanel>
+                  <StackPanel Visibility="{Binding IsKnownReview, Converter={StaticResource Visible}}" IsEnabled="{Binding CanUseSelection}" Margin="0,3,0,10"><TextBlock Text="{local:Loc 'Oturumluk kişisel not'}" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,0,0,5" /><ComboBox ItemsSource="{Binding FeedbackChoices}" DisplayMemberPath="Label" SelectedValuePath="Key" SelectedValue="{Binding Feedback}" AutomationProperties.Name="{local:Loc 'Oturumluk kişisel aday notu'}" ToolTip="{local:Loc 'Bu işaretler kuralları eğitmez ve silme izni vermez.'}" /></StackPanel>
                 </StackPanel></ScrollViewer>
               </DockPanel>
             </Border>
           </Grid>
         </Grid>
-        <ScrollViewer Visibility="{Binding IsSettings, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer AutomationProperties.Name="{local:Loc 'Ayarlar'}" Visibility="{Binding IsSettings, Converter={StaticResource Visible}}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel MaxWidth="830" HorizontalAlignment="Left">
             <Border Style="{StaticResource Card}" Padding="23" Margin="0,0,0,14"><StackPanel IsEnabled="{Binding CanConfigure}">
               <TextBlock Text="{local:Loc 'Klasör yenileme · oturumluk'}" FontSize="18" FontWeight="SemiBold" />

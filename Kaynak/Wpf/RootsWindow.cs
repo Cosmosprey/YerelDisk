@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -53,7 +54,8 @@ internal sealed class RootsWindow : Window
         RemoveButton.Click += (_, _) => { foreach (object item in ActiveList.SelectedItems.Cast<object>().ToArray()) ActiveList.Items.Remove(item); UpdateCounts(); ShowScopeNote(); };
         var controls = new WrapPanel { Margin = new Thickness(0, 12, 0, 10) }; controls.Children.Add(add); controls.Children.Add(RemoveButton); bottom.Children.Add(controls);
         var manual = new DockPanel(); DockPanel.SetDock(AddPathButton, Dock.Right); manual.Children.Add(AddPathButton); manual.Children.Add(PathInput); bottom.Children.Add(manual);
-        System.Windows.Automation.AutomationProperties.SetName(PathInput, L.T("Tam yerel klasör yolu"));
+        AutomationProperties.SetName(PathInput, L.T("Tam yerel klasör yolu"));
+        AutomationProperties.SetName(IncludedList, L.T("Taranacak klasörler")); AutomationProperties.SetName(ExcludedList, L.T("Hariç tutulan klasörler"));
         AddPathButton.Click += (_, _) => AddTyped();
         PathInput.KeyDown += (_, e) => { if (e.Key == Key.Enter) { AddTyped(); e.Handled = true; } };
         bottom.Children.Add(new ScrollViewer { Content = Note, MaxHeight = 85, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 10, 0, 10) });

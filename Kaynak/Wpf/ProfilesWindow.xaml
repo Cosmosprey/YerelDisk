@@ -7,6 +7,7 @@
       <TextBlock Text="{local:Loc 'Seçili kökleri ve hariç tutmaları bir adla tekrar kullanın. Profil seçmek tarama başlatmaz.'}" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
     </StackPanel>
     <DataGrid Grid.Row="1" x:Name="ProfileList" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" SelectionChanged="ProfileSelected" RowHeight="34" ColumnHeaderHeight="36" CanUserSortColumns="False" AutomationProperties.Name="{local:Loc 'Kayıtlı tarama kapsamları'}">
+      <DataGrid.RowStyle><Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name"><Setter.Value><MultiBinding StringFormat="{}{0}. {1}"><Binding Path="Name"/><Binding Path="ScopeText"/></MultiBinding></Setter.Value></Setter></Style></DataGrid.RowStyle>
       <DataGrid.Columns><DataGridTextColumn Header="{local:Loc 'Profil'}" Binding="{Binding Name}" Width="*" MinWidth="170"/><DataGridTextColumn Header="{local:Loc 'Kapsam'}" Binding="{Binding ScopeText}" Width="190"/></DataGrid.Columns>
     </DataGrid>
     <Border Grid.Row="2" Style="{StaticResource Card}" Padding="8" Margin="0,6,0,6">

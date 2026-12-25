@@ -83,6 +83,10 @@
   nothing on a folder without subfolders. Opening a folder focuses its first row; going up selects and focuses the folder that
   was left. The buttons of the window no longer lose the focus after they were used.
 - **Treemap by keyboard:** Space selects the focused tile, and entering a folder or going up keeps the focus in the map.
+- **Screen reader:** folder and candidate rows were read as `YerelDisk.FolderEntry` or as an internal record. A row and its first
+  cell now say the name, the size with *partial* or *last measurement*, and the warnings; the other cells say what they show. The
+  buttons `↑` and `×`, the personal note, the lists of the scope window, the pages in the sidebar and the choices of every box have
+  names as well, in the language of the interface. Tried with the interfaces that Windows uses, not yet with Narrator itself.
 - **Treemap with a screen reader:** the tiles had names, but Windows was never told about them. The map is now a list, and every
   tile an entry with its folder, size, share and whether it is selected. It can also be selected and opened from there.
 - File structure, Scan comparison and Recent references are fitted to the work area like the other windows; the Close button

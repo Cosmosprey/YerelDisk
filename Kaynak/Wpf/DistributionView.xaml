@@ -10,7 +10,7 @@
       <TextBlock Text="{local:Loc 'ALAN DAĞILIMI · → ile alt klasöre girin'}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"
           ToolTip="{local:Loc 'Adı seçerek ayrıntıyı görün; ok düğmesiyle klasöre girin. Tab ile düğmeler arasında gezebilirsiniz.'}" />
       <TextBlock Text="{Binding Distribution.Caption}" TextWrapping="Wrap" Margin="0,7,0,12" />
-      <ItemsControl x:Name="Bars" ItemsSource="{Binding Distribution.Segments}" IsEnabled="{Binding CanUseDistribution}">
+      <ItemsControl x:Name="Bars" AutomationProperties.Name="{local:Loc 'Klasör payları'}" ItemsSource="{Binding Distribution.Segments}" IsEnabled="{Binding CanUseDistribution}">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
             <Border CornerRadius="8" Padding="11,9" Margin="0,0,0,8" BorderThickness="1" ToolTip="{Binding ToolTip}">

@@ -7,9 +7,10 @@ namespace YerelDisk.Presentation;
 
 internal enum WorkspaceView { Folders, Files, Review, Issues, Settings }
 internal enum FolderPresentation { Table, Distribution, Treemap }
-internal sealed record Choice(string Label, int Value);
+// A screen reader reads the choices of a box through ToString.
+internal sealed record Choice(string Label, int Value) { public override string ToString() => Label; }
 // Personal-note choice: Key is the stable (Turkish source) value stored in the model and compared in code; Label is shown.
-internal sealed record FeedbackChoice(string Key, string Label);
+internal sealed record FeedbackChoice(string Key, string Label) { public override string ToString() => Label; }
 
 // All scan/filter/sort state belongs here, not in the visual controls. Engine objects
 // are reused directly; there is no per-file UI wrapper or per-file notification object.

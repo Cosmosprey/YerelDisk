@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
@@ -54,6 +55,7 @@ public partial class MainWindow : Window
         };
         TreemapChart.SetTheme(dark);
         TreemapChart.UpdateModel(Model.Treemap, Model.SelectedRow);
+        ResultsGrid.RowStyle = Spoken<DataGridRow>(SpokenTextConverter.Row);
         ConfigureColumns();
         WindowPlacement.Attach(this, maximizeOnSmallScreen: true);
     }
@@ -78,6 +80,13 @@ public partial class MainWindow : Window
         if (version != navigationVersion || Model.View != view) return;
         FitWorkspace();
     }
+    // The name that a screen reader reads for a row or a cell, on top of the look from the theme.
+    Style Spoken<T>(string key) where T : FrameworkElement
+    {
+        var text = new MultiBinding { Converter = new SpokenTextConverter(Model), ConverterParameter = key };
+        text.Bindings.Add(new Binding(".")); text.Bindings.Add(new Binding("Inventory.Revision") { Source = Model });
+        return new Style(typeof(T), (Style)FindResource(typeof(T))) { Setters = { new Setter(AutomationProperties.NameProperty, text) } };
+    }
     internal void ConfigureColumns()
     {
         ResultsGrid.Columns.Clear();
@@ -89,7 +98,7 @@ public partial class MainWindow : Window
             {
                 Header = L.T(title), SortMemberPath = key, CellTemplate = (DataTemplate)FindResource(template), MinWidth = minimum,
                 Width = stars > 0 ? new DataGridLength(stars, DataGridLengthUnitType.Star) : new DataGridLength(minimum),
-                SortDirection = Model.SortKey == key ? Model.SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending : null
+                SortDirection = Model.SortKey == key ? Model.SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending : null, CellStyle = Spoken<DataGridCell>(key)
             };
             ResultsGrid.Columns.Add(column);
         }
@@ -140,6 +149,7 @@ public partial class MainWindow : Window
                 Add("Konum", "Path", 250); Add("Açıklama", "Reason", 260, true);
                 break;
         }
+        if (ResultsGrid.Columns.Count > 0) ResultsGrid.Columns[0].CellStyle = Spoken<DataGridCell>(SpokenTextConverter.Row);
     }
 
     void ChooseRoots(object sender, RoutedEventArgs e)
