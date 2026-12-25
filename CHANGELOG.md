@@ -52,6 +52,8 @@
   Enter opens the row that has the focus, also when another row is selected, and does nothing on a folder that cannot be
   opened; it moved on to the next row, so that a second Enter opened the wrong folder.
 - A folder opened from a scrolled list starts at its largest subfolder again; the list kept the old scroll position.
+- A CSV report that cannot be saved is explained in the interface language, with the same texts as in the comparison window; the
+  message was always English (`Access to the path is denied.`).
 - **Scan scope:** a path that was typed but not added is no longer dropped without a word. *Use this scope* adds it to the list
   that is open, folders to scan or excluded folders. If it is not valid, the window stays open, says why and keeps the text.
 - **Scan comparison by keyboard:** the same rules hold in the comparison window. Enter opens the row that has the focus and does

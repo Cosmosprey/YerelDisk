@@ -242,7 +242,7 @@ public partial class ComparisonWindow : Window
         catch (JsonException) { Feedback.Text = L.T("Ölçüm dosyası okunamadı. YerelDisk ile kaydedilmiş geçerli bir ölçüm seçin."); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException or System.Security.SecurityException)
-        { Feedback.Text = FileErrorText(ex) ?? ex.Message; }
+        { Feedback.Text = PresentationText.FileError(ex); }
         finally
         {
             busy = false;
@@ -251,17 +251,6 @@ public partial class ComparisonWindow : Window
             if (focus is { IsVisible: true, IsEnabled: true } && FocusIsFree) focus.Focus();
         }
     }
-
-    // Claude 1.20.1: .NET file APIs report these with English text ("Access to the path is
-    // denied."). YerelDisk's own IOExceptions already carry Turkish text and pass through.
-    internal static string? FileErrorText(Exception ex) => ex switch
-    {
-        FileNotFoundException or DirectoryNotFoundException => L.T("Dosya veya klasör bulunamadı. Konumu denetleyip yeniden deneyin."),
-        UnauthorizedAccessException => L.T("Dosyaya erişilemedi. Dosya başka bir programda açık, salt okunur veya bu konuma yazma izni yok olabilir. Başka bir ad ya da konum seçin."),
-        IOException { HResult: unchecked((int)0x80070020) or unchecked((int)0x80070021) }
-            => L.T("Dosya başka bir programda açık. Programı kapatıp yeniden deneyin ya da başka bir ad seçin."),
-        _ => null
-    };
 
     void WindowClosing(object? sender, CancelEventArgs e)
     {

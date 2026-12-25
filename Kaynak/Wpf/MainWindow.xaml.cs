@@ -331,12 +331,16 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         // Gemini 1.30.3: window close while SaveFileDialog is open must not touch a disposed model.
         if (closing || allowClose || Model.IsDisposed || !Model.CanExport) return;
+        await ExportAsync(dialog.FileName);
+    }
+    internal async Task ExportAsync(string filename)
+    {
         // Capture the applied view before returning to the message loop. Further navigation
         // or a new scan cannot change the report being written in the background.
         var report = ReportSnapshot.Capture(Model);
         exporting = true;
-        try { exportTask = Task.Run(() => report.Write(dialog.FileName)); await exportTask; }
-        catch (Exception ex) { if (!Model.IsDisposed) Model.ShowError(ex.Message); }
+        try { exportTask = Task.Run(() => report.Write(filename)); await exportTask; }
+        catch (Exception ex) { if (!Model.IsDisposed) Model.ShowError(PresentationText.FileError(ex)); }
         finally { exporting = false; }
     }
 

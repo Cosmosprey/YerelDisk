@@ -65,6 +65,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | NavigationUi | Normal | 40 | Keyboard focus, selection and scroll position after entering a folder, going up, sorting and opening from the comparison window, in the table and the treemap; focus outside the list is left alone |
 | PlacementUi | Normal | 64 | Sidebar pages reachable by mouse and keyboard in window sizes of 1920x1080 at 100%, 125%, 150% and 175% and 1366x768; main window maximized on small screens; every secondary window fitted to the work area |
 | Exclusions | Normal | 61 | Path boundaries, roots, moves/repair/cancel, review scope, CSV and bounded setup |
+| ExportUi | Normal | 4 | Saving the CSV report from the main window: file errors in the interface language |
 | ExclusionsUi | Normal | 35 | Actual scope editor, a path left in the box, errors, summary and F6 across themes/sizes |
 | ExclusionsNative | Native | 9 | Excluded links/junctions/ACL targets, physical totals and content preservation |
 | Application | Normal | 69 | UI-independent scan/query/selection/report/cancel flows, single-pass request, labels, CSV mode and comparison lock, and small real fixtures |

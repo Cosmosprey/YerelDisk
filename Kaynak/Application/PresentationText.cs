@@ -18,6 +18,17 @@ internal static class PresentationText
         return number.ToString(unit == 0 ? "N0" : "N2", CultureInfo.CurrentCulture) + " " + units[unit];
     }
 
+    // .NET reports these file errors in English in every interface language ("Access to the path is denied."). The application's own
+    // exceptions already carry a translated text and Windows answers in its own language, so both pass through.
+    internal static string FileError(Exception ex) => ex switch
+    {
+        FileNotFoundException or DirectoryNotFoundException => L.T("Dosya veya klasör bulunamadı. Konumu denetleyip yeniden deneyin."),
+        UnauthorizedAccessException => L.T("Dosyaya erişilemedi. Dosya başka bir programda açık, salt okunur veya bu konuma yazma izni yok olabilir. Başka bir ad ya da konum seçin."),
+        IOException { HResult: unchecked((int)0x80070020) or unchecked((int)0x80070021) }
+            => L.T("Dosya başka bir programda açık. Programı kapatıp yeniden deneyin ya da başka bir ad seçin."),
+        _ => ex.Message
+    };
+
     // Gemini 1.30.3: shared percentage label; keeps lower threshold at 0.001 and avoids rounding <100% shares to %100,0.
     // Claude 1.31.0 (language pilot): the percent sign follows the language ("%12,3" / "12.3%"); thresholds are unchanged.
     internal static string Share(double share)
