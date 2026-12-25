@@ -118,37 +118,54 @@ public partial class ComparisonWindow : Window
     async void GoUp(object sender, RoutedEventArgs e)
     {
         if (parent == null || comparison == null) return;
-        await ShowFolder(comparison.Current.Roots.Contains(parent, StringComparer.Ordinal) ? null : FolderMeasurements.ParentOf(parent));
+        await BrowseAsync(comparison.Current.Roots.Contains(parent, StringComparer.Ordinal) ? null : FolderMeasurements.ParentOf(parent), parent);
     }
-    async void EnterSelected(object sender, RoutedEventArgs e) => await EnterAsync();
+    async void EnterSelected(object sender, RoutedEventArgs e) => await EnterAsync(Changes.SelectedItem as FolderChange);
     async void RowDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ItemsControl.ContainerFromElement(Changes, e.OriginalSource as DependencyObject) is DataGridRow)
-            await EnterAsync();
+        if (ItemsControl.ContainerFromElement(Changes, e.OriginalSource as DependencyObject) is DataGridRow { Item: FolderChange row })
+            await EnterAsync(row);
     }
     async void GridKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || Changes.SelectedItem is not FolderChange { CanEnter: true }) return;
+        if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
+        if (ItemsControl.ContainerFromElement(Changes, e.OriginalSource as DependencyObject) is not DataGridRow { Item: FolderChange row }) return;
+        // Enter means the row that has the focus; a folder that was just opened has no selection. The key is handled even if the row
+        // has no subfolders, because the grid would move on to the next row and a second Enter would open that one.
         e.Handled = true;
-        await EnterAsync();
+        await EnterAsync(row);
     }
-    Task EnterAsync() => Changes.SelectedItem is FolderChange { CanEnter: true } row ? ShowFolder(row.Path) : Task.CompletedTask;
+    Task EnterAsync(FolderChange? row) => row is { CanEnter: true } ? BrowseAsync(row.Path) : Task.CompletedTask;
 
-    Task ShowFolder(string? path) => RunAsync(L.T("Alt klasörler hazırlanıyor…"), async () =>
+    // Opening a folder and going up continue in the list, on the first row or on the folder that was left.
+    async Task BrowseAsync(string? path, string? left = null)
+    {
+        bool focused = Changes.IsKeyboardFocusWithin || Navigation.IsKeyboardFocusWithin;
+        await ShowFolder(path, left);
+        if (focused && FocusIsFree) GridFocus.MoveTo(Changes, Changes.SelectedItem ?? Changes.Items.OfType<FolderChange>().FirstOrDefault());
+    }
+
+    // Disabled controls and removed rows drop the focus to the window. Anywhere else the user has put it in the meantime.
+    bool FocusIsFree => Changes.IsKeyboardFocusWithin || Navigation.IsKeyboardFocusWithin
+        || Keyboard.FocusedElement is not UIElement { IsVisible: true } element || ReferenceEquals(element, this);
+
+    Task ShowFolder(string? path, string? left = null) => RunAsync(L.T("Alt klasörler hazırlanıyor…"), async () =>
     {
         if (comparison == null) return;
         var rows = await Task.Run(() => comparison.At(path));
         Feedback.Text = L.T("Bu düzeydeki klasörler. Karşılaştırılamayan bir klasörde ölçülebilen alt alanlar bulunabilir.");
-        ShowRows(rows, path, path ?? L.T("Seçili kökler"));
+        ShowRows(rows, path, path ?? L.T("Seçili kökler"), left);
     });
 
-    void ShowRows(IReadOnlyList<FolderChange> rows, string? path, string caption)
+    void ShowRows(IReadOnlyList<FolderChange> rows, string? path, string caption, string? select = null)
     {
         parent = path;
         UpButton.IsEnabled = parent != null;
         Location.Text = caption;
         Changes.ItemsSource = rows;
-        Changes.SelectedItem = null;
+        Changes.SelectedItem = select == null ? null : rows.FirstOrDefault(row => row.Path == select);
+        // The new list would keep the scroll position of the old one.
+        if ((Changes.SelectedItem ?? rows.FirstOrDefault()) is { } shown) Changes.ScrollIntoView(shown);
         UpdateSelectionActions();
     }
 
@@ -177,6 +194,7 @@ public partial class ComparisonWindow : Window
     {
         if (busy) return;
         busy = true;
+        var focus = Keyboard.FocusedElement as UIElement;
         UpdateSelectionActions();
         FileActions.IsEnabled = Navigation.IsEnabled = Changes.IsEnabled = false;
         Feedback.Text = status;
@@ -190,6 +208,7 @@ public partial class ComparisonWindow : Window
             busy = false;
             FileActions.IsEnabled = Navigation.IsEnabled = Changes.IsEnabled = true;
             UpdateSelectionActions();
+            if (focus is { IsVisible: true, IsEnabled: true } && FocusIsFree) focus.Focus();
         }
     }
 

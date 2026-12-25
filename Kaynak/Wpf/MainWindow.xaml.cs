@@ -270,17 +270,7 @@ public partial class MainWindow : Window
         else if (ResultsGrid.Template.FindName("DG_ScrollViewer", ResultsGrid) is ScrollViewer viewer) viewer.ScrollToTop();
         if (focus) FocusRow(Model.SelectedRow ?? Model.Rows.FirstOrDefault());
     }
-    // Focus only: the selection decides what the buttons act on, so it changes only when the user selects something.
-    void FocusRow(object? item)
-    {
-        if (item != null && ResultsGrid.Columns.Count > 0)
-        {
-            var column = ResultsGrid.ColumnFromDisplayIndex(0);
-            ResultsGrid.UpdateLayout(); ResultsGrid.ScrollIntoView(item, column); ResultsGrid.UpdateLayout();
-            if (ResultsGrid.ItemContainerGenerator.ContainerFromItem(item) is DataGridRow row && column.GetCellContent(row)?.Parent is DataGridCell cell && cell.Focus()) return;
-        }
-        ResultsGrid.Focus();
-    }
+    void FocusRow(object? item) => GridFocus.MoveTo(ResultsGrid, item);
     // Sorting keeps the scroll position, so a selected row that moved out of view does not pull the list along.
     object? RowInView()
     {

@@ -2,6 +2,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using YerelDisk;
 using YerelDisk.Presentation;
@@ -150,6 +154,7 @@ internal static class Tests
                 await pending;
                 dialog.Close();
                 await InspectionChecks(main, model, fake, filename, output);
+                await Run(main, output, EnterOpensTheFocusedRow, EnterOnALeaf, UpReturnsToTheRow, ButtonsKeepTheFocus, FocusElsewhere);
                 fake.Outcome.Scan.Cancelled = true;
                 await model.ScanAsync();
                 Check(!main.ComparisonButton.IsEnabled, "Cancelled scan disables entry again");
@@ -258,6 +263,205 @@ internal static class Tests
             "Unavailable targets leave the current main folder unchanged");
         await main.InspectComparisonFolderAsync(scan, Root);
         Check(model.FolderPath == Root && model.Rows.Any(row => ReferenceEquals(row, scan.Root.Children[0])), "Selected roots open their actual child list");
+    }
+
+    // Every scenario gets its own window, so that one failure does not hide the others.
+    static async Task Run(Window owner, string output, params Func<View, Task>[] scenarios)
+    {
+        var failures = new List<string>();
+        foreach (var scenario in scenarios)
+        {
+            using var view = new View(owner, Path.Combine(output, scenario.Method.Name));
+            try { await scenario(view); }
+            catch (Exception ex) { failures.Add(scenario.Method.Name + ": " + ex.Message); }
+        }
+        if (failures.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, failures));
+    }
+
+    static async Task EnterOpensTheFocusedRow(View v)
+    {
+        await v.Open(Tree(1), Tree(5));
+        await v.Click(v.Window.RootsButton, "Seçili kökler");
+        await v.FocusRow(Root, select: true);
+        await v.Press(Key.Enter, Root);
+        Check(v.Focused == Root + @"\k-00" && v.Selected == null, "Enter in the comparison moves the focus to the first subfolder without selecting it");
+        await v.Press(Key.Enter, Root + @"\k-00");
+        Check(v.Focused == Root + @"\k-00\a" && v.Selected == null, "A second Enter opens the focused first row");
+        await v.Click(v.Window.UpButton, Root);
+        v.Select(Root + @"\k-02");
+        await v.FocusRow(Root + @"\k-07", select: false);
+        Check(v.Selected == Root + @"\k-02" && v.Focused == Root + @"\k-07", "Focus and selection can be on different rows");
+        await v.Press(Key.Enter, Root + @"\k-07");
+        Check(v.Focused == Root + @"\k-07\a", "Enter opens the focused row, not the selected one");
+    }
+
+    // Enter on a row without subfolders must not move on to the next row: a second Enter would open that one.
+    static async Task EnterOnALeaf(View v)
+    {
+        await v.Open(Tree(1), Tree(5));
+        await v.Enter(Root);
+        await v.FocusRow(Root + @"\k-05", select: true);
+        await v.Press(Key.Enter); await v.Press(Key.Enter); await v.Settle();
+        Check(v.Window.Location.Text == Root && v.Selected == Root + @"\k-05" && v.Focused == Root + @"\k-05",
+            "Enter on a folder without subfolders stays on its row");
+    }
+
+    static async Task UpReturnsToTheRow(View v)
+    {
+        await v.Open(Tree(1), Tree(5));
+        await v.Enter(Root);
+        await v.FocusRow(Root + @"\k-33", select: true);
+        await v.Press(Key.Enter, Root + @"\k-33");
+        await v.Click(v.Window.UpButton, Root);
+        Check(v.Selected == Root + @"\k-33" && v.Focused == Root + @"\k-33", "Up selects and focuses the folder that was left");
+        await v.Press(Key.Down);
+        Check(v.Selected == Root + @"\k-34", "Arrow keys continue from the folder that was left");
+        await v.Click(v.Window.UpButton, "Seçili kökler");
+        Check(v.Selected == Root && v.Focused == Root, "Up from a selected root returns to its row");
+    }
+
+    static async Task ButtonsKeepTheFocus(View v)
+    {
+        await v.Open(Tree(1), Tree(5));
+        await v.Click(v.Window.RootsButton, "Seçili kökler");
+        Check(v.Window.RootsButton.IsKeyboardFocused && v.Selected == null, "The button that lists the roots keeps the focus");
+        v.Select(Root);
+        await v.Click(v.Window.EnterButton, Root);
+        Check(v.Focused == Root + @"\k-00" && v.Selected == null, "The button that opens a folder moves the focus into the list");
+        const string largest = "Tüm seçili alanlardaki en büyük farklar";
+        await v.Click(v.LargestButton, largest);
+        await v.FocusRow(Root + @"\k-39", select: true);
+        Check(!v.InView(Root), "The largest differences are scrolled down");
+        await v.Click(v.LargestButton, largest);
+        Check(v.LargestButton.IsKeyboardFocused && v.InView(Root), "Their button starts the list at the top again and keeps the focus");
+    }
+
+    static async Task FocusElsewhere(View v)
+    {
+        await v.Open(Tree(1), Tree(5));
+        await v.Enter(Root);
+        await v.FocusRow(Root + @"\k-01", select: true);
+        var opening = v.Press(Key.Enter, Root + @"\k-01");
+        v.CloseButton.Focus();
+        await opening;
+        Check(v.CloseButton.IsKeyboardFocused, "Focus that moved elsewhere while the folder opened stays there");
+    }
+
+    // 40 folders in order of their growth. Each has the subfolders a (with one of its own) and b; k-05 has none.
+    static FolderMeasurements Tree(int factor)
+    {
+        var folders = new List<FolderMeasurement> { new(Root, 1_000_000L * factor, true) };
+        for (int i = 0; i < 40; i++)
+        {
+            string path = $@"{Root}\k-{i:00}";
+            folders.Add(new(path, (1000 - i) * factor, true));
+            if (i == 5) continue;
+            folders.AddRange([new(path + @"\a", 300 * factor, true), new(path + @"\a\c", 100 * factor, true), new(path + @"\b", 200 * factor, true)]);
+        }
+        return new(FolderMeasurements.CurrentFormat, DateTimeOffset.UtcNow, [Root], [], folders.ToArray(), []);
+    }
+
+    // The window over two prepared measurements. Keys go through WPF's own input manager to the element that really has the focus.
+    sealed class View(Window owner, string folder) : IDisposable
+    {
+        internal ComparisonWindow Window { get; private set; } = null!;
+        internal DataGrid Grid => Window.Changes;
+        internal Button CloseButton => Descendants<Button>(Window).Single(button => button.IsCancel);
+        internal Button LargestButton => Descendants<Button>(Window.Navigation).First();
+        internal bool InView(string path)
+        {
+            Window.UpdateLayout();
+            if (Grid.ItemContainerGenerator.ContainerFromItem(Row(path)) is not DataGridRow { IsVisible: true } row) return false;
+            double top = row.TranslatePoint(new Point(), Grid).Y;
+            return top >= Grid.ColumnHeaderHeight - 1 && top + row.ActualHeight <= Grid.ActualHeight;
+        }
+        internal string? Selected => (Grid.SelectedItem as FolderChange)?.Path;
+        internal string? Focused => Keyboard.FocusedElement is DependencyObject focus && Grid.IsKeyboardFocusWithin
+            && ItemsControl.ContainerFromElement(Grid, focus) is DataGridRow { Item: FolderChange row } ? row.Path : null;
+
+        internal async Task Open(FolderMeasurements reference, FolderMeasurements current)
+        {
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, "reference.yereldisk");
+            (reference with { MeasuredAt = current.MeasuredAt.AddDays(-1) }).Write(file, compressed: true);
+            Window = new ComparisonWindow(Scan(current), current.MeasuredAt, new ReferenceLibrary(Path.Combine(folder, "library.json")))
+            {
+                Owner = owner, WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, Width = 1050, Height = 680,
+                ShowInTaskbar = false, ShowActivated = false
+            };
+            Window.Show();
+            // Windows takes the keyboard focus away when somebody activates another window during the run. The test window ignores
+            // that message (WM_KILLFOCUS); focus that the application itself loses is still seen.
+            ((HwndSource)PresentationSource.FromVisual(Window)!).AddHook((nint _, int message, nint _, nint _, ref bool handled) => { if (message == 0x0008) handled = true; return 0; });
+            await Window.OpenReferenceAsync(file);
+            await Idle();
+        }
+
+        public void Dispose() => Window?.Close();
+        internal FolderChange Row(string path) => Grid.Items.OfType<FolderChange>().Single(row => row.Path == path);
+        internal void Select(string path) => Grid.SelectedItem = Row(path);
+
+        internal async Task FocusRow(string path, bool select)
+        {
+            var row = Row(path);
+            if (select) Grid.SelectedItem = row;
+            Grid.ScrollIntoView(row); await Idle(); Window.UpdateLayout();
+            Keyboard.Focus(Descendants<DataGridCell>(Grid.ItemContainerGenerator.ContainerFromItem(row)).First()); await Idle();
+        }
+
+        // Opens a folder without depending on what the scenario is about.
+        internal async Task Enter(string path)
+        {
+            await Click(Window.RootsButton, "Seçili kökler");
+            Select(path);
+            await Click(Window.EnterButton, path);
+        }
+
+        internal async Task Click(Button button, string location)
+        {
+            button.Focus(); await Idle();
+            button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Settle(location);
+        }
+
+        internal async Task Press(Key key, string? location = null)
+        {
+            var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(Window)!, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            InputManager.Current.ProcessInput(args);
+            await Settle(location);
+        }
+
+        internal async Task Settle(string? location = null)
+        {
+            for (int i = 0; i < 80 && (!Grid.IsEnabled || (location != null && Window.Location.Text != location)); i++) { await Task.Delay(15); await Idle(); }
+            await Idle();
+            if (location != null && Window.Location.Text != location) throw new InvalidOperationException($"Expected {location}, the list shows {Window.Location.Text}");
+        }
+
+        static async Task Idle() { await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); }
+
+        static ScanResult Scan(FolderMeasurements measurements)
+        {
+            var folders = new Dictionary<string, FolderEntry>(StringComparer.Ordinal);
+            foreach (var item in measurements.Folders)
+            {
+                var parent = FolderMeasurements.ParentOf(item.Path) is { } above ? folders.GetValueOrDefault(above) : null;
+                var entry = new FolderEntry(item.Path, parent) { LogicalBytes = item.Bytes, Measurement = item.Reliable ? MeasurementState.Measured : MeasurementState.Partial };
+                parent?.Children.Add(entry);
+                folders.Add(item.Path, entry);
+            }
+            return new(folders[Root]);
+        }
+
+        static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is T match) yield return match;
+                foreach (var nested in Descendants<T>(child)) yield return nested;
+            }
+        }
     }
 
     static ScanResult Example(long size)
