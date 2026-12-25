@@ -66,7 +66,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | PlacementUi | Normal | 64 | Sidebar pages reachable by mouse and keyboard in window sizes of 1920x1080 at 100%, 125%, 150% and 175% and 1366x768; main window maximized on small screens; every secondary window fitted to the work area |
 | Exclusions | Normal | 61 | Path boundaries, roots, moves/repair/cancel, review scope, CSV and bounded setup |
 | ExportUi | Normal | 43 | Saving the CSV report from the main window: notice, disabled button, closing meanwhile, file errors in the interface language; the error box in both themes, by keyboard and in the smallest window |
-| ExclusionsUi | Normal | 35 | Actual scope editor, a path left in the box, errors, summary and F6 across themes/sizes |
+| ExclusionsUi | Normal | 45 | Actual scope editor, a path left in the box, also one that a selected folder covers, errors, summary and F6 across themes/sizes |
 | ExclusionsNative | Native | 9 | Excluded links/junctions/ACL targets, physical totals and content preservation |
 | Application | Normal | 69 | UI-independent scan/query/selection/report/cancel flows, single-pass request, labels, CSV mode and comparison lock, and small real fixtures |
 | Summary | Normal | 41 | Phase timing, local repair, cancellation, multi-root summary and report fields |

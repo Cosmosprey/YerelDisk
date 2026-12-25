@@ -80,7 +80,7 @@ internal static class ExclusionUiTests
     {
         const string root = @"C:\example", omit = root + @"\omit";
         var failures = new List<string>();
-        string real = Directory.CreateDirectory(Path.Combine(output, "own-fixtures", "kapsam")).FullName, missing = Path.Combine(output, "own-fixtures", "yok");
+        string real = Directory.CreateDirectory(Path.Combine(output, "own-fixtures", "kapsam")).FullName, missing = Path.Combine(output, "own-fixtures", "yok"), inside = Directory.CreateDirectory(Path.Combine(real, "alt")).FullName;
         void Case(string label, Func<RootsWindow, bool> steps, Func<RootsWindow, bool> expected, string[]? roots = null, Func<IEnumerable<string>, string[]>? normalize = null, string[]? excluded = null)
         {
             var window = new RootsWindow(roots ?? [root], normalize ?? MultiScan.NormalizeRootPaths, excluded ?? [omit]) { Owner = owner, WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = -24000, Width = 540, Height = 480, ShowInTaskbar = false, ShowActivated = false };
@@ -108,6 +108,28 @@ internal static class ExclusionUiTests
         Case("The checks of the real scan refuse a folder that does not exist", w => { Accept(w, missing); log.Add("Klasör yok: " + w.Note.Text); return w.IsVisible && w.Note.Text.StartsWith(missing) && w.PathInput.Text == missing && w.Paths.SequenceEqual([real]); }, w => w.DialogResult != true, [real], MultiScan.NormalizeRoots, []);
         Case("An exclusion outside the selected folders keeps the window open as well", w => { w.SelectExclusions(true); Accept(w, @"D:\outside"); return w.IsVisible && w.Note.Text.Contains(@"altında olmalı: D:\outside") && w.PathInput.Text == @"D:\outside" && Unchanged(w); }, w => w.DialogResult != true);
         Case("An empty box changes nothing", w => Accept(w, "  "), w => w.DialogResult == true && Unchanged(w));
+
+        // A folder below another selected one is left out of the scope. Without a word it looks as if the path had not been accepted.
+        const string below = root + @"\Araçlar\YerelDisk", drive = @"C:\ bu klasörü zaten kapsıyor. Yalnızca bu klasörü taramak için C:\ yolunu listeden çıkarın.";
+        Case("A path that a selected folder covers keeps the window open, says why and stays in the box", w =>
+        {
+            Accept(w, below); w.UpdateLayout(); Screenshot((FrameworkElement)w.Content, Path.Combine(output, "scope-540-covered-path.png")); log.Add("Kapsanan yol: " + w.Note.Text);
+            return w.IsVisible && w.Note.Text == drive && w.PathInput.Text == below && w.PathInput.IsKeyboardFocused && w.Paths.SequenceEqual([@"C:\"]) && w.Exclusions.SequenceEqual([omit]);
+        }, w => w.DialogResult != true && w.Paths.SequenceEqual([@"C:\"]), [@"C:\"]);
+        Case("The lists are left exactly as they were, not only their meaning", w => { Accept(w, below); return w.IsVisible && w.Paths.SequenceEqual([@"c:/example/", @"D:\Oyunlar\"]); }, w => w.DialogResult != true, [@"c:/example/", @"D:\Oyunlar\"]);
+        Case("After the box is emptied the scope is accepted as it was", w => { Accept(w, below); return w.IsVisible && Accept(w, ""); }, w => w.DialogResult == true && Unchanged(w));
+        Case("After the covering folder is removed, as the text says, only the typed one is scanned", w =>
+        {
+            Accept(w, below); if (!w.IsVisible) return false;
+            w.IncludedList.SelectedItems.Add(root); Click(w.RemoveButton); Click(w.AcceptButton); return true;
+        }, w => w.DialogResult == true && w.Paths.SequenceEqual([below]), null, null, []);
+        Case("The checks of the real scan say the same", w => { Accept(w, inside); return w.IsVisible && w.Note.Text.StartsWith(real + " bu klasörü zaten kapsıyor.") && w.PathInput.Text == inside && w.Paths.SequenceEqual([real]); }, w => w.DialogResult != true, [real], MultiScan.NormalizeRoots, []);
+        Case("A path that is already in the list is accepted without a word", w => Accept(w, @"C:\EXAMPLE"), w => w.DialogResult == true && Unchanged(w));
+        Case("So is the same path in another spelling", w => Accept(w, @"C:/example/"), w => w.DialogResult == true && Unchanged(w));
+        Case("A folder whose name only begins like a selected one is not covered", w => Accept(w, root + "2"), w => w.DialogResult == true && w.Paths.SequenceEqual([root, root + "2"]));
+        Case("Below an excluded folder nothing is lost, so an exclusion is accepted as before", w => { w.SelectExclusions(true); return Accept(w, omit + @"\nested"); }, w => w.DialogResult == true && Unchanged(w));
+        try { L.Use("en"); Case("The English interface has a text of its own", w => { Accept(w, below); return w.IsVisible && w.Note.Text == @"C:\ already covers this folder. To scan only this folder, remove C:\ from the list."; }, w => w.DialogResult != true, [@"C:\"]); }
+        finally { L.Use("tr"); }
         if (failures.Count > 0) throw new Exception(string.Join(Environment.NewLine, failures));
     }
     sealed class FakeService : IScanService

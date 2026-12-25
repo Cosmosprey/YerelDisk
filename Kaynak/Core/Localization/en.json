@@ -139,6 +139,7 @@
     "Birden fazla yerel klasör seçebilirsiniz. Üst klasör altlarını zaten kapsar. İstemediğiniz alt klasörleri Hariç tutulanlar bölümüne ekleyin.": "You can select several local folders. A parent folder already covers its subfolders. Add the subfolders you do not want to the Excluded section.",
     "Bu kapsam oturumda kullanılır; Profiller'den isteğe bağlı hatırlanabilir. Hariç yolların varlığı / boyutu ölçülmez; sonuç ve CSV'de kapsam dışında gösterilir. Ağ ve klasör bağlantıları izlenmez.": "This scope is used in this session; it can optionally be remembered from Profiles. The existence / size of excluded paths is not measured; they are shown as out of scope in the result and the CSV. Network paths and folder links are not followed.",
     "{0} kapsamı yüklendi. Yolları düzenleyebilir ve Bu kapsamı kullan ile onaylayabilirsiniz. Henüz tarama başlamadı; yollar kullanılırken yeniden doğrulanır.": "Scope {0} was loaded. You can edit the paths and confirm with Use this scope. No scan has started yet; the paths are verified again when they are used.",
+    "{0} bu klasörü zaten kapsıyor. Yalnızca bu klasörü taramak için {0} yolunu listeden çıkarın.": "{0} already covers this folder. To scan only this folder, remove {0} from the list.",
     "Taranacaklar · {0}": "To scan · {0}",
     "Sıkıştırılmış ölçüm dosyasının sürümü desteklenmiyor.": "The measurement file version is not supported.",
     "Sıkıştırılmış ölçüm dosyası bozuk veya eksik.": "The compressed measurement file is damaged or incomplete.",

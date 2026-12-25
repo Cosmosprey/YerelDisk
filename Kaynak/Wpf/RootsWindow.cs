@@ -104,27 +104,38 @@ internal sealed class RootsWindow : Window
         ExcludedTab.Content = L.F("Hariç tutulanlar · {0}", ExcludedList.Items.Count);
     }
     // A path that is still in the box was meant to be used, so it goes into the list that is open, like with the button beside it.
-    // If the scope is not valid, it stays in the box to be corrected and the lists are left as they were.
+    // If the scope is not valid or would leave the path out, it stays in the box to be corrected and the lists are left as they were.
     bool AcceptScope()
     {
         var list = ActiveList; int count = list.Items.Count;
         Add(PathInput.Text);
         bool added = list.Items.Count > count;
-        if (ValidateScope()) { PathInput.Clear(); return true; }
+        if (ValidateScope(added && !editingExclusions ? (string)list.Items[count] : null)) { PathInput.Clear(); return true; }
         if (added) { list.Items.RemoveAt(count); PathInput.Focus(); PathInput.SelectAll(); }
         return false;
     }
-    internal bool ValidateScope()
+    internal bool ValidateScope(string? typed = null)
     {
         try
         {
             string[] normalized = normalizeRoots(Paths);
+            // A folder below another selected one is left out of the scope. For a path that was just typed the user has to know.
+            if (typed != null && CoveringRoot(typed, normalized) is { } parent)
+            {
+                Note.Text = L.F("{0} bu klasörü zaten kapsıyor. Yalnızca bu klasörü taramak için {0} yolunu listeden çıkarın.", parent);
+                return false;
+            }
             string[] excluded = ScanExclusions.Create(normalized, Exclusions).Paths.ToArray();
             IncludedList.Items.Clear(); foreach (string root in normalized) IncludedList.Items.Add(root);
             ExcludedList.Items.Clear(); foreach (string path in excluded) ExcludedList.Items.Add(path);
             return true;
         }
         catch (Exception ex) { Note.Text = ex.Message; return false; }
+    }
+    static string? CoveringRoot(string typed, string[] roots)
+    {
+        string path = MultiScan.NormalizeRootPaths([typed])[0];
+        return roots.FirstOrDefault(root => !root.Equals(path, StringComparison.OrdinalIgnoreCase) && ScanExclusions.SameOrBelow(path, root));
     }
     void Add(string path)
     {
