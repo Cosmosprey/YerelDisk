@@ -61,7 +61,7 @@ internal static class ExclusionUiTests
                 dialog.ExcludedList.Items.Remove(@"D:\outside"); dialog.IncludedList.Items.Clear();
                 Check(!dialog.ValidateScope() && dialog.Exclusions.Length == 1, "Empty roots cannot silently apply stale exclusions");
                 dialog.Close();
-                owner = main; PendingPath(output); ListedFolders(output);
+                owner = main; PendingPath(output); ListedFolders(output); Keys(output);
                 if (failures.Count > 0) throw new Exception(string.Join(Environment.NewLine, failures));
                 model.Roots.Add(@"C:\example"); model.Exclusions.Add(@"C:\example\omit"); await model.ScanAsync();
                 Check(model.RootsLabel.Contains("1 hariç") && model.Summary!.Coverage.Contains("hariç tutuldu"), "Pending scope and finished summary are visibly distinct");
@@ -137,6 +137,34 @@ internal static class ExclusionUiTests
     }
 
     // The list shows what will be scanned. A folder that the scope would leave out does not get into it, or leaves it at once, and the window says so.
+    // The keys that every dialog answers, sent the way the keyboard sends them: to the element that has the focus.
+    static void Keys(string output)
+    {
+        // A key that comes again without having been released is a repetition for WPF.
+        static void Press(RootsWindow w, UIElement? at, Key key, bool hold = false)
+        {
+            if (at != null) { at.Focus(); w.UpdateLayout(); } var source = PresentationSource.FromVisual(w)!; void Send(RoutedEvent what) => InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = what });
+            Send(Keyboard.PreviewKeyDownEvent); if (!hold) Send(Keyboard.PreviewKeyUpEvent);
+        }
+        static UIElement Item(ListBox list, string path) { list.SelectedItem = path; list.UpdateLayout(); return (UIElement)list.ItemContainerGenerator.ContainerFromItem(path); }
+        bool Kept(RootsWindow w) => w.DialogResult != true && w.Paths.SequenceEqual([root]); string[] three = [@"D:\a", @"D:\b", @"D:\c"];
+
+        Case("Enter in the path box adds the path and leaves the window open", w => { w.PathInput.Text = @"D:\Oyunlar"; Press(w, w.PathInput, Key.Enter); return w.IsVisible && w.PathInput.Text.Length == 0 && w.Paths.SequenceEqual([root, @"D:\Oyunlar"]); }, w => w.DialogResult != true);
+        Case("Enter in the empty path box accepts the scope", w => { w.PathInput.Text = "  "; Press(w, w.PathInput, Key.Enter); return !w.IsVisible; }, w => w.DialogResult == true && w.Paths.SequenceEqual([root]) && w.Exclusions.SequenceEqual([omit]));
+        Case("Add with one Enter and accept with the next", w => { w.PathInput.Text = @"D:\Oyunlar"; Press(w, w.PathInput, Key.Enter); Press(w, null, Key.Enter); return !w.IsVisible; }, w => w.DialogResult == true && w.Paths.SequenceEqual([root, @"D:\Oyunlar"]));
+        Case("Enter that is held down adds the path but does not accept the scope", w => { w.PathInput.Text = @"D:\Oyunlar"; Press(w, w.PathInput, Key.Enter, hold: true); Press(w, null, Key.Enter, hold: true); Press(w, null, Key.Enter); return w.IsVisible && w.Paths.Length == 2; }, w => w.DialogResult != true);
+        Case("Enter in the list accepts the scope as well", w => { Press(w, Item(w.IncludedList, root), Key.Enter); return !w.IsVisible; }, w => w.DialogResult == true);
+        Case("A scope that is not valid stays open with Enter, too", w => { w.IncludedList.Items.Clear(); Press(w, w.PathInput, Key.Enter); return w.IsVisible && w.Note.Text.Contains("En az bir klasör"); }, w => w.DialogResult != true);
+
+        Case("Delete takes the selected folder out of the list and stays there", w => { Press(w, Item(w.IncludedList, @"D:\b"), Key.Delete); return w.Paths.SequenceEqual([@"D:\a", @"D:\c"]) && w.IncludedList.IsKeyboardFocusWithin && Equals(w.IncludedList.SelectedItem, @"D:\c"); }, w => w.DialogResult != true, three, excluded: []);
+        Case("So it can be pressed again, up to the last one", w => { Press(w, Item(w.IncludedList, @"D:\b"), Key.Delete); Press(w, null, Key.Delete); bool one = w.Paths.SequenceEqual([@"D:\a"]) && Equals(w.IncludedList.SelectedItem, @"D:\a"); Press(w, null, Key.Delete); Press(w, null, Key.Delete); return one && w.Paths.Length == 0 && w.IsVisible; }, w => w.DialogResult != true, three, excluded: []);
+        Case("Delete also works in the list of excluded folders, and only there", w => { w.SelectExclusions(true); w.UpdateLayout(); Press(w, Item(w.ExcludedList, omit), Key.Delete); return w.Exclusions.Length == 0 && w.Paths.SequenceEqual([root]); }, w => w.DialogResult != true);
+        Case("Delete in the path box is for the text, although a folder is selected", w => { w.IncludedList.SelectedItem = root; w.PathInput.Text = "abc"; w.PathInput.CaretIndex = 0; Press(w, w.PathInput, Key.Delete); return w.PathInput.Text == "bc" && w.Paths.SequenceEqual([root]); }, w => w.DialogResult != true);
+        Case("It does nothing at the end of the text or in an empty box", w => { w.IncludedList.SelectedItem = root; Press(w, w.PathInput, Key.Delete); return w.Paths.SequenceEqual([root]); }, w => w.DialogResult != true);
+
+        Case("There is a button to leave without a change", w => { w.AddFolders([@"D:\Oyunlar"]); w.UpdateLayout(); Screenshot((FrameworkElement)w.Content, Path.Combine(output, "scope-540-keys.png")); bool seen = w.CancelButton.IsVisible && Equals(w.CancelButton.Content, "İptal"); if (seen) Click(w.CancelButton); return seen && !w.IsVisible; }, w => w.DialogResult != true);
+        Case("Escape does the same", w => { Press(w, w.PathInput, Key.Escape); return !w.IsVisible; }, Kept);
+    }
     static void ListedFolders(string output)
     {
         const string drive = @"C:\", covered = @"C:\ bu klasörü zaten kapsıyor. Yalnızca bu klasörü taramak için C:\ yolunu listeden çıkarın.";

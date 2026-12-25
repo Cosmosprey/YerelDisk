@@ -17,7 +17,8 @@ internal sealed class RootsWindow : Window
     internal readonly Button AddPathButton = new() { Content = L.T("Yolu ekle"), Margin = new Thickness(8, 0, 0, 0) };
     internal readonly Button RemoveButton = new() { Content = L.T("Seçileni çıkar"), Margin = new Thickness(8, 0, 0, 0) };
     internal readonly Button PreviousButton = new() { Content = L.T("Önceki listeye dön"), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
-    internal readonly Button AcceptButton = new() { Content = L.T("Bu kapsamı kullan"), HorizontalAlignment = HorizontalAlignment.Right };
+    internal readonly Button CancelButton = new() { Content = L.T("İptal"), IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
+    internal readonly Button AcceptButton = new() { Content = L.T("Bu kapsamı kullan"), IsDefault = true };
     internal readonly TextBlock Note = new() { TextWrapping = TextWrapping.Wrap };
     readonly TextBlock description = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 12) };
     readonly Func<IEnumerable<string>, string[]> normalizeRoots;
@@ -53,22 +54,44 @@ internal sealed class RootsWindow : Window
             var picker = new OpenFolderDialog { Multiselect = true, Title = editingExclusions ? L.T("Hariç tutulacak alt klasörleri seçin") : L.T("Taranacak klasörleri seçin") };
             if (picker.ShowDialog(this) == true) AddFolders(picker.FolderNames);
         };
-        RemoveButton.Click += (_, _) => { foreach (object item in ActiveList.SelectedItems.Cast<object>().ToArray()) ActiveList.Items.Remove(item); UpdateCounts(); ShowScopeNote(); };
+        RemoveButton.Click += (_, _) => RemoveSelected();
+        // On the lists and not on the window: in the path box the key belongs to the text.
+        IncludedList.KeyDown += ListKeyDown; ExcludedList.KeyDown += ListKeyDown;
         var controls = new WrapPanel { Margin = new Thickness(0, 12, 0, 10) }; controls.Children.Add(add); controls.Children.Add(RemoveButton); controls.Children.Add(PreviousButton); bottom.Children.Add(controls);
         PreviousButton.Click += (_, _) => { Replace(previous.Paths, previous.Exclusions); PreviousButton.Visibility = Visibility.Visible; };
         var manual = new DockPanel(); DockPanel.SetDock(AddPathButton, Dock.Right); manual.Children.Add(AddPathButton); manual.Children.Add(PathInput); bottom.Children.Add(manual);
         AutomationProperties.SetName(PathInput, L.T("Tam yerel klasör yolu"));
         AutomationProperties.SetName(IncludedList, L.T("Taranacak klasörler")); AutomationProperties.SetName(ExcludedList, L.T("Hariç tutulan klasörler"));
         AddPathButton.Click += (_, _) => AddTyped();
-        PathInput.KeyDown += (_, e) => { if (e.Key == Key.Enter) { AddTyped(); e.Handled = true; } };
+        // With an empty box the key goes on to the default button. A key that is still held down after adding a path must not get there.
+        PathInput.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || (!e.IsRepeat && string.IsNullOrWhiteSpace(PathInput.Text))) return;
+            if (!e.IsRepeat) AddTyped();
+            e.Handled = true;
+        };
         bottom.Children.Add(new ScrollViewer { Content = Note, MaxHeight = 85, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 10, 0, 10) });
         AcceptButton.Click += (_, _) => { if (AcceptScope()) DialogResult = true; };
-        bottom.Children.Add(AcceptButton);
+        CancelButton.Click += (_, _) => Close();
+        var decision = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; decision.Children.Add(CancelButton); decision.Children.Add(AcceptButton); bottom.Children.Add(decision);
         var lists = new Grid(); lists.Children.Add(IncludedList); lists.Children.Add(ExcludedList); panel.Children.Add(lists);
         ((System.Collections.Specialized.INotifyCollectionChanged)IncludedList.Items).CollectionChanged += (_, _) => UpdateCounts(); ((System.Collections.Specialized.INotifyCollectionChanged)ExcludedList.Items).CollectionChanged += (_, _) => UpdateCounts();
         UpdateCounts(); SelectExclusions(false);
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         WindowPlacement.Attach(this);
+    }
+    void RemoveSelected()
+    {
+        foreach (object item in ActiveList.SelectedItems.Cast<object>().ToArray()) ActiveList.Items.Remove(item);
+        UpdateCounts(); ShowScopeNote();
+    }
+    void ListKeyDown(object sender, KeyEventArgs e)
+    {
+        var list = (ListBox)sender;
+        if (e.Key != Key.Delete || Keyboard.Modifiers != ModifierKeys.None || list.SelectedIndex < 0) return;
+        int index = list.SelectedIndex; e.Handled = true; RemoveSelected(); list.UpdateLayout();
+        // The focused entry is gone. The next one takes over, so that the key can be pressed again.
+        list.SelectedIndex = Math.Min(index, list.Items.Count - 1); list.UpdateLayout();
+        ((UIElement?)list.ItemContainerGenerator.ContainerFromIndex(list.SelectedIndex) ?? list).Focus();
     }
     internal void SelectExclusions(bool selected)
     {

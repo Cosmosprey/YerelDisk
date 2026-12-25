@@ -146,6 +146,9 @@
 - The *TR / EN* button did nothing while a scan was running, without saying so. It is off then, also while a report is saved or the
   application records are read, and its hint names the reason.
 - A double-click with the right mouse button opened folders like one with the left button, in the list and in the scan comparison.
+- **Scope window by keyboard:** Enter adds the path in the box, and accepts the scope when the box is empty or the list has the focus.
+  Delete takes the selected folders out of the list; in the box it still belongs to the text. A *Cancel* button stands beside
+  *Use this scope*.
 
 ## 1.31.0 — 2026-12-15
 

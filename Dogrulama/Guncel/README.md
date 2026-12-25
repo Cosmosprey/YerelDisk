@@ -68,7 +68,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | ExportUi | Normal | 43 | Saving the CSV report from the main window: notice, disabled button, closing meanwhile, file errors in the interface language; the error box in both themes, by keyboard and in the smallest window |
 | AppearanceUi | Normal | 6 | Contrast of the main buttons in every state and both themes; title bars and text size of all windows; the language button that is off while something runs and says why |
 | ScreenReaderUi | Normal | 31 | What Windows tells a screen reader: rows and cells of every list, symbol buttons, boxes and their choices, everything that takes the keyboard focus in every page and window, in both languages |
-| ExclusionsUi | Normal | 69 | Actual scope editor, a path left in the box, folders that cover each other or are excluded, errors, summary and F6 across themes/sizes |
+| ExclusionsUi | Normal | 82 | Actual scope editor, a path left in the box, folders that cover each other or are excluded, errors, summary and F6 across themes/sizes |
 | ExclusionsNative | Native | 9 | Excluded links/junctions/ACL targets, physical totals and content preservation |
 | Application | Normal | 96 | UI-independent scan/query/selection/report/cancel flows, CSV separator of Windows and names that must not become formulas for either separator, single-pass request, labels, CSV mode and comparison lock, and small real fixtures |
 | Summary | Normal | 41 | Phase timing, local repair, cancellation, multi-root summary and report fields |
