@@ -140,6 +140,8 @@
 - **Main buttons:** the white text of *New full scan* could hardly be read on the light blue of the dark theme, and in both themes
   not while the button was off. The text now has a contrast of at least 4.5 to its button, also under the mouse, pressed and off;
   pressing one is visible, and so is the keyboard focus on it.
+- **Dark title bars:** in the dark theme the title bars stayed light. They follow the theme now in every window, also when it changes
+  while a window is open.
 
 ## 1.31.0 — 2026-12-15
 

@@ -28,6 +28,7 @@ internal static class WindowPlacement
 
     internal static void Attach(Window window, bool maximizeOnSmallScreen = false)
     {
+        TitleBar.Attach(window); // Here because every window of the application passes by.
         bool fitted = false;
         window.SourceInitialized += (_, _) =>
         {

@@ -453,6 +453,7 @@ public partial class MainWindow : Window
         string[] colors = dark ? ["#101827", "#192437", "#202E43", "#EDF2FA", "#A9B7CC", "#314159", "#8FA7FF", "#2C3F66", "#352E24", "#6F5B35", "#40222A", "#D9666F", "#FFB3B8", "#101B36", "#A6B9FF", "#7A93F7", "#2C3A53", "#B4C0D4"] : ["#F3F5FA", "#FFFFFF", "#F5F7FC", "#202C45", "#64728B", "#E2E7F0", "#4263EB", "#EAF0FF", "#FFF4DE", "#EBD6AA", "#FDE8E8", "#C8373B", "#A61B22", "#FFFFFF", "#3551D1", "#2A41B0", "#DFE5F3", "#55617A"];
         for (int i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
         TreemapChart?.SetTheme(dark);
+        TitleBar.Follow(dark);
     }
     // Not async: what an async method does to the culture of the thread ends with that method, so rows that are drawn later would keep the
     // numbers of the old language.

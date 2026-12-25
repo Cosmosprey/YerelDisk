@@ -2,9 +2,11 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using YerelDisk;
@@ -29,7 +31,7 @@ internal static class AppearanceUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<Task> test in new Func<Task>[] { MainButtons })
+            foreach (Func<Task> test in new Func<Task>[] { MainButtons, TitleBars })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { await test(); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -77,6 +79,33 @@ internal static class AppearanceUiTests
         }
         comparison.Close(); library.Close(); window.SetTheme(false); window.Close();
         Check(missed.Count == 0 && measured == 30, missed.Count == 0 ? "The text of the main buttons has a contrast of at least 4.5 in both themes: normal, under the mouse, pressed and off" : string.Join(" | ", missed));
+    }
+
+    // Every window that the application can open, over the same small result.
+    static Window[] Others(WorkspaceViewModel model) =>
+    [
+        new ComparisonWindow(model.Scan!, DateTimeOffset.Now, ReferenceLibrary.Load(null)), new PopulationWindow(model.Scan!, model.Scan!.Root), new ReferenceLibraryWindow(ReferenceLibrary.Load(null)),
+        new DetailsWindow(model.Details), new ProfilesWindow(new ScanProfiles(), model.Roots, model.Exclusions), new RootsWindow(model.Roots, model.NormalizeRoots, model.Exclusions, () => new ScanProfiles())
+    ];
+    // Windows draws the title bar. What it was told can be asked for; a Windows without the setting answers with an error for both.
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
+    static bool? DarkTitle(Window window) => DwmGetWindowAttribute(new WindowInteropHelper(window).Handle, 20, out int value, 4) == 0 ? value != 0 : null;
+    static async Task TitleBars()
+    {
+        using var model = new WorkspaceViewModel(new Fake()); var main = await Scanned(model); if (DarkTitle(main) == null) { Check(true, "This Windows has no dark title bars, and the windows open as before"); main.Close(); return; }
+        var wrong = new List<string>(); void Look(string when, bool dark, params Window[] windows) { foreach (var window in windows) if (DarkTitle(window) != dark) wrong.Add($"{window.GetType().Name} {when}"); }
+        Look("in the light theme", false, main); var light = Others(model).Select(Shown).ToArray(); await Idle(); Look("opened in the light theme", false, light);
+        main.SetTheme(true); await Idle(); Look("after the change to dark", true, [main, .. light]); foreach (var window in light) window.Close();
+        var dark = Others(model).Select(Shown).ToArray(); await Idle(); Look("opened in the dark theme", true, dark); main.SetTheme(false); await Idle(); Look("after the change to light", false, [main, .. dark]); foreach (var window in dark) window.Close();
+        main.SetTheme(true); var english = main.SwitchLanguage("en")!; await Idle(); Look("in the other language", true, english); english.SetTheme(false); english.SwitchLanguage("tr")!.Close(); L.Use("tr");
+        var saved = AppearancePreferences.None(); saved.SetDark(true); using var second = new WorkspaceViewModel(new Fake()); var start = Shown(new MainWindow(second, saved)); await Idle(); Look("at the start with a saved dark theme", true, start); start.SetTheme(false); start.Close();
+        Check(wrong.Count == 0, wrong.Count == 0 ? "The title bar of all seven windows follows the theme: when they open, while they are open, in both languages and at the start" : "Another title bar than the theme: " + string.Join(", ", wrong));
+    }
+    static async Task TextSizes()
+    {
+        using var model = new WorkspaceViewModel(new Fake()); var main = await Scanned(model); var sizes = Others(model).Select(Shown).Append(main).Select(window => (Window: window, Name: window.GetType().Name, window.FontSize)).ToArray(); await Idle();
+        var roots = sizes.Select(size => size.Window).OfType<RootsWindow>().Single(); double button = Descendants<TextBlock>(roots.AddPathButton).First().FontSize; foreach (var size in sizes) size.Window.Close();
+        string other = string.Join(", ", sizes.Where(size => size.FontSize != 13).Select(size => $"{size.Name} {size.FontSize}")); Check(other.Length == 0 && button == 13, other.Length == 0 ? "All windows write in the same size" : "Another size than 13: " + other);
     }
 
     static T Shown<T>(T window) where T : Window
