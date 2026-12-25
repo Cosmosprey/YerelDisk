@@ -30,11 +30,12 @@ internal sealed class FolderComparison
     {
         Reference = reference;
         Current = current;
+        // Before the index, which walks up from every path: a small file can hold thousands of paths so deep that this takes minutes.
+        // The names of the roots count with their case. Missing lists are left to the index, which rejects them.
+        if (!SameScope(reference.Roots, current.Roots, StringComparer.Ordinal) || !SameScope(reference.Exclusions, current.Exclusions, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidDataException(L.T("Tarama kapsamları farklı. İki ölçüm için aynı kökleri (harf büyüklüğü dahil) ve hariç tutulan yolları kullanın."));
         before = new(reference);
         after = new(current);
-        // Gemini 1.30.3: clarify that root comparison is case-sensitive.
-        if (!before.Roots.SetEquals(after.Roots) || !before.Exclusions.SetEquals(after.Exclusions))
-            throw new InvalidDataException(L.T("Tarama kapsamları farklı. İki ölçüm için aynı kökleri (harf büyüklüğü dahil) ve hariç tutulan yolları kullanın."));
         foreach (string root in before.Roots)
         {
             if (!before.Volumes.TryGetValue(root, out var priorVolume) || !after.Volumes.TryGetValue(root, out var currentVolume))
@@ -128,6 +129,7 @@ internal sealed class FolderComparison
         return names.Contains(path) ? null : 0;
     }
 
+    static bool SameScope(string[]? one, string[]? other, StringComparer names) => one == null || other == null || one.ToHashSet(names).SetEquals(other);
     static long? MeasuredSize(FolderMeasurement folder) => folder.Reliable ? folder.Bytes : null;
     bool HasChildren(string path) => before.Children.Contains(path) || after.Children.Contains(path);
     FolderChange Row(Pair pair) => new(pair.Path, pair.Before, pair.After, HasChildren(pair.Path));

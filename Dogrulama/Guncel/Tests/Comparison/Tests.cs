@@ -64,6 +64,14 @@ try
     Reject(() => new FolderComparison(reference, current with { Folders = [.. current.Folders, current.Folders[0]] }), "Duplicate path rejected");
     Reject(() => new FolderComparison(reference, current with { Folders = [.. current.Folders, new(root + @"\Missing\Orphan", 1, true)] }), "Orphan row rejected");
     Reject(() => new FolderComparison(reference, current with { Folders = [.. current.Folders, new(root + @"\Hariç", 1, true)] }), "Excluded row rejected");
+    // Checking a path that is thousands of folders deep takes long, and a small file can hold thousands of such paths. A file with
+    // another scope cannot be compared anyway, so it is refused before anything else in it is looked at.
+    string Refusal(FolderMeasurements file) { try { _ = new FolderComparison(file, current); return "accepted"; } catch (InvalidDataException ex) { return ex.Message; } }
+    string farDown = root + string.Concat(Enumerable.Repeat(@"\a", 16_000)); var hostile = reference with { Exclusions = [excluded, .. Enumerable.Range(0, 32).Select(i => farDown + i)] };
+    var hostileWatch = Stopwatch.StartNew(); string hostileError = Refusal(hostile); hostileWatch.Stop(); log.Add($"MEASURE hostile exclusions: {hostileWatch.ElapsedMilliseconds} ms");
+    Check(hostileError.Contains("Tarama kapsamları farklı") && hostileWatch.Elapsed < TimeSpan.FromSeconds(3), "A reference with another scope is refused before its deep paths are checked");
+    Check(Refusal(reference with { Roots = [other], Folders = [new(root, -1, true)] }).Contains("Tarama kapsamları farklı") && Refusal(reference with { Folders = [new(root, -1, true)] }).Contains("geçersiz")
+        && new FolderMeasurements[] { reference with { Roots = null! }, reference with { Exclusions = null! }, reference with { Roots = [null!] }, reference with { Exclusions = [excluded, excluded] } }.All(file => Refusal(file) != "accepted"), "With the same scope the rest of the file is still checked");
     var multi = current with { Roots = [root, other], Folders = [.. current.Folders, new(other, 0, true)] };
     Check(new FolderComparison(multi, multi with { Roots = [other, root], Exclusions = [excluded.ToUpperInvariant()] }).At(null).Count == 2,
         "Root selection order and exclusion casing do not change scope");

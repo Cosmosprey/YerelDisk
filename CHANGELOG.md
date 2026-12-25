@@ -158,6 +158,8 @@
   the same error, it is shown as unmeasured, with its warning, and no longer counts as a change.
 - **Unexpected errors:** the program closed without a word. It now hides its windows, so that no half-finished result stays on the
   screen, explains that it is going to close and offers *Copy error text*. The text can contain paths and is not written anywhere.
+- A reference file made to do harm could keep the scan comparison busy for minutes, and the window could not be closed. The scopes
+  are compared first now, so a file that does not fit the current scan is refused at once.
 
 ## 1.31.0 — 2026-12-15
 
