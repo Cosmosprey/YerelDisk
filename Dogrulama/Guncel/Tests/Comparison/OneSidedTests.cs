@@ -19,6 +19,7 @@ internal static class OneSidedTests
         Spelling();
         NothingUnmeasured();
         SizeAndLimit();
+        BrowsingOrder();
         RandomTrees();
         RealScan(Path.Combine(fixtures, "one-sided"));
         Large(note);
@@ -103,6 +104,21 @@ internal static class OneSidedTests
         var huge = Measure([(@"Users\ada", 900, false), (@"Users\ada\x", 100, true), (@"Users\ada\y", 100, true)]);
         for (int i = 1; i <= 2; i++) huge.Folders[^i] = huge.Folders[^i] with { Bytes = long.MaxValue };
         Check(new FolderComparison(reference, huge).NewlySeen is { Count: 2, Bytes: long.MaxValue }, "Impossible sizes in a damaged file cannot turn the total negative");
+    }
+
+    // Below a newly seen folder no difference is known. The large subfolders still have to come first, not the first in the alphabet.
+    static void BrowsingOrder()
+    {
+        var earlier = Measure([(@"Users\ada", 900, false), (@"Users\ada\az büyüyen", 100, true), (@"Users\ada\değişmeyen", 5, true), (@"Users\ada\küçülen", 100, true),
+            (@"Users\ada\bilinmeyen-1", 7, false), (@"Users\ada\giden", 300, true)]);
+        var later = Measure([(@"Users\ada", 900, false), (@"Users\ada\az büyüyen", 110, true), (@"Users\ada\değişmeyen", 5, true), (@"Users\ada\küçülen", 60, true),
+            (@"Users\ada\bilinmeyen-1", 9, false), (@"Users\ada\bilinmeyen-2", 800, false), (@"Users\ada\boş", 0, true),
+            (@"Users\ada\yeni", 500, true), (@"Users\ada\yeni\a", 20, true), (@"Users\ada\yeni\b", 300, true), (@"Users\ada\yeni\c", 20, true), (@"Users\ada\yeni\d", 90, true)]);
+        var comparison = new FolderComparison(earlier, later);
+        string[] Names(string parent) => comparison.At(parent).Select(row => Path.GetFileName(row.Path)).ToArray();
+        Check(Names(Home + @"\yeni").SequenceEqual(["b", "d", "a", "c"]), "The subfolders of a newly seen folder are ordered by their size, equal ones by path");
+        Check(Names(Home).SequenceEqual(["küçülen", "az büyüyen", "değişmeyen", "yeni", "giden", "boş", "bilinmeyen-1", "bilinmeyen-2"]),
+            "Known differences come first, then folders by the size that one side knows, and folders without any size last");
     }
 
     // Compares the groups with the rules written out path by path, on trees with missing, unreliable and differently spelled folders.

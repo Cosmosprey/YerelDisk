@@ -36,6 +36,8 @@
   note that their absence was not verified. They are not mixed with the verified differences and never shown as `+50 GiB`.
 - The first sentence of the result names these folders, their total and the largest one, also when no verified difference was
   found. A folder that was opened from one of the two lists has a button that leads back to it.
+- Subfolders whose difference is not known are ordered by the size that is known instead of by name, so that the largest part of
+  a newly seen folder comes first.
 - A screen reader reads the path, both sizes and the difference of a row instead of an internal record.
 - The list keeps at least two rows in the smallest window, also in English, where the file buttons took a second line.
 

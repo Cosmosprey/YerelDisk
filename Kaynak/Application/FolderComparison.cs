@@ -74,8 +74,10 @@ internal sealed class FolderComparison
     internal IReadOnlyList<FolderChange> At(string? parent)
     {
         var pairs = parent == null ? Roots() : ChildPairs(new(parent, before.SizeAt(parent), after.SizeAt(parent)));
+        // Without a difference the size that one side knows decides: below a newly seen folder no difference is known at all.
         return pairs.Select(Row)
             .OrderByDescending(row => row.Difference is long delta ? Math.Abs(delta) : -1)
+            .ThenByDescending(row => row.Difference.HasValue ? 0 : row.After ?? row.Before ?? -1)
             .ThenBy(row => row.Path, StringComparer.Ordinal).ToArray();
     }
 
