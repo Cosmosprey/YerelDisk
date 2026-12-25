@@ -59,6 +59,23 @@ file contents or a complete per-file history. Compressed `.yereldisk` files are
 bounded and integrity-checked; older supported JSON references can also be read.
 Compression and checksums provide no encryption or authenticity guarantee.
 
+**Largest differences** ranks only verified differences: both measurements know the
+size, or the parent folder was read completely and proves that the folder did not
+exist. A system drive is almost never read completely. User profiles, for example,
+hold junctions that are not followed. Folders that only one of the two scans has seen
+in such places are therefore listed on their own:
+
+- **Newly seen:** in the latest measurement, not seen in the reference.
+- **No longer seen:** in the reference, not seen in the latest measurement.
+
+Their absence in the other scan could not be verified, so no difference is shown. A
+folder may have been there and not have been read. A moved folder can be in both
+lists. The lists hold folders of at least 100 MiB, the 20 largest of each; the number
+and the total cover all of them. Only the topmost folder is listed. If that folder
+was itself read only in part, the measured folders inside it are listed instead. A
+folder is left out if its size is unknown, if the names differ only by letter case or
+if the other scan could not read its parent folder at all.
+
 The reference library shows up to 10 recent entries and can remember a default
 save folder. Removing a recent entry only changes the list. Reference files have
 no automatic expiration or deletion; manage them separately. Profiles hold up to
@@ -95,6 +112,10 @@ an index accounting budget, not a process-RAM limit.
   No observed warning is a promise that every possible file was measured.
 - Mixed-time results cannot be saved or compared as one fresh full reference;
   remeasure the full scope first.
+- A comparison does not point out a folder that both scans have seen, that grew or
+  shrank, and that was read only in part, such as `Documents` with its junctions. It
+  counts as not comparable. Its fully read subfolders are compared as usual; files
+  directly in it are not. Open it from **Selected roots** to look at them.
 - Real hardware, cloud providers, unusual filesystems, physical DPI/multi-monitor
   setups and long-running stress have limited verification. The supported release
   target is Windows 11 x64; the unsigned package has no automatic updater.
