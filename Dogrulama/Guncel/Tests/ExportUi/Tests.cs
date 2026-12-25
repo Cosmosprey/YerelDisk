@@ -153,6 +153,9 @@ internal static class ExportUiTests
     // The smallest window with a long error, the scope notice and the metrics above the list.
     static async Task SmallWindow(View v)
     {
+        // Both languages and themes are tried before the scenario fails: another machine may have several texts that are too long.
+        var missed = new List<string>();
+        void Expect(bool ok, string label) { if (ok) Check(true, label); else { missed.Add(label); log.Add("KALDI " + label); } }
         string target = Path.Combine(fixtures, "küçük.csv"); File.WriteAllText(target, "eski"); v.Window.Close();
         foreach (string language in new[] { "tr", "en" })
         {
@@ -167,13 +170,28 @@ internal static class ExportUiTests
                 var message = View.Descendants<TextBlock>(box).Single(text => text.Text == small.Model.Error); double lines = message.ActualHeight / 17.3;
                 log.Add($"{small.Window.ActualWidth:N0}x{small.Window.ActualHeight:N0} {label}: hatadan önce {before:N1}, hata varken {small.Rows():N1} satır; kutu {box.ActualHeight:N0} px, metin {lines:N1} satır");
                 Screenshot(small.Window, $"error-940-{language}-{(dark ? "dark" : "light")}");
-                Check(Place(box).Contains(Place(message)) && Place(box).Contains(Place(close)) && !Place(message).IntersectsWith(Place(close)) && Place(box).Right <= content.ActualWidth, $"Message and close button fit into the box ({label})");
-                Check(small.Rows() >= 2, $"The list keeps two rows below the error ({label})");
+                Expect(Place(box).Contains(Place(message)) && Place(box).Contains(Place(close)) && !Place(message).IntersectsWith(Place(close)) && Place(box).Right <= content.ActualWidth, $"Message and close button fit into the box ({label})");
+                Expect(small.Rows() >= 2, $"The list keeps two rows below the error ({label})");
             }
+            var error = View.Descendants<TextBlock>(small.ErrorBox).Single(text => text.Text == small.Model.Error);
+            Expect(HasRoom(error, "hata") & HasRoom(small.Window.ScopeNoticeText, "kapsam bildirimi"), $"A wider font does not take another line from the list ({language})");
             await small.Window.ExportAsync(Path.Combine(fixtures, "küçük-tamam.csv")); await Idle(); var notice = small.Window.ReportNoticeText;
-            Check(notice.IsVisible && notice.ActualWidth > 100 && notice.TranslatePoint(new Point(notice.ActualWidth, 0), (UIElement)small.Window.Content).X <= ((FrameworkElement)small.Window.Content).ActualWidth && small.Rows() == before, $"The notice of the saved report fits beside the status ({language})");
+            Expect(notice.IsVisible && notice.ActualWidth > 100 && notice.TranslatePoint(new Point(notice.ActualWidth, 0), (UIElement)small.Window.Content).X <= ((FrameworkElement)small.Window.Content).ActualWidth && small.Rows() == before, $"The notice of the saved report fits beside the status ({language})");
             Screenshot(small.Window, $"saved-940-{language}");
         }
+        if (missed.Count > 0) throw new Exception(string.Join(" | ", missed));
+    }
+    // The same font is up to a few percent wider on another version of Windows. A text that just fits into its lines here needs one more there.
+    static bool HasRoom(TextBlock text, string name)
+    {
+        double Height(double spare)
+        {
+            var alone = new TextBlock { Text = text.Text, TextWrapping = TextWrapping.Wrap, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight };
+            alone.Measure(new Size(text.ActualWidth / spare, double.PositiveInfinity)); return alone.DesiredSize.Height;
+        }
+        double now = Height(1); int percent = 0; while (percent < 40 && Height(1.01 + percent / 100.0) <= now + 0.5) percent++;
+        log.Add($"{name}: {now:N1} px, %5 dar alanda {Height(1.05):N1} px, pay %{percent}, {text.Text.Length} karakter: {text.Text}");
+        return Height(1.05) <= now + 0.5;
     }
     static void Screenshot(Window window, string name)
     {

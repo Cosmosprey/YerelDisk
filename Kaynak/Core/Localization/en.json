@@ -773,7 +773,7 @@
     " Üst ve alt klasörler örtüşebilir; satırları toplamayın.": " Parent and child folders may overlap; do not add up the rows.",
     "Ölçüm dosyası okunamadı. YerelDisk ile kaydedilmiş geçerli bir ölçüm seçin.": "The measurement file could not be read. Choose a valid measurement saved with YerelDisk.",
     "Dosya veya klasör bulunamadı. Konumu denetleyip yeniden deneyin.": "The file or folder was not found. Check the location and try again.",
-    "Dosyaya erişilemedi. Dosya başka bir programda açık, salt okunur veya bu konuma yazma izni yok olabilir. Başka bir ad ya da konum seçin.": "The file could not be accessed. It may be open in another program or read-only, or you may lack write permission. Choose another name or location.",
+    "Dosyaya erişilemedi. Dosya başka bir programda açık, salt okunur veya bu konuma yazma izni yok olabilir. Başka bir ad ya da konum seçin.": "The file could not be accessed. It may be open in another program, be read-only or need write permission. Try another name or location.",
     "Dosya başka bir programda açık. Programı kapatıp yeniden deneyin ya da başka bir ad seçin.": "The file is open in another program. Close the program and try again, or choose another name.",
     "İşlem sürüyor. Bitince pencereyi kapatabilirsiniz.": "An operation is in progress. You can close the window when it finishes.",
     "Tam metin kopyalandı.": "Full text copied.",
