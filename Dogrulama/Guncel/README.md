@@ -69,7 +69,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | ScreenReaderUi | Normal | 31 | What Windows tells a screen reader: rows and cells of every list, symbol buttons, boxes and their choices, everything that takes the keyboard focus in every page and window, in both languages |
 | ExclusionsUi | Normal | 69 | Actual scope editor, a path left in the box, folders that cover each other or are excluded, errors, summary and F6 across themes/sizes |
 | ExclusionsNative | Native | 9 | Excluded links/junctions/ACL targets, physical totals and content preservation |
-| Application | Normal | 69 | UI-independent scan/query/selection/report/cancel flows, single-pass request, labels, CSV mode and comparison lock, and small real fixtures |
+| Application | Normal | 87 | UI-independent scan/query/selection/report/cancel flows, CSV separator of Windows and names that must not become formulas for either separator, single-pass request, labels, CSV mode and comparison lock, and small real fixtures |
 | Summary | Normal | 41 | Phase timing, local repair, cancellation, multi-root summary and report fields |
 | FileIdentity | Normal | 62 | Files and folders without a usable 64-bit ID (0, and all bits set on ReFS) in totals, hard links, moved items, opening, index, planner and execution; real NTFS IDs stay strict; copied disks with equal serial numbers, two folders of one volume and unreadable volume GUIDs in merging and folder refresh |
 | IdentityCapacity | Normal | 10 | Bounded identity reservation, growth, null/zero allocation and early stop |

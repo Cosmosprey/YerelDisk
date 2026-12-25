@@ -81,6 +81,10 @@
   also where Windows draws the font a little wider.
 - A CSV report that cannot be saved is explained in the interface language, with the same texts as in the comparison window; the
   message was always English (`Access to the path is denied.`).
+- **CSV and Excel:** a report was always separated by semicolons, so an Excel that expects commas showed every row in one cell. It
+  now uses the list separator of the Windows region settings. When both did not match, a file name like `a;=1+1;b.txt` fell apart
+  into cells and Excel calculated the middle one. The sign after a `;` or `,` inside a cell is now marked with an apostrophe, like
+  the one at the start of a cell. Such rare names carry the apostrophe in the report.
 - **Scan scope:** a path that was typed but not added is no longer dropped without a word. *Use this scope* adds it to the list
   that is open, folders to scan or excluded folders. If it is not valid, the window stays open, says why and keeps the text.
 - **Folders that cover each other:** the scan leaves out a folder below another selected one, but the scope window listed both and

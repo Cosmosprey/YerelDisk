@@ -27,6 +27,18 @@ the next measurement. The English names below describe the corresponding actions
 4. **Save CSV** exports visible rows in their applied filter/sort order. Opening
    a location shows it in Explorer without executing the selected file.
 
+The cells of a CSV report are separated by the list separator of the Windows region
+settings, because that is where Excel splits a file: a semicolon on a Turkish Windows,
+usually a comma on an English one. The language of the application does not change it.
+A program that expects another one can be told so when it imports the file.
+
+A cell never starts with `=`, `+`, `-` or `@`, and neither does the text right after a
+`;` or `,` inside it: an apostrophe is put in front, so that a spreadsheet does not
+calculate a file name. A file that is really called `a,=1.txt` therefore appears as
+`a,'=1.txt` in the report, also in its path. Such names are rare; names with a space
+after the comma, like `Report, -draft.txt`, are not changed. Remove the apostrophe
+before you use such a path elsewhere.
+
 Verification and bounded repair run over a live filesystem. This is neither an
 atomic snapshot nor continuous monitoring. Watch status and warning labels.
 Unknown/partial/previous measurements are not zero-sized or empty folders.

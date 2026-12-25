@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 using YerelDisk;
 using YerelDisk.Presentation;
 
@@ -22,6 +23,7 @@ internal static class ApplicationTests
             await Workflow();
             await UserFlow();
             await Lifetime();
+            await Separators(output);
             await Native(output);
             // Claude 1.30.2 (CA5392): native libraries are loaded from System32 only.
             Check(typeof(DiskScanner).Assembly.GetCustomAttribute<System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute>()?.Paths == System.Runtime.InteropServices.DllImportSearchPath.System32
@@ -191,6 +193,49 @@ internal static class ApplicationTests
         var failing = new FakeService { Handler = (_, _) => Task.FromException<ScanOutcome>(new IOException("örnek hata")) };
         using var failed = new WorkspaceViewModel(failing); failed.Roots.Add(@"C:\demo"); await failed.ScanAsync();
         Check(failed.HasError && failed.Error.Contains("örnek hata") && failed.Scan == null && !failed.CanExport && !failed.IsBusy, "Service errors release busy state without false successful results");
+    }
+    // Excel splits a CSV file at the list separator of the reader's Windows, which can be another one than the writer's. Read the way Excel 16
+    // reads it: quotes count only at the start of a cell, and what follows the closing quote still belongs to the cell.
+    static List<string> Cells(string text, char separator)
+    {
+        var cells = new List<string>(); var cell = new StringBuilder(); bool quoted = false, start = true;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (quoted) { if (c != '"') cell.Append(c); else if (i + 1 < text.Length && text[i + 1] == '"') { cell.Append(c); i++; } else quoted = false; }
+            else if (c == '"' && start) { quoted = true; start = false; }
+            else if (c == separator || c is '\r' or '\n') { cells.Add(cell.ToString()); cell.Clear(); start = true; }
+            else { cell.Append(c); start = false; }
+        }
+        cells.Add(cell.ToString()); return cells;
+    }
+    static async Task Separators(string output)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(output, "own-fixtures", "csv")).FullName;
+        string[] names = ["a;=1+1;b.txt", "a,=1+1,b.txt", "a;+1+1;b.txt", "a,-1+1,b.txt", "a;@SUM(1);b.txt", "a;=1+1,=2+2;b.txt", "=1+1.txt"];
+        string[] ordinary = ["Rapor; son.txt", "Rapor, -taslak.txt", "2024-25;v2.txt", "a=b.txt", "x-,y.txt"];
+        var outcome = Example(); outcome.Scan.Files.AddRange(names.Concat(ordinary).Select(name => new FileEntry(@"C:\demo\" + name, 5, 4096, DateTime.MinValue, false, "Örnek")));
+        using var model = new WorkspaceViewModel(new FakeService { Handler = (_, _) => Task.FromResult(outcome) }); model.Roots.Add(@"C:\demo"); await model.ScanAsync(); await model.SetViewAsync(WorkspaceView.Files);
+        var report = ReportSnapshot.Capture(model); string path = Path.Combine(folder, "rapor.csv");
+        string Saved(char? separator) { report.Write(path, separator); return File.ReadAllText(path); }
+        foreach (char written in new[] { ';', ',' })
+        {
+            string text = Saved(written);
+            Check(Cells(text, written).Contains("big.bin") && Cells(text, written).Contains(@"C:\demo\small.bin") && text.Contains($"\"big.bin\"{written}\"100\"{written}"), "The report is written with the separator " + written);
+            foreach (char read in new[] { ';', ',', '\t' })
+                Check(!Cells(text, read).Any(cell => cell.Length > 1 && "=+-@".Contains(cell[0])), $"No name turns into a formula, written with {written} and opened with {(read == '\t' ? "a tab" : read)}");
+            Check(ordinary.All(name => Cells(text, written).Contains(name) && Cells(text, written).Contains(@"C:\demo\" + name)), "Ordinary names stay as they are, also with a space after the separator: " + written);
+        }
+        Check(Cells(Saved(';'), ';').Contains("a;'=1+1;b.txt"), "The mark is an apostrophe in front of the sign");
+        char windows = ListSeparator.FromWindows();
+        using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\International"))
+        { string? setting = key?.GetValue("sList") as string; Check(setting == null || windows == ListSeparator.Choose(setting), "The separator is the one of the Windows region settings"); }
+        Check(Cells(Saved(null), windows).Contains("big.bin") && Saved(null).Contains($"\"big.bin\"{windows}"), "A report is saved with it unless told otherwise");
+        try { L.Use("en"); Check(ListSeparator.FromWindows() == windows && Saved(null).Contains($"\"big.bin\"{windows}"), "The language of the application does not change it"); }
+        finally { L.Use("tr"); }
+        Check(ListSeparator.Choose(",") == ',' && ListSeparator.Choose(";") == ';' && ListSeparator.Choose("|") == '|' && ListSeparator.Choose("\t") == '\t', "Any usual separator is taken over");
+        Check(new[] { null, "", ", ", "||", "\"", "=", "-", "a", "1", " ", "\n" }.All(odd => ListSeparator.Choose(odd) == ';'), "A setting that cannot separate cells is replaced by a semicolon");
+        foreach (char separator in new[] { '|', '#' }) Check(!Cells(PresentationText.Csv(separator, ["x", $"a{separator}=1+1{separator}b"]), separator).Any(cell => cell.StartsWith('=')) && PresentationText.Csv(separator, [$"a{separator}=1"]).Contains($"{separator}'="), "The mark also follows an unusual separator " + separator);
     }
     static async Task Native(string output)
     {

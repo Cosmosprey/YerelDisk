@@ -79,7 +79,7 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
     }
 
     // Gemini 1.30.3 (K9): write to a sibling temporary file and replace atomically so interrupted exports never corrupt an existing CSV.
-    internal void Write(string destination)
+    internal void Write(string destination, char? separator = null)
     {
         string path = Path.GetFullPath(destination);
         string directory = Path.GetDirectoryName(path) ?? throw new ArgumentException(L.T("Geçerli bir hedef dosya yolu belirtin."));
@@ -91,7 +91,7 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
             {
                 created = true;
                 using var writer = new StreamWriter(file, new UTF8Encoding(true), leaveOpen: true);
-                Write(writer);
+                Write(writer, separator ?? ListSeparator.FromWindows());
                 writer.Flush();
                 file.Flush(flushToDisk: true);
             }
@@ -105,11 +105,11 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
-    internal void Write(TextWriter writer)
+    internal void Write(TextWriter writer, char separator = ListSeparator.Default)
     {
-        foreach (string[] line in Metadata) writer.WriteLine(PresentationText.Csv(line));
-        Inventory?.Write(writer, Items);
-        writer.WriteLine(PresentationText.Csv(View switch
+        foreach (string[] line in Metadata) writer.WriteLine(PresentationText.Csv(separator, line));
+        Inventory?.Write(writer, Items, separator);
+        writer.WriteLine(PresentationText.Csv(separator, View switch
         {
             WorkspaceView.Review when !Unrecognized => ReviewText.CsvHeader,
             WorkspaceView.Files => [L.T("Dosya"), L.T("Tüm veri akışları (bayt)"), L.T("Ayrılan alan (bayt)"), L.T("Ek akış sayısı"), L.T("Ek akış boyutu (bayt)"), L.T("Değiştirilme"), L.T("Konum"), L.T("İpucu"), L.T("Ölçüm durumu")],
@@ -128,7 +128,7 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
                     f.Measurement == MeasurementState.Unknown ? "" : N(f.OwnStreamBytes), f.Path, RowValues.MeasurementOf(f), f.LastObservedBytes is { } previous ? N(previous) : ""],
                 ScanIssue i => [i.Path, i.Reason], _ => throw new InvalidOperationException(L.T("Bilinmeyen rapor kaydı."))
             };
-            writer.WriteLine(PresentationText.Csv(cells));
+            writer.WriteLine(PresentationText.Csv(separator, cells));
         }
     }
 }
