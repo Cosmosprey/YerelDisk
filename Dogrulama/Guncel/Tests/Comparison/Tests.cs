@@ -72,6 +72,16 @@ try
     Check(hostileError.Contains("Tarama kapsamları farklı") && hostileWatch.Elapsed < TimeSpan.FromSeconds(3), "A reference with another scope is refused before its deep paths are checked");
     Check(Refusal(reference with { Roots = [other], Folders = [new(root, -1, true)] }).Contains("Tarama kapsamları farklı") && Refusal(reference with { Folders = [new(root, -1, true)] }).Contains("geçersiz")
         && new FolderMeasurements[] { reference with { Roots = null! }, reference with { Exclusions = null! }, reference with { Roots = [null!] }, reference with { Exclusions = [excluded, excluded] } }.All(file => Refusal(file) != "accepted"), "With the same scope the rest of the file is still checked");
+    // New installations of Windows move Documents and the desktop to OneDrive, so this is the first folder that many people try. The
+    // attribute stands for a cloud folder here; a junction is refused at another place.
+    string cloud = Directory.CreateDirectory(Path.Combine(output, "cloud")).FullName, link = Path.Combine(output, "link"), kept = Path.Combine(cloud, "kept.yereldisk"); reference.Write(kept, compressed: true);
+    using (var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{cloud}\"") { UseShellExecute = false, CreateNoWindow = true })!) { process.WaitForExit(); if (process.ExitCode != 0) throw new Exception("Fixture could not make the junction"); }
+    string Told(Action action) { try { action(); return "accepted"; } catch (ArgumentException ex) { return PresentationText.FileError(ex); } }
+    string[] Answers(string folder) => [Told(() => reference.Write(Path.Combine(folder, "new.yereldisk"), compressed: true)), Told(() => FolderMeasurements.Read(Path.Combine(folder, "kept.yereldisk"))), Told(() => ReferenceLibrary.Load(null).SetDefaultFolder(folder))];
+    string[] viaLink = Answers(link), scanned = [Told(() => DiskScanner.ValidateRoot(link))]; Directory.Delete(link);
+    File.SetAttributes(cloud, FileAttributes.Directory | FileAttributes.Offline); string[] inCloud; try { inCloud = Answers(cloud); scanned = [.. scanned, Told(() => DiskScanner.ValidateRoot(cloud))]; } finally { File.SetAttributes(cloud, FileAttributes.Directory); }
+    Check(viaLink.Concat(inCloud).All(text => text.Contains("OneDrive") && text.Contains("yerel") && !text.Contains("tarama")) && !File.Exists(Path.Combine(cloud, "new.yereldisk")), "A reference cannot be kept in a cloud folder or behind a link, and the message says what to do (" + string.Join(" | ", viaLink.Concat(inCloud).Distinct()) + ")");
+    Check(scanned.All(text => !text.Contains("OneDrive") && text != "accepted") && Told(() => reference.Write(kept, compressed: true)) == "accepted", "The scan scope keeps its own message, and an ordinary folder is accepted");
     var multi = current with { Roots = [root, other], Folders = [.. current.Folders, new(other, 0, true)] };
     Check(new FolderComparison(multi, multi with { Roots = [other, root], Exclusions = [excluded.ToUpperInvariant()] }).At(null).Count == 2,
         "Root selection order and exclusion casing do not change scope");

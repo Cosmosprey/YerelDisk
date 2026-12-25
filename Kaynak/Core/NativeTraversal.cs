@@ -6,6 +6,7 @@ using Microsoft.Win32.SafeHandles;
 namespace YerelDisk;
 
 internal class ScopeChangedException(string message) : IOException(message);
+internal sealed class LinkedFolderException(string message) : ScopeChangedException(message); // A link or a cloud folder such as OneDrive.
 internal sealed class RootScopeChangedException(string message) : ScopeChangedException(message);
 internal sealed class PathUnavailableException(string message) : IOException(message);
 internal sealed class NativePathException(string message, int nativeError) : IOException(message)
@@ -170,8 +171,8 @@ internal sealed class NativeDirectory : IDisposable
         if ((attributes & FileAttributes.Directory) == 0)
             throw new ScopeChangedException(L.T("Beklenen klasör artık bir klasör değil; tarama durduruldu."));
         if ((attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
-            throw new ScopeChangedException(IsSubstitutedDrive(ExpectedPath) ? SubstMessage
-                : L.T("Bağlantı veya bulut klasörü izlenmedi; tarama kapsamı korunamadı."));
+            throw IsSubstitutedDrive(ExpectedPath) ? new ScopeChangedException(SubstMessage)
+                : new LinkedFolderException(L.T("Bağlantı veya bulut klasörü izlenmedi; tarama kapsamı korunamadı."));
         StringBuilder path = new(512);
         uint needed = GetFinalPathNameByHandleW(Handle, path, (uint)path.Capacity, 0);
         if (needed == 0) throw Error(L.T("Klasörün gerçek konumu doğrulanamadı"));
@@ -223,7 +224,7 @@ internal sealed class NativeDirectory : IDisposable
                 file?.Dispose();
                 int error = (int)RtlNtStatusToDosError(status);
                 if (status == unchecked((int)0xC000050B))
-                    throw new ScopeChangedException(L.T("Açılış sırasında bağlantı algılandı; hedef izlenmedi."));
+                    throw new LinkedFolderException(L.T("Açılış sırasında bağlantı algılandı; hedef izlenmedi."));
                 if (error == 5) throw new UnauthorizedAccessException(L.T("Erişim izni yok; taranmadı."));
                 throw new NativePathException(L.T("Dosya / klasör açılamadı: ") + new Win32Exception(error).Message, error);
             }

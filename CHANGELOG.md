@@ -160,6 +160,8 @@
   screen, explains that it is going to close and offers *Copy error text*. The text can contain paths and is not written anywhere.
 - A reference file made to do harm could keep the scan comparison busy for minutes, and the window could not be closed. The scopes
   are compared first now, so a file that does not fit the current scan is refused at once.
+- Saving a reference to OneDrive, where Windows often keeps Documents and the desktop, was refused with a message about the scan
+  scope. The message now names the reason and asks for a local folder.
 
 ## 1.31.0 — 2026-12-15
 

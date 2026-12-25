@@ -84,7 +84,7 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
     }
 
     internal void SetDefaultFolder(string? folder)
-    { DefaultFolder = folder == null ? null : DiskScanner.ValidateRoot(folder); folderChanged = true; }
+    { DefaultFolder = folder == null ? null : FolderMeasurements.LocalFolder(folder); folderChanged = true; }
 
     internal string PickerDirectory()
     {

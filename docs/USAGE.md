@@ -92,6 +92,10 @@ was itself read only in part, the measured folders inside it are listed instead.
 folder is left out if its size is unknown, if the names differ only by letter case or
 if the other scan could not read its parent folder at all.
 
+Keep reference files in an ordinary local folder. A cloud folder such as OneDrive is
+refused, because the app does not go through links and cloud folders; on many
+computers Documents and the desktop are in OneDrive. Downloads usually is not.
+
 The reference library shows up to 10 recent entries and can remember a default
 save folder. Removing a recent entry only changes the list. Reference files have
 no automatic expiration or deletion; manage them separately. Profiles hold up to

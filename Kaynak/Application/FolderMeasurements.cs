@@ -133,8 +133,16 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
     {
         string path = Path.GetFullPath(filename);
         if (!IsLocalPath(path)) throw new InvalidDataException(L.T("Ölçüm için yerel bir dosya seçin."));
-        DiskScanner.ValidateRoot(Path.GetDirectoryName(path)!);
+        LocalFolder(Path.GetDirectoryName(path)!);
         return path;
+    }
+
+    // The same check as for a scan, whose message would talk about the scan. Documents and the desktop are in OneDrive on many computers.
+    internal static string LocalFolder(string folder)
+    {
+        try { return DiskScanner.ValidateRoot(folder); }
+        catch (ArgumentException ex) when (ex.InnerException is LinkedFolderException)
+        { throw new ArgumentException(L.T("Bu klasör OneDrive gibi bir bulut klasörü veya bir bağlantı. Referans dosyaları için yerel bir klasör seçin, örneğin İndirilenler."), ex.InnerException); }
     }
 
     internal static InvalidDataException TooLarge() => new(L.T("Ölçüm dosyası 128 MiB sınırını aşıyor. Daha dar bir alanı tarayın."));

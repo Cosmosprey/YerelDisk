@@ -1226,7 +1226,8 @@
     "Hata metni": "Error text",
     "Hata metnini kopyala": "Copy error text",
     "Hata metni kopyalandı.": "Error text copied.",
-    "Kopyalanamadı. Metni seçip Ctrl+C ile yeniden deneyin.": "Could not copy. Select the text and try again with Ctrl+C."
+    "Kopyalanamadı. Metni seçip Ctrl+C ile yeniden deneyin.": "Could not copy. Select the text and try again with Ctrl+C.",
+    "Bu klasör OneDrive gibi bir bulut klasörü veya bir bağlantı. Referans dosyaları için yerel bir klasör seçin, örneğin İndirilenler.": "This folder is a cloud folder such as OneDrive, or a link. Choose a local folder for the reference files, for example Downloads."
   },
   "contexts": {
     "Karşılaştırma sütunu": { "Son ölçüm": "Latest" },

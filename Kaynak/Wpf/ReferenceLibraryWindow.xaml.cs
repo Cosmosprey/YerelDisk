@@ -41,7 +41,7 @@ public partial class ReferenceLibraryWindow : Window
         if (picker.ShowDialog(this) != true) return;
         try { UpdateFolder(picker.FolderName); }
         catch (Exception ex) when (DiskScanner.IsFileError(ex) || ex is ArgumentException or NotSupportedException)
-        { LibraryFeedback.Text = L.T("Klasör kullanılamıyor. Erişilebilir, yerel bir klasör seçin."); }
+        { LibraryFeedback.Text = ex.InnerException is LinkedFolderException ? ex.Message : L.T("Klasör kullanılamıyor. Erişilebilir, yerel bir klasör seçin."); }
     }
 
     void ClearFolder(object sender, RoutedEventArgs e) => UpdateFolder(null);
