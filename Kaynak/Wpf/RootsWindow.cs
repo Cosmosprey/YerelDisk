@@ -57,7 +57,7 @@ internal sealed class RootsWindow : Window
         AddPathButton.Click += (_, _) => { Add(PathInput.Text); PathInput.Clear(); };
         PathInput.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Add(PathInput.Text); PathInput.Clear(); e.Handled = true; } };
         bottom.Children.Add(new ScrollViewer { Content = Note, MaxHeight = 85, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 10, 0, 10) });
-        AcceptButton.Click += (_, _) => { if (ValidateScope()) DialogResult = true; };
+        AcceptButton.Click += (_, _) => { if (AcceptScope()) DialogResult = true; };
         bottom.Children.Add(AcceptButton);
         var lists = new Grid(); lists.Children.Add(IncludedList); lists.Children.Add(ExcludedList); panel.Children.Add(lists);
         ((System.Collections.Specialized.INotifyCollectionChanged)IncludedList.Items).CollectionChanged += (_, _) => UpdateCounts(); ((System.Collections.Specialized.INotifyCollectionChanged)ExcludedList.Items).CollectionChanged += (_, _) => UpdateCounts();
@@ -102,6 +102,17 @@ internal sealed class RootsWindow : Window
     {
         IncludedTab.Content = L.F("Taranacaklar · {0}", IncludedList.Items.Count);
         ExcludedTab.Content = L.F("Hariç tutulanlar · {0}", ExcludedList.Items.Count);
+    }
+    // A path that is still in the box was meant to be used, so it goes into the list that is open, like with the button beside it.
+    // If the scope is not valid, it stays in the box to be corrected and the lists are left as they were.
+    bool AcceptScope()
+    {
+        var list = ActiveList; int count = list.Items.Count;
+        Add(PathInput.Text);
+        bool added = list.Items.Count > count;
+        if (ValidateScope()) { PathInput.Clear(); return true; }
+        if (added) { list.Items.RemoveAt(count); PathInput.Focus(); PathInput.SelectAll(); }
+        return false;
     }
     internal bool ValidateScope()
     {

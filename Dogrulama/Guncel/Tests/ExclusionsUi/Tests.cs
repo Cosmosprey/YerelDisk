@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -59,6 +60,7 @@ internal static class ExclusionUiTests
                 dialog.ExcludedList.Items.Remove(@"D:\outside"); dialog.IncludedList.Items.Clear();
                 Check(!dialog.ValidateScope() && dialog.Exclusions.Length == 1, "Empty roots cannot silently apply stale exclusions");
                 dialog.Close();
+                PendingPath(main, output);
                 model.Roots.Add(@"C:\example"); model.Exclusions.Add(@"C:\example\omit"); await model.ScanAsync();
                 Check(model.RootsLabel.Contains("1 hariç") && model.Summary!.Coverage.Contains("hariç tutuldu"), "Pending scope and finished summary are visibly distinct");
                 main.Width = 940; main.Height = 680; await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); main.UpdateLayout();
@@ -67,11 +69,46 @@ internal static class ExclusionUiTests
                 model.SelectedRow = model.Rows.OfType<FolderEntry>().First();
                 Check(model.Details.FullText.Contains(@"C:\example\omit"), "Selected result full detail preserves scan exclusion paths");
                 PresentationTraceSources.DataBindingSource.Flush(); Check(errors.ToString().Length == 0, "No WPF binding errors");
-                log.Add($"ALL CHECKS PASSED ({log.Count})"); File.WriteAllLines(Path.Combine(output, "results.txt"), log); Console.WriteLine(log[^1]); main.Close(); app.Shutdown(0);
+                log.Add($"ALL CHECKS PASSED ({log.Count(line => line.StartsWith("PASS "))})"); File.WriteAllLines(Path.Combine(output, "results.txt"), log); Console.WriteLine(log[^1]); main.Close(); app.Shutdown(0);
             }
             catch(Exception ex) { log.Add("FAIL " + ex); File.WriteAllLines(Path.Combine(output, "results.txt"), log); Console.WriteLine(ex); dialog.Close(); main.Close(); app.Shutdown(1); }
         };
         return app.Run();
+    }
+    // A path that is typed but not added must not be dropped when the scope is accepted. Every case runs the real modal window.
+    static void PendingPath(Window owner, string output)
+    {
+        const string root = @"C:\example", omit = root + @"\omit";
+        var failures = new List<string>();
+        string real = Directory.CreateDirectory(Path.Combine(output, "own-fixtures", "kapsam")).FullName, missing = Path.Combine(output, "own-fixtures", "yok");
+        void Case(string label, Func<RootsWindow, bool> steps, Func<RootsWindow, bool> expected, string[]? roots = null, Func<IEnumerable<string>, string[]>? normalize = null, string[]? excluded = null)
+        {
+            var window = new RootsWindow(roots ?? [root], normalize ?? MultiScan.NormalizeRootPaths, excluded ?? [omit]) { Owner = owner, WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = -24000, Width = 540, Height = 480, ShowInTaskbar = false, ShowActivated = false };
+            // Another window that is activated during the run must not take the keyboard focus away (WM_KILLFOCUS).
+            window.SourceInitialized += (_, _) => ((HwndSource)PresentationSource.FromVisual(window)!).AddHook((nint _, int message, nint _, nint _, ref bool handled) => { if (message == 0x0008) handled = true; return 0; });
+            bool before = false; Exception? error = null;
+            // Close also after a failed step, otherwise the modal window would keep the test waiting.
+            window.ContentRendered += (_, _) => { try { before = steps(window); } catch (Exception ex) { error = ex; } finally { if (window.IsVisible) window.Close(); } };
+            window.ShowDialog();
+            if (error != null || !before || !expected(window)) failures.Add(label + (error == null ? "" : ": " + error.Message)); else log.Add("PASS " + label);
+        }
+        bool Accept(RootsWindow window, string text) { window.PathInput.Text = text; Click(window.AcceptButton); return true; }
+        bool Unchanged(RootsWindow window) => window.Paths.SequenceEqual([root]) && window.Exclusions.SequenceEqual([omit]);
+
+        Case("A path left in the box joins the folders to scan", w => Accept(w, @" ""D:\Oyunlar"" "), w => w.DialogResult == true && w.Paths.SequenceEqual([root, @"D:\Oyunlar"]) && w.Exclusions.SequenceEqual([omit]));
+        Case("It is enough when no folder was added before", w => { w.ExcludedList.Items.Clear(); return Accept(w, @"D:\Oyunlar"); }, w => w.DialogResult == true && w.Paths.SequenceEqual([@"D:\Oyunlar"]), []);
+        Case("With the excluded folders open it joins those", w => { w.SelectExclusions(true); return Accept(w, root + @"\second"); }, w => w.DialogResult == true && w.Paths.SequenceEqual([root]) && w.Exclusions.SequenceEqual([omit, root + @"\second"]));
+        Case("The tab that is open when the scope is accepted decides", w => { w.PathInput.Text = root + @"\second"; w.SelectExclusions(true); Click(w.AcceptButton); return true; }, w => w.DialogResult == true && w.Paths.SequenceEqual([root]) && w.Exclusions.Length == 2);
+        Case("An invalid path keeps the window open, says why and stays in the box", w =>
+        {
+            Accept(w, @"\\sunucu\paylaşım"); w.UpdateLayout(); Screenshot((FrameworkElement)w.Content, Path.Combine(output, "scope-540-invalid-path.png"));
+            return w.IsVisible && w.Note.Text.Contains("Yalnızca yerel sürücüler destekleniyor") && w.PathInput.Text == @"\\sunucu\paylaşım" && w.PathInput.IsKeyboardFocused && Unchanged(w);
+        }, w => w.DialogResult != true);
+        Case("After a correction the same click accepts the scope", w => { Accept(w, @"\\sunucu\paylaşım"); return Accept(w, @"D:\Oyunlar"); }, w => w.DialogResult == true && w.Paths.SequenceEqual([root, @"D:\Oyunlar"]));
+        Case("The checks of the real scan refuse a folder that does not exist", w => { Accept(w, missing); log.Add("Klasör yok: " + w.Note.Text); return w.IsVisible && w.Note.Text.StartsWith(missing) && w.PathInput.Text == missing && w.Paths.SequenceEqual([real]); }, w => w.DialogResult != true, [real], MultiScan.NormalizeRoots, []);
+        Case("An exclusion outside the selected folders keeps the window open as well", w => { w.SelectExclusions(true); Accept(w, @"D:\outside"); return w.IsVisible && w.Note.Text.Contains(@"altında olmalı: D:\outside") && w.PathInput.Text == @"D:\outside" && Unchanged(w); }, w => w.DialogResult != true);
+        Case("An empty box changes nothing", w => Accept(w, "  "), w => w.DialogResult == true && Unchanged(w));
+        if (failures.Count > 0) throw new Exception(string.Join(Environment.NewLine, failures));
     }
     sealed class FakeService : IScanService
     {
