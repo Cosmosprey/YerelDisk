@@ -56,7 +56,7 @@
         @{ Name='Localization'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=33; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='LocalizationUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=39; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='Movement'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=20; ResultKind='Directory'; Success='^RESULT PASS=\d+; Failures=0$'; Capabilities=@('HardLink') }
-        @{ Name='Recovery'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=99; ResultKind='Directory'; Success='^RESULT PASS=\d+; Failures=0$'; Capabilities=@('HardLink','Junction','Acl') }
+        @{ Name='Recovery'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=112; ResultKind='Directory'; Success='^RESULT PASS=\d+; Failures=0$'; Capabilities=@('HardLink','Junction','Acl') }
         @{ Name='Regression'; Group='Native'; Assembly='YerelDisk.Native.Regression'; MinimumPass=17; ResultKind='CoreAndLog'; Success='^Failures=0$'; Capabilities=@('HardLink','Junction','Streams') }
         @{ Name='Errors'; Group='Native'; Assembly='YerelDisk.Native.Errors'; MinimumPass=12; ResultKind='CoreLogAndFixtures'; Success='^Failures=0$'; Capabilities=@('Acl') }
     )

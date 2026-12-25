@@ -38,6 +38,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
     readonly List<ScanNode> nodes = [];
     readonly ConcurrentDictionary<FolderEntry, ScanNode> nodeMap = new();
     readonly HashSet<string> retryFolders = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> foldersWithClosedChildren = new(StringComparer.OrdinalIgnoreCase); // Tried again as well, but no change.
     bool validating;
     int validationPass = 1;
     long validationDone, validationTotal;
@@ -430,6 +431,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         catch (ScopeChangedException ex) when (policy != null && ex is not RootScopeChangedException)
         {
             UnknownChild(folder, entryPath); Uncertain(folder, entryPath, ex.Message, true);
+            ClosedInEveryAttempt(node, entry.Name, entry.Id, ex, wasOpen: false);
         }
         catch (ScopeChangedException) { throw; }
         catch (Exception ex) when (DiskScanner.IsFileError(ex))
@@ -437,7 +439,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
             Issue(folder, entryPath, DiskScanner.FriendlyError(ex));
             if (policy != null)
             {
-                if ((entry.Attributes & FileAttributes.Directory) != 0) UnknownChild(folder, entryPath);
+                if ((entry.Attributes & FileAttributes.Directory) != 0) { UnknownChild(folder, entryPath); ClosedInEveryAttempt(node, entry.Name, entry.Id, ex, wasOpen: false); }
                 folder.Measurement = MeasurementState.Partial; RememberUnsafe(folder, entryPath);
                 if (ShouldRetry(ex)) RequestRetry(folder);
             }
@@ -495,6 +497,22 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         var failure = (entry.Id, open.NativeError);
         (frame.Node.OpenErrors ??= new(StringComparer.Ordinal))[entry.Name] = failure;
         return frame.PreviousOpenErrors != null && frame.PreviousOpenErrors.TryGetValue(entry.Name, out var before) && before == failure;
+    }
+
+    // A folder that another program keeps open for itself fails in the same way in every round. It is tried again each time, because
+    // the lock may end; but if no attempt ever succeeded, the folder is unmeasurable and its parent did not change. A folder that
+    // was open before, or that fails in different ways, did change. Error 0 marks one of these for the rest of the scan.
+    bool ClosedInEveryAttempt(ScanNode parent, string name, ulong id, Exception error, bool wasOpen)
+    {
+        lock (issueLock)
+        {
+            var closed = parent.ClosedFolders ??= new(StringComparer.Ordinal);
+            var failure = (id, Error: error is NativePathException open && !wasOpen ? open.NativeError : 0);
+            bool triedBefore = closed.TryGetValue(name, out var before);
+            if (triedBefore && before != failure) failure.Error = 0;
+            closed[name] = failure;
+            return triedBefore && failure.Error != 0;
+        }
     }
 
     void MarkUnfinished()
@@ -653,6 +671,7 @@ internal sealed class ScanNode(FolderEntry folder, ScanNode? parent, NativeDirec
     public bool SkipCloseCheck;
     public volatile bool Invalid;
     public bool Enumerated;
+    public bool WasOpen = directory != null; // At least once in this scan.
     public DirectoryFingerprint Fingerprint;
     public System.Runtime.CompilerServices.StrongBox<DirectoryFingerprint>? FirstListing; // Only when it differs from Fingerprint.
     public bool SameList(DirectoryFingerprint observed) => observed == Fingerprint || (FirstListing != null && observed == FirstListing.Value);
@@ -665,6 +684,7 @@ internal sealed class ScanNode(FolderEntry folder, ScanNode? parent, NativeDirec
     public List<ScanNode> Children = [];
     public List<FileObservation> Files = [];
     public Dictionary<string, (ulong Id, int Error)>? OpenErrors; // Only folders with a file that failed to open.
+    public Dictionary<string, (ulong Id, int Error)>? ClosedFolders; // Only folders with a subfolder that failed to open.
     public MeasurementState ScanMeasurement;
     public List<ScanIssue> ScanIssues = [], ValidationIssues = [];
     public HashSet<string> ScanUnsafe = new(StringComparer.OrdinalIgnoreCase), ValidationUnsafe = new(StringComparer.OrdinalIgnoreCase);

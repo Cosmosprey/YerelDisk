@@ -20,7 +20,7 @@ static class RecoveryTests
     {
         output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
         fixtures = Path.Combine(output, "fixtures-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(fixtures);
-        foreach (Action test in new Action[] { Fingerprint, Stable, LockedFile, SinglePassOpenErrorTest, ChangedParent, ChangingFolder, ChangingRoot, ChangingSubfolders, ChangingCancelled, ListingLag, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
+        foreach (Action test in new Action[] { Fingerprint, Stable, LockedFile, LockedFolder, SinglePassOpenErrorTest, ChangedParent, ChangingFolder, ChangingRoot, ChangingSubfolders, ChangingCancelled, ListingLag, EntryIdentity, MetadataStreamsAndFallback, RootClassification, LargeAddition, Growth, RankingAfterShrink, Persistent, PersistentChild, CancelValidation, CancelRetry, RootReplacement, JunctionReplacement, CaseSensitiveSiblings, HardLinks, DeniedRoot, FallbackObservation, LostChildAccess, MissingRoot, () => Presentation().GetAwaiter().GetResult(), Performance })
         {
             if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
             try { test(); }
@@ -88,6 +88,54 @@ static class RecoveryTests
         string once = Dir("locked-once"); Data(once, "a.bin", 10); Data(once, "locked.bin", 500);
         var recovered = ScanWithLostOpen(once, 1);
         Check(recovered.RetryCount == 1 && !recovered.NeedsRetry && !recovered.HasUnverified && recovered.Root.LogicalBytes == 510, "A file that opens on the second attempt is measured normally");
+    }
+    // The plan has one letter for each stage: scan, check, refresh, check, refresh, check. L holds root\box\locked open without
+    // sharing, so that every other open fails with error 32; H hides it after its folder was listed, which gives error 2; O leaves it.
+    static ScanResult ScanWithClosedFolder(string root, string plan, Action? eachRound = null)
+    {
+        string folder = Path.Combine(root, "box", "locked"), away = Path.Combine(fixtures, "away-" + Path.GetFileName(root)); int round = 0, refreshed = 0; Microsoft.Win32.SafeHandles.SafeFileHandle? held = null;
+        Tree(root, @"box\a.bin", 10); Tree(root, @"box\locked\inner.bin", 500); Tree(root, @"box\quiet\x.bin", 40);
+        void Set(int stage)
+        {
+            held?.Dispose(); held = null; if (Directory.Exists(away)) Directory.Move(away, folder);
+            if (plan[stage] == 'H') Directory.Move(folder, away);
+            for (int i = 0; plan[stage] == 'L'; i++)
+            {
+                held = CreateFileW(folder, 0x80000000, 0, 0, 3, 0x02000000, 0); if (!held.IsInvalid) break;
+                if (i == 50) throw new Exception("Fixture could not lock the folder"); Thread.Sleep(20);
+            }
+        }
+        Set(0);
+        try
+        {
+            return VerifiedScan.Scan([root], new Progress(p =>
+            {
+                if (p.Current == "Doğrulama: " + root) { Set(2 * ++round - 1); eachRound?.Invoke(); }
+                else if (p.Phase == ScanPhase.Refresh && p.Current == "Değişen klasör yeniden ölçülüyor · " + Path.Combine(root, "box") && refreshed < round) { refreshed = round; Set(2 * round); }
+            }), CancellationToken.None, 100, 1);
+        }
+        finally { held?.Dispose(); if (Directory.Exists(away)) Directory.Move(away, folder); }
+    }
+    static void LockedFolder()
+    {
+        string root = Dir("locked-folder"), box = Path.Combine(root, "box"), folder = Path.Combine(box, "locked"); var result = ScanWithClosedFolder(root, "LLLLLL");
+        Check(result.RetryCount == 2 && result.VerificationRounds == 3, "A folder that cannot be opened is tried again in every round");
+        Check(!result.NeedsRetry && result.ChangingFolders.Count == 0 && !WorkspaceViewModel.ResultStatus(result).Contains("değişmeye"), "The same error in every attempt means that the folder is unmeasurable, not that its parent keeps changing");
+        Check(Folder(result, folder).Measurement == MeasurementState.Unknown && result.Issues.Any(i => i.Path == folder) && !result.CanUsePath(folder) && Folder(result, box).Measurement == MeasurementState.Partial && result.Root.Measurement == MeasurementState.Partial && result.HasUnverified,
+            "The unmeasurable folder stays visible as unknown and warned, and the folders above it stay partial");
+        Check(Verified(result, Path.Combine(box, "a.bin")) && Verified(result, Path.Combine(box, "quiet", "x.bin")) && result.Root.LogicalBytes == 50 && result.Root.FileCount == 2, "Its neighbours are verified and its size is not made up");
+        foreach (var (plan, retries) in new[] { ("LLOOOO", 1), ("LLLLOO", 2) })
+        {
+            var opened = ScanWithClosedFolder(Dir("locked-" + plan), plan);
+            Check(opened.RetryCount == retries && !opened.NeedsRetry && !opened.HasUnverified && opened.Root.LogicalBytes == 550 && opened.IssueCount == 0, $"A folder whose lock ends is measured in refresh {retries}");
+        }
+        foreach (var (plan, label) in new[] { ("OLLLLL", "was read before"), ("LLOLLL", "was open in between"), ("LLLLHL", "fails in another way") })
+        {
+            string other = Dir("locked-" + plan); var changing = ScanWithClosedFolder(other, plan);
+            Check(changing.NeedsRetry && changing.ChangingFolders.SetEquals([Path.Combine(other, "box")]) && !changing.CanUsePath(Path.Combine(other, "box", "locked")), $"A folder that {label} still counts as a change ({plan})");
+        }
+        string both = Dir("locked-and-changing"), busy = Path.Combine(both, "busy"); Tree(both, @"busy\log-0.bin", 1); int n = 0; var mixed = ScanWithClosedFolder(both, "LLLLLL", () => Data(busy, "log-" + ++n + ".bin", n));
+        Check(mixed.NeedsRetry && mixed.ChangingFolders.SetEquals([busy]) && Folder(mixed, Path.Combine(both, "box", "locked")).Measurement == MeasurementState.Unknown, "Beside a folder that does change, only that one is counted");
     }
     static void SinglePassOpenErrorTest() => SinglePassOpenError().GetAwaiter().GetResult();
     static async Task SinglePassOpenError()
@@ -612,6 +660,8 @@ static class RecoveryTests
     sealed class Progress(Action<ScanProgress> action) : IProgress<ScanProgress> { public void Report(ScanProgress value) => action(value); }
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool CreateHardLinkW(string name, string existing, nint security);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string path, uint access, uint share, nint security, uint disposition, uint flags, nint template);
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code, IntPtr inBuf, int inSize, IntPtr outBuf, int outSize, out int returned, IntPtr overlapped);

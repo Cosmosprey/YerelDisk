@@ -78,7 +78,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | ReviewUi | Normal | 19 | Long paths, themes, compact/large layouts, F6 and clues |
 | SummaryUi | Normal | 42 | Single-pass setting, warning card and reset, warning visibility, size ordering, scroll arrows and small wheel events |
 | Movement | Native | 20 | Cross-root moves/shrinkage, top-K refill and real hard links |
-| Recovery | Native | 99 | Stable/changing trees, changes in a folder and below it, folders that never stop changing, stale listings (hard link, open file, extra stream), files that never open, single-pass open errors and multi-root totals, repair, cancellation, root/folder replacement, ACLs and aliases |
+| Recovery | Native | 112 | Stable/changing trees, changes in a folder and below it, folders that never stop changing, stale listings (hard link, open file, extra stream), files that never open, single-pass open errors and multi-root totals, repair, cancellation, root/folder replacement, ACLs and aliases |
 | Regression | Native | 17 | NTFS streams, hard links and root/descendant junction races |
 | Errors | Native | 12 | Error priority, inaccessible roots, cancellation and multiple roots |
 | Appearance | Normal | 35 | Language/theme preference file: no write at start-up, only the two values (no paths or scan data), merging of two windows, reset removes the file, corrupt/oversized/wrong content falls back to defaults untouched, locked file/missing folder/non-canonical path stay silent, a folder with the file's name is never replaced |

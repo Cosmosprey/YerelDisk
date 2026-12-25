@@ -2,12 +2,12 @@ namespace YerelDisk;
 
 internal sealed partial class ScanRun
 {
-    void RequestRetry(FolderEntry folder)
+    void RequestRetry(FolderEntry folder, bool onlyClosed = false)
     {
         lock (issueLock)
         {
             if (nodeMap.TryGetValue(folder, out var node) && node.Invalid && node.Parent != null) folder = node.Parent.Folder;
-            retryFolders.Add(folder.Path); result.NeedsRetry = true;
+            (onlyClosed ? foldersWithClosedChildren : retryFolders).Add(folder.Path); result.NeedsRetry = true;
         }
     }
     List<ScanNode> ActiveNodes()
@@ -41,11 +41,12 @@ internal sealed partial class ScanRun
             validating = false;
             if (stop.IsCancellationRequested) break;
             VerifyAnchor();
-            string[] changed; lock (issueLock) changed = retryFolders.ToArray();
+            bool last = validationPass == VerifiedScan.MaxAttempts;
+            string[] changed; lock (issueLock) changed = (last ? retryFolders : retryFolders.Union(foldersWithClosedChildren, StringComparer.OrdinalIgnoreCase)).ToArray();
             result.NeedsRetry = changed.Length != 0;
             result.VerificationHistory.Add(L.F("Doğrulama {0}: {1:N0}/{2:N0} klasör; {3:N0} değişen alan.", validationPass, validationDone, validationTotal, changed.Length));
-            if (validationPass == VerifiedScan.MaxAttempts) result.ChangingFolders.UnionWith(changed);
-            if (changed.Length == 0 || validationPass == VerifiedScan.MaxAttempts) break;
+            if (last) result.ChangingFolders.UnionWith(changed);
+            if (changed.Length == 0 || last) break;
             BeginPhase(ScanPhase.Refresh);
             result.VerificationHistory.Add(L.F("Hedefli yenileme {0}: ", validationPass) + string.Join(" | ", changed.Take(12)));
             Report(L.F("Değişen alanlar yeniden ölçülecek · {0:N0} klasör · {1}/{2}", changed.Length, validationPass + 1, VerifiedScan.MaxAttempts), force: true);
@@ -55,7 +56,7 @@ internal sealed partial class ScanRun
             var dirty = active.Where(n => changedSet.Contains(n.Folder.Path)).ToHashSet();
             var navigation = new HashSet<ScanNode>();
             foreach (var node in dirty) for (ScanNode? current = node; current != null; current = current.Parent) navigation.Add(current);
-            lock (issueLock) { retryFolders.Clear(); result.NeedsRetry = false; }
+            lock (issueLock) { retryFolders.Clear(); foldersWithClosedChildren.Clear(); result.NeedsRetry = false; }
             result.RetryCount++;
             refreshedPaths.Clear();
             VerifyAnchor();
@@ -106,7 +107,7 @@ internal sealed partial class ScanRun
         using var directory = NativeDirectory.OpenRoot(result.Root.Path);
         if (NativeMetadata.Identity(directory.Handle) != NativeMetadata.Identity(anchor.Handle))
             throw new RootScopeChangedException(L.T("Seçilen kökün kimliği değişti; yeni hedef izlenmedi."));
-        new DirectoryPass(directory, nodes[0], workerCount, stop.Token, visit, UnavailableDirectory, Fail).Execute();
+        new DirectoryPass(directory, nodes[0], workerCount, stop.Token, (node, opened) => { node.WasOpen = true; return visit(node, opened); }, UnavailableDirectory, Fail).Execute();
     }
     IEnumerable<ScanNode> ValidateDirectory(ScanNode node, NativeDirectory directory)
     {
@@ -175,7 +176,11 @@ internal sealed partial class ScanRun
         if (node.Parent == null && !retry) result.Failed = true;
         // Binding loss requires re-reading its parent's name/identity list. Access
         // denial remains a visible previous observation without a pointless retry.
-        if (retry) { node.Invalid = true; RequestRetry(node.Parent?.Folder ?? node.Folder); }
+        if (retry)
+        {
+            node.Invalid = true;
+            RequestRetry(node.Parent?.Folder ?? node.Folder, node.Parent != null && ClosedInEveryAttempt(node.Parent, node.Name, node.Folder.ObservedId, error, node.WasOpen));
+        }
         Uncertain(node.Folder, node.Folder.Path, error.Message, false);
         if (node.Files.Count == 0 && node.Children.Count == 0 && node.OwnStreams.Size == 0)
             node.Folder.Measurement = MeasurementState.Unknown;
