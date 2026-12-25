@@ -7,6 +7,11 @@
   <SolidColorBrush x:Key="Line" Color="#E2E7F0" />
   <SolidColorBrush x:Key="Accent" Color="#4263EB" />
   <SolidColorBrush x:Key="Selection" Color="#EAF0FF" />
+  <SolidColorBrush x:Key="PrimaryInk" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="PrimaryOver" Color="#3551D1" />
+  <SolidColorBrush x:Key="PrimaryDown" Color="#2A41B0" />
+  <SolidColorBrush x:Key="PrimaryOff" Color="#DFE5F3" />
+  <SolidColorBrush x:Key="PrimaryOffInk" Color="#55617A" />
   <SolidColorBrush x:Key="Side" Color="#17223B" />
   <SolidColorBrush x:Key="SideMuted" Color="#A4B1CE" />
   <SolidColorBrush x:Key="WarningSurface" Color="#FFF4DE" />
@@ -92,7 +97,19 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{DynamicResource Accent}" /><Setter Property="Foreground" Value="White" /><Setter Property="BorderThickness" Value="0" /></Style>
+  <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{DynamicResource Accent}" /><Setter Property="Foreground" Value="{DynamicResource PrimaryInk}" /><Setter Property="BorderThickness" Value="0" />
+    <!-- A colour for each state. Making the button transparent, as for the others, mixes the text with its background and takes the contrast. -->
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True" />
+      </Border><ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PrimaryOver}" /></Trigger>
+        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PrimaryDown}" /></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Ink}" /><Setter TargetName="Chrome" Property="BorderThickness" Value="2" /></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PrimaryOff}" /><Setter Property="Foreground" Value="{DynamicResource PrimaryOffInk}" /><Setter Property="Cursor" Value="Arrow" /></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style x:Key="Nav" TargetType="RadioButton">
     <Setter Property="Foreground" Value="#C2CCE0" /><Setter Property="Margin" Value="12,3" /><Setter Property="Padding" Value="16,13" /><Setter Property="Cursor" Value="Hand" />
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">

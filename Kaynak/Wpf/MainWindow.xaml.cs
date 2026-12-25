@@ -449,8 +449,8 @@ public partial class MainWindow : Window
     internal void SetTheme(bool useDark)
     {
         dark = useDark;
-        string[] keys = ["Canvas", "Surface", "Soft", "Ink", "Muted", "Line", "Accent", "Selection", "WarningSurface", "WarningLine", "ErrorSurface", "ErrorLine", "ErrorInk"];
-        string[] colors = dark ? ["#101827", "#192437", "#202E43", "#EDF2FA", "#A9B7CC", "#314159", "#8FA7FF", "#2C3F66", "#352E24", "#6F5B35", "#40222A", "#D9666F", "#FFB3B8"] : ["#F3F5FA", "#FFFFFF", "#F5F7FC", "#202C45", "#64728B", "#E2E7F0", "#4263EB", "#EAF0FF", "#FFF4DE", "#EBD6AA", "#FDE8E8", "#C8373B", "#A61B22"];
+        string[] keys = ["Canvas", "Surface", "Soft", "Ink", "Muted", "Line", "Accent", "Selection", "WarningSurface", "WarningLine", "ErrorSurface", "ErrorLine", "ErrorInk", "PrimaryInk", "PrimaryOver", "PrimaryDown", "PrimaryOff", "PrimaryOffInk"];
+        string[] colors = dark ? ["#101827", "#192437", "#202E43", "#EDF2FA", "#A9B7CC", "#314159", "#8FA7FF", "#2C3F66", "#352E24", "#6F5B35", "#40222A", "#D9666F", "#FFB3B8", "#101B36", "#A6B9FF", "#7A93F7", "#2C3A53", "#B4C0D4"] : ["#F3F5FA", "#FFFFFF", "#F5F7FC", "#202C45", "#64728B", "#E2E7F0", "#4263EB", "#EAF0FF", "#FFF4DE", "#EBD6AA", "#FDE8E8", "#C8373B", "#A61B22", "#FFFFFF", "#3551D1", "#2A41B0", "#DFE5F3", "#55617A"];
         for (int i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
         TreemapChart?.SetTheme(dark);
     }

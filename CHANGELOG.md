@@ -137,6 +137,9 @@
   *Latest* now, and *Count share* in File structure.
 - Titles such as *Allocated space¹* and *Warnings*, and *Ayrılan alan¹* in Turkish, were cut off in a narrow list. No column can be
   narrower than its title in either language now; the first column gives the room, so that the list still fits.
+- **Main buttons:** the white text of *New full scan* could hardly be read on the light blue of the dark theme, and in both themes
+  not while the button was off. The text now has a contrast of at least 4.5 to its button, also under the mouse, pressed and off;
+  pressing one is visible, and so is the keyboard focus on it.
 
 ## 1.31.0 — 2026-12-15
 
