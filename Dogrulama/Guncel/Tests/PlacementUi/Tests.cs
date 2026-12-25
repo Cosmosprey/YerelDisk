@@ -57,6 +57,8 @@ internal static class PlacementUiTests
     {
         using var model = new WorkspaceViewModel(new Fake());
         var window = new MainWindow(model) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, ShowInTaskbar = false, ShowActivated = false }; window.Show();
+        // Another window that is activated during the run must not take the keyboard focus from this one (WM_KILLFOCUS).
+        ((HwndSource)PresentationSource.FromVisual(window)!).AddHook((nint _, int message, nint _, nint _, ref bool handled) => { if (message == 0x0008) handled = true; return 0; });
         model.Roots.Add(@"C:\example"); await model.ScanAsync();
         foreach (var screen in Screens)
             foreach (bool maximized in new[] { false, true })

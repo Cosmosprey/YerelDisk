@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -48,6 +49,10 @@ internal static class NavigationUiTests
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(area.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(area.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         bitmap.Render(area); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap)); using var stream = File.Create(Path.Combine(output, name + ".png")); png.Save(stream);
     }
+    // Windows takes the keyboard focus away when somebody activates another window during the run, and every key would go nowhere.
+    // The test window ignores that message (WM_KILLFOCUS); focus that the application itself loses is still seen.
+    static void KeepKeyboardFocus(Window window)
+        => ((HwndSource)PresentationSource.FromVisual(window)!).AddHook((nint _, int message, nint _, nint _, ref bool handled) => { if (message == 0x0008) handled = true; return 0; });
     static async Task EnterAndReturn(View v)
     {
         await v.FocusRow("klasör-05"); Check(v.FocusedRow == "klasör-05" && v.Selected == "klasör-05", "A row has the focus and the selection before Enter");
@@ -138,7 +143,7 @@ internal static class NavigationUiTests
         internal static async Task<View> Open()
         {
             var v = new View(); v.Window = new MainWindow(v.Model) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, Width = 1400, Height = 800, ShowInTaskbar = false, ShowActivated = false };
-            v.Window.Show(); v.Model.Roots.Add(@"C:\gez"); await v.Model.ScanAsync(); await v.Settle(@"C:\gez"); return v;
+            v.Window.Show(); KeepKeyboardFocus(v.Window); v.Model.Roots.Add(@"C:\gez"); await v.Model.ScanAsync(); await v.Settle(@"C:\gez"); return v;
         }
         public void Dispose() { Window.Close(); Model.Dispose(); }
         internal DataGrid Grid => Window.ResultsGrid;
