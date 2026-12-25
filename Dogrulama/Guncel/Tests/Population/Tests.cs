@@ -59,6 +59,21 @@ try
     excluded.ObservedEvidence=ObservedFileEvidence.Capture([excluded],policy);
     Check(FilePopulationAnalysis.Create(excluded,excludedRoot).Count==1 && FilePopulationAnalysis.Create(excluded,excludedRoot).Coverage.Contains("hariç"), "Excluded entries stay out and scope remains visible");
 
+    // What the folder itself holds is known as soon as its own list was read, whatever happened below it.
+    PopulationAreaRow Direct(Action<ScanResult,FolderEntry> change,params string[] files)
+    {
+        var ownRoot=new FolderEntry(@"C:\own-files",null);var far=new FolderEntry(ownRoot.Path+@"\far",ownRoot);var link=new FolderEntry(far.Path+@"\link",far){Measurement=MeasurementState.Unknown};
+        ownRoot.Children.Add(far);far.Children.Add(link);far.Measurement=ownRoot.Measurement=MeasurementState.Partial;
+        var ownScan=new ScanResult(ownRoot);ownScan.UnverifiedPaths.Add(link.Path);ownScan.FileCandidates=files.Select(name=>(ownRoot,Obs(name,7)with{Unverified=name.StartsWith('?')})).ToArray();ownRoot.FileCount=files.Length;
+        change(ownScan,ownRoot);ownScan.ObservedEvidence=ObservedFileEvidence.Capture([ownScan]);return FilePopulationAnalysis.Create(ownScan,ownRoot).Areas.Single(r=>r.Caption!=null&&r.Path==ownRoot.Path);
+    }
+    Check(Direct((_,_)=>{}) is{Count:0,Bytes:0,Partial:false},"A folder without files of its own shows 0 and not an unknown number when only something far below was not read");
+    Check(Direct((_,_)=>{},"a.bin","b.bin") is{Count:2,Bytes:14,Partial:false},"Its own files are not called partial for the same reason");
+    Check(Direct((_,_)=>{},"a.bin","?b.bin") is{Count:1,Partial:true},"A file of its own that could not be verified still makes the number partial");
+    Check(Direct((_,_)=>{},"?a.bin") is{Count:null,Bytes:null,Partial:true},"Without any verified file the number stays unknown");
+    Check(Direct((s,r)=>{s.NeedsRetry=true;s.ChangedFolders.Add(r.Path);s.ConfirmedFolders.Add(r.Children[0].Path);}) is{Count:null,Partial:true},"A folder whose own list kept changing has no known number");
+    Check(Direct((s,_)=>s.Cancelled=true) is{Count:null,Partial:true},"Neither has one in a scan that was stopped");
+
     var budgetRoot=new FolderEntry(@"C:\budgets",null);
     var budgetSource=new ScanResult(budgetRoot);
     var builder=new FilePopulationEvidence.Builder(maxOwners:2,maxTypes:2,maxTypesPerOwner:1); builder.BeginSource(budgetSource,null);

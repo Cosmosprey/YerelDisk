@@ -40,7 +40,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | ScanProfiles | Normal | 77 | Bounded profiles, opt-in persistence, conflicts and multi-process merges, corrupt/locked storage |
 | ScanProfilesUi | Normal | 36 | Profile editing/reuse, remember choice, conflict actions, themes and compact layouts |
 | ScanProfilesNative | Native | 14 | Owned preference data, unchanged scan access, parent links, read-data ACLs and integrity |
-| Population | Normal | 35 | Metadata-wide counts independent of top-K, empty files, type/owner bounds and synthetic allocation cases |
+| Population | Normal | 41 | Metadata-wide counts independent of top-K, empty files, type/owner bounds and synthetic allocation cases |
 | PopulationUi | Normal | 22 | Selection/navigation summaries, F6, both tables, missing data, close/cancel and bindings |
 | PopulationNative | Native | 10 | Real links, roots, exclusions, junctions, streams, repair and cancellation |
 | CompactMeasurements | Normal | 39 | Legacy JSON, compressed format, long paths, corruption, read/write/expanded-size bounds and atomic writes |

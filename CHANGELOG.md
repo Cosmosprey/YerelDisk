@@ -113,6 +113,8 @@
   the interface language.
 - `C:` without a backslash meant the current folder of that drive, which is the folder of the application after a start from
   Explorer. A drive letter alone is now the whole drive, and `C:folder` is refused with the right spelling.
+- **File structure** showed *Could not be measured* or *partial* for the files directly in a folder when only something far below
+  it had not been read. The row now depends on the list of the folder itself.
 
 ## 1.31.0 — 2026-12-15
 

@@ -90,9 +90,12 @@ internal sealed record FilePopulationAnalysis(string Path, bool Available, bool 
             areas.Add(new("", L.F("Diğer {0:N0} alt klasör", childCount - areas.Count), remaining > 0 || !otherPartial ? remaining : null,
                 remaining > 0 || !otherPartial ? childBytes - shownChildBytes : null, otherPartial, Share(remaining)));
         }
-        bool directKnown = direct.Count > 0 || complete;
+        // The list of the folder itself can be complete although something below it was not read.
+        bool directComplete = complete || (!scan.Cancelled && !scan.ChangedFolders.Contains(target.Path) && direct.Bytes != long.MaxValue
+            && direct.Count == target.FileCount - target.Children.Sum(child => child.FileCount));
+        bool directKnown = direct.Count > 0 || directComplete;
         areas.Add(new(target.Path, L.T("Bu klasördeki doğrudan dosyalar"), directKnown ? direct.Count : null, directKnown ? direct.Bytes : null,
-            !complete, Share(direct.Count)));
+            !directComplete, Share(direct.Count)));
 
         string coverage = complete ? L.T("Analiz, taranan kapsamdaki bütün dosya adlarını içeriyor.") : L.F("Kısmi analiz: {0:N0} dosya adı özetlendi; klasörün son/kısmi sayısı {1:N0}. Oranlar eksik alanları kapsamaz.", count, target.FileCount);
         if (target.ExcludedSubtrees > 0 || scan.ExcludedPaths.Any(path => ScanExclusions.SameOrBelow(path, target.Path)))
