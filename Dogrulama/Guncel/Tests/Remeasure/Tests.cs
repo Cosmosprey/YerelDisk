@@ -11,7 +11,7 @@ static class Tests
     static async Task<int> Main(string[] args)
     {
         Directory.CreateDirectory(args[0]);
-        try{await Workflow();await Failures();await Acceptance();await MultiRoot();await Lifetime();await Native(args[0]);await NativePartial(args[0]);log.Add($"ALL CHECKS PASSED ({log.Count})");return 0;}
+        try{await Workflow();await Notes();await Failures();await Acceptance();await MultiRoot();await Lifetime();await Native(args[0]);await NativePartial(args[0]);log.Add($"ALL CHECKS PASSED ({log.Count})");return 0;}
         catch(Exception ex){log.Add("FAIL "+ex);return 1;}
         finally{File.WriteAllLines(Path.Combine(args[0],"results.txt"),log);foreach(var line in log)Console.WriteLine(line);}
     }
@@ -56,6 +56,25 @@ static class Tests
         Check(vm.CanRemeasure,"Completed view query restores replacement availability");
         bool told=false;Check(!vm.RemeasureHint.Contains("Tek geçiş"),"A verified replacement needs no remark about verification");vm.PropertyChanged+=(_,e)=>told|=e.PropertyName==nameof(vm.RemeasureHint);vm.SinglePass=true;
         Check(told&&vm.RemeasureHint.Contains("Tek geçiş açık")&&vm.RemeasureHint.Contains("doğrulanmaz")&&vm.RemeasureHint.Contains("referans"),"With single pass on, the hint says that the replacement will not be verified and cannot be compared");
+    }
+    // A personal note belongs to a path. It lives as long as that path is a review candidate of the shown result.
+    static async Task Notes()
+    {
+        const string kept=@"C:\scan\child\a",dropped=@"C:\scan\child\b",added=@"C:\scan\child\c";
+        ScanOutcome With(long bytes,params string[] paths)=>Example(bytes) with{Candidates=paths.Select(path=>new ReviewCandidate(path,bytes,bytes,1,"Önbellek adayı","","TEST","","",false)).ToList()};
+        const long size=20L<<20;var service=new Fake{Next=(_,_,_)=>Task.FromResult(With(size,kept,dropped))};using var vm=new WorkspaceViewModel(service,new Inventory());
+        vm.Roots.Add(@"C:\scan");vm.Exclusions.Add(@"C:\scan\skip");await vm.ScanAsync();await vm.SetViewAsync(WorkspaceView.Review);
+        string Note(string path){vm.SelectedRow=vm.Rows.OfType<ReviewCandidate>().Single(c=>c.Path==path);return vm.Feedback;}
+        Note(kept);vm.Feedback="Tutacağım";Note(dropped);vm.Feedback="Yanlış eşleşme";
+        service.Next=(_,_,_)=>Task.FromException<ScanOutcome>(new IOException("fixture unavailable"));await vm.RemeasureAsync();
+        Check(Note(kept)=="Tutacağım"&&Note(dropped)=="Yanlış eşleşme","A failed remeasurement leaves the personal notes alone");
+        service.Next=(_,_,_)=>Task.FromResult(With(size*2,kept.ToUpperInvariant(),added));await vm.RemeasureAsync();
+        Check(!vm.HasError&&Note(kept.ToUpperInvariant())=="Tutacağım"&&vm.FullDetails.Contains("Tutacağım"),"A note survives a remeasurement while its path is still a candidate");
+        Check(Csv(vm).Contains("Tutacağım"),"The report of the new result contains the note");
+        Check(Note(added)=="Değerlendirilmedi","A new candidate starts without a note");
+        service.Next=(_,_,_)=>Task.FromResult(With(size,kept,dropped));await vm.RemeasureAsync();
+        Check(Note(kept)=="Tutacağım"&&Note(dropped)=="Değerlendirilmedi","A note ends with its candidate and does not come back with it");
+        await vm.ScanAsync();Check(Note(kept)=="Değerlendirilmedi","A new full scan starts without notes");
     }
     static bool Ancestor(FolderEntry f,FolderEntry root){for(var p=f;p!=null;p=p.Parent)if(ReferenceEquals(p,root))return true;return false;}
     static async Task Failures()

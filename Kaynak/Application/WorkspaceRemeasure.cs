@@ -91,7 +91,7 @@ internal sealed partial class WorkspaceViewModel
             view = targetView; search = prepared.Filtered.Query.Search;
             AppliedQuery = prepared.Filtered.Query; AppliedSearch = prepared.Filtered.Query.Search; AppliedCounts = prepared.Filtered.Counts;
             unrecognizedAreas = prepared.Filtered.Areas; Distribution = prepared.Distribution; Treemap = prepared.Treemap; Summary = prepared.Summary;
-            feedback.Clear(); viewStates.Clear(); reviewStates.Clear();
+            KeepNotes(); viewStates.Clear(); reviewStates.Clear();
             MeasurementCompletedAt = scan.HasMixedMeasurementTimes ? previousMeasuredAt : measuredAt;
             LogicalSize = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : PresentationText.Size(scan.Root.LogicalBytes);
             AllocatedSize = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : PresentationText.Size(scan.Root.AllocatedBytes);
@@ -124,6 +124,15 @@ internal sealed partial class WorkspaceViewModel
             source.Dispose();
             if (!disposed) NotifyAll();
         }
+    }
+
+    // A personal note belongs to a path and lives as long as that path is a candidate. The rest of the candidates is not measured
+    // again when a single folder is refreshed, but it is part of the new result, so its notes stay as well.
+    void KeepNotes()
+    {
+        if (feedback.Count == 0) return;
+        var present = candidates.Select(candidate => candidate.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in feedback.Keys.Where(path => !present.Contains(path)).ToArray()) feedback.Remove(path);
     }
 
     static void ValidateReplacement(ScanResult previous, ScanRequest request, ScanResult next)

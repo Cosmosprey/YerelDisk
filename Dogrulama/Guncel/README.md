@@ -27,7 +27,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | Suite | Group | Minimum checks | Scope |
 |---|---|---:|---|
 | AccountingOracle | Normal | 84 | Independent declared-value accounting, 64 seeded cases, alias/volume/unknown-allocation/top-K checks, cancellation and bounded reservations |
-| SelectedRefresh | Normal | 52 | Session index preference, texts that depend on single pass, frozen result scope, lease/commit/rollback, mixed times, CSV, native service flow |
+| SelectedRefresh | Normal | 55 | Session index preference, texts that depend on single pass, frozen result scope, personal notes inside and outside the refreshed folder, lease/commit/rollback, mixed times, CSV, native service flow |
 | SelectedRefreshUi | Normal | 54 | Actual controls and table cells, target labels, fallback reasons, locks, mixed-time details and theme/size checks |
 | RefreshExecution | Normal | 45 | Real selected scans, cloned generations, top-K refill, cancellation, final identity checks, fallback, folders that keep changing and growth limits |
 | RefreshExecutionNative | Native | 20 | Hard links, streams, junctions, multi-root replay, boundary moves and full-scan parity |
@@ -35,7 +35,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | RefreshPlannerNative | Native | 13 | Real alias creation, exclusions, multi-root scope, unknown junctions and root replacement |
 | RefreshIndex | Normal | 40 | Opt-in defaults, immutable pages/slices, budgets, incomplete inputs, cancellation and long-name accounting |
 | RefreshIndexNative | Native | 20 | Real metadata capture, links/streams, exclusions, parity, privacy boundaries and cancellation |
-| Remeasure | Normal | 71 | Original-scope transaction, old result preservation, cancellation, failures, which partial results may replace the shown one, query/report generations and native fixtures |
+| Remeasure | Normal | 77 | Original-scope transaction, old result preservation, personal notes, cancellation, failures, which partial results may replace the shown one, query/report generations and native fixtures |
 | RemeasureUi | Normal | 39 | Actual action, old rows/cards during replacement, controls, rollback, navigation and bindings |
 | ScanProfiles | Normal | 77 | Bounded profiles, opt-in persistence, conflicts and multi-process merges, corrupt/locked storage |
 | ScanProfilesUi | Normal | 34 | Profile editing/reuse, remember choice, conflict actions, themes and compact layouts |

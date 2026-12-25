@@ -52,6 +52,8 @@
   Enter opens the row that has the focus, also when another row is selected, and does nothing on a folder that cannot be
   opened; it moved on to the next row, so that a second Enter opened the wrong folder.
 - A folder opened from a scrolled list starts at its largest subfolder again; the list kept the old scroll position.
+- **Personal notes** on review candidates survive *Remeasure all* and a folder refresh as long as the path is still a candidate.
+  Refreshing a single folder deleted all of them. They are still kept only in memory, and a new full scan starts without notes.
 - **CSV report:** the window now says that the report was saved, with the time and the file name; it said nothing before. While a
   report is being saved, the button is off. A new attempt removes the error of the last one, which stayed on the screen even
   after a report was saved. Closing the window at the moment when a report was finished could crash the application.

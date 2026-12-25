@@ -9,7 +9,7 @@ static class Tests
     static async Task<int> Main(string[] args)
     {
         Directory.CreateDirectory(args[0]);
-        try { await Workflow(); await SinglePass(); await Rollback(); await Lifetime(); await Native(args[0]); Provenance(); log.Add($"ALL CHECKS PASSED ({log.Count})"); return 0; }
+        try { await Workflow(); await SinglePass(); await Rollback(); await Lifetime(); await Native(args[0]); await NativeNotes(args[0]); Provenance(); log.Add($"ALL CHECKS PASSED ({log.Count})"); return 0; }
         catch (Exception ex) { log.Add("FAIL " + ex); return 1; }
         finally { File.WriteAllLines(Path.Combine(args[0], "results.txt"), log); foreach (string line in log) Console.WriteLine(line); }
     }
@@ -115,6 +115,29 @@ static class Tests
         await model.RemeasureAsync(); Check(model.Scan!.Root.LogicalBytes == 44 && !model.HasMixedMeasurements && model.CanCompareMeasurements, "Real full remeasurement updates all original roots and clears hybrid status");
         var full = model.Scan; var rows = model.Rows; var baseline = model.MeasurementCompletedAt; model.RefreshCacheMiB = 0;
         Check(ReferenceEquals(model.Scan, full) && full.RefreshIndex == null && ReferenceEquals(model.Rows, rows) && model.MeasurementCompletedAt == baseline && !model.CanRefreshSelected, "Disabling opt-in releases advisory cache without changing visible measurements");
+    }
+    // Real folders that the rules recognize by their structure, one inside the refreshed folder and one outside.
+    static async Task NativeNotes(string output)
+    {
+        string root = Path.Combine(output, "own-fixtures", "notes"), a = Path.Combine(root, "a"), inside = Path.Combine(a, "android-sdk"), outside = Path.Combine(root, "b", "android-sdk");
+        foreach (string sdk in new[] { inside, outside }) foreach (string part in new[] { "platform-tools", "build-tools", "platforms" }) { Directory.CreateDirectory(Path.Combine(sdk, part)); File.WriteAllBytes(Path.Combine(sdk, part, "adb.exe"), new byte[10]); }
+        using var model = new WorkspaceViewModel(new NativeScanService(), new InventoryFake()) { ReviewMinimum = 0 }; model.RefreshCacheMiB = 64; model.Roots.Add(root); await model.ScanAsync();
+        async Task<string> Note(string path, string? note = null)
+        {
+            await model.SetViewAsync(WorkspaceView.Review); model.SelectedRow = model.Rows.OfType<ReviewCandidate>().Single(c => c.Path == path);
+            if (note != null) model.Feedback = note; return model.Feedback;
+        }
+        async Task Refresh(string folder)
+        {
+            var before = model.Scan; await model.SetViewAsync(WorkspaceView.Folders); model.SelectedRow = model.Rows.OfType<FolderEntry>().Single(f => f.Path == folder); await model.RefreshSelectedAsync();
+            if (model.HasError || ReferenceEquals(model.Scan, before) || !model.HasMixedMeasurements) throw new Exception("Not a refresh of one folder: " + model.Error + model.Status);
+        }
+        await Note(inside, "Faydalı aday"); await Note(outside, "Tutacağım");
+        File.WriteAllBytes(Path.Combine(inside, "platforms", "neu.bin"), new byte[20]); await Refresh(a);
+        Check(await Note(outside) == "Tutacağım", "Refreshing one folder does not change the note of a candidate in another folder");
+        Check(await Note(inside) == "Faydalı aday" && ((ReviewCandidate)model.SelectedRow!).LogicalBytes == 50, "The candidate inside the refreshed folder keeps its note and has the new size");
+        Directory.Move(inside, Path.Combine(a, "eski")); await Refresh(a); await model.SetViewAsync(WorkspaceView.Review);
+        Check(model.Rows.OfType<ReviewCandidate>().Select(c => c.Path).SequenceEqual([outside]) && await Note(outside) == "Tutacağım", "Only the candidate that disappeared loses its note");
     }
     static void Provenance()
     {

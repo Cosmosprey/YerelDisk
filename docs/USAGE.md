@@ -42,7 +42,11 @@ many folders kept changing; the CSV report lists them.
 - **Large files:** the largest K retained files, independent of the open folder.
   It is a limited set, not a listing of every scanned file.
 - **Review candidates / Rule matches:** purpose/risk clues, removal effects and
-  a suggested first check. Personal assessment notes apply only to the session.
+  a suggested first check. Personal assessment notes are kept in memory only. They
+  survive **Remeasure all** and a folder refresh as long as the path is still a
+  candidate in the new result; refreshing one folder does not change the notes in
+  other folders. A note whose path is no longer a candidate is dropped. **New full
+  scan** and closing the application delete all notes; a CSV report keeps a copy.
 - **Other large areas:** measurable, non-overlapping subtrees without a recognized
   purpose. Direct files in roots/split ancestors are inspected through Large files.
 - **Warnings:** access errors, missing measurements and unverified locations.
