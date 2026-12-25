@@ -44,7 +44,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | PopulationUi | Normal | 22 | Selection/navigation summaries, F6, both tables, missing data, close/cancel and bindings |
 | PopulationNative | Native | 10 | Real links, roots, exclusions, junctions, streams, repair and cancellation |
 | CompactMeasurements | Normal | 39 | Legacy JSON, compressed format, long paths, corruption, read/write/expanded-size bounds and atomic writes |
-| Comparison | Normal | 70 | Scopes, volume identity, supported formats, deep trees, bounded writes and reference preferences |
+| Comparison | Normal | 91 | Scopes, volume identity, folders that only one scan has seen, supported formats, deep trees, bounded writes and reference preferences |
 | ComparisonUi | Normal | 65 | Save/open/recent references, differences navigation, keyboard focus, partial/old/excluded boundaries, async races and errors |
 | Inventory | Normal | 63 | Fake/shim local record provider, bounded fields/traversal, path clues, cancellation and CSV opt-in; no real inventory |
 | InventoryUi | Normal | 27 | Explicit action, scopes/risks in table/F6, export choice, forgetting, generations and bindings |

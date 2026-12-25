@@ -258,6 +258,7 @@ try
     Check(deepChildren.Count == 2000 && deepChildren.All(row => row.Difference == -1)
         && allocated < 32 * 1024 * 1024, "Deep missing branch comparison and drill-down reuse absence evidence");
     log.Add($"1000 derinlik, 2000 yaprak: {watch.Elapsed.TotalMilliseconds:N0} ms, {allocated / 1048576.0:N2} MiB toplam tahsis.");
+    OneSidedTests.Run(Check, log.Add, fixtures);
     log.Add($"ALL CHECKS PASSED ({log.Count(line => line.StartsWith("PASS "))})");
     return 0;
 

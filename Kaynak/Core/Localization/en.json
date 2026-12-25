@@ -740,6 +740,8 @@
     "En büyük {0:N0} doğrulanmış fark, değişimin büyüklüğüne göre sıralandı.": "The largest {0:N0} verified difference{0?~s}, ordered by the size of the change.",
     "Tüm seçili alanlardaki en büyük farklar": "Largest differences across all selected areas",
     "Alt klasörler hazırlanıyor…": "Preparing subfolders…",
+    "Görülmedi": "Not seen",
+    "Yokluğu doğrulanamadı": "Absence not verified",
     "Bu düzeydeki klasörler. Karşılaştırılamayan bir klasörde ölçülebilen alt alanlar bulunabilir.": "Folders at this level. A folder that could not be compared may contain subareas that can be measured.",
     "Seçili kökler": "Selected roots",
     " Üst ve alt klasörler örtüşebilir; satırları toplamayın.": " Parent and child folders may overlap; do not add up the rows.",
