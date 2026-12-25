@@ -16,6 +16,7 @@ internal sealed class RootsWindow : Window
     internal readonly Button ProfilesButton = new() { Content = L.T("Profiller…"), Margin = new Thickness(8, 0, 0, 0) };
     internal readonly Button AddPathButton = new() { Content = L.T("Yolu ekle"), Margin = new Thickness(8, 0, 0, 0) };
     internal readonly Button RemoveButton = new() { Content = L.T("Seçileni çıkar"), Margin = new Thickness(8, 0, 0, 0) };
+    internal readonly Button PreviousButton = new() { Content = L.T("Önceki listeye dön"), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
     internal readonly Button AcceptButton = new() { Content = L.T("Bu kapsamı kullan"), HorizontalAlignment = HorizontalAlignment.Right };
     internal readonly TextBlock Note = new() { TextWrapping = TextWrapping.Wrap };
     readonly TextBlock description = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 12) };
@@ -23,6 +24,7 @@ internal sealed class RootsWindow : Window
     readonly Func<ScanProfiles> getProfiles;
     bool profilesLoading, closed;
     bool editingExclusions;
+    (string[] Paths, string[] Exclusions) previous;
     internal string[] Paths => IncludedList.Items.Cast<string>().ToArray();
     internal string[] Exclusions => ExcludedList.Items.Cast<string>().ToArray();
     ListBox ActiveList => editingExclusions ? ExcludedList : IncludedList;
@@ -52,7 +54,8 @@ internal sealed class RootsWindow : Window
             if (picker.ShowDialog(this) == true) AddFolders(picker.FolderNames);
         };
         RemoveButton.Click += (_, _) => { foreach (object item in ActiveList.SelectedItems.Cast<object>().ToArray()) ActiveList.Items.Remove(item); UpdateCounts(); ShowScopeNote(); };
-        var controls = new WrapPanel { Margin = new Thickness(0, 12, 0, 10) }; controls.Children.Add(add); controls.Children.Add(RemoveButton); bottom.Children.Add(controls);
+        var controls = new WrapPanel { Margin = new Thickness(0, 12, 0, 10) }; controls.Children.Add(add); controls.Children.Add(RemoveButton); controls.Children.Add(PreviousButton); bottom.Children.Add(controls);
+        PreviousButton.Click += (_, _) => { Replace(previous.Paths, previous.Exclusions); PreviousButton.Visibility = Visibility.Visible; };
         var manual = new DockPanel(); DockPanel.SetDock(AddPathButton, Dock.Right); manual.Children.Add(AddPathButton); manual.Children.Add(PathInput); bottom.Children.Add(manual);
         AutomationProperties.SetName(PathInput, L.T("Tam yerel klasör yolu"));
         AutomationProperties.SetName(IncludedList, L.T("Taranacak klasörler")); AutomationProperties.SetName(ExcludedList, L.T("Hariç tutulan klasörler"));
@@ -96,11 +99,21 @@ internal sealed class RootsWindow : Window
     }
     internal void ApplyProfile(ScanProfile profile)
     {
-        IncludedList.Items.Clear(); foreach (string path in profile.Roots) IncludedList.Items.Add(path);
-        ExcludedList.Items.Clear(); foreach (string path in profile.Exclusions) ExcludedList.Items.Add(path);
-        SelectExclusions(false);
+        int missing = Replace(profile.Roots, profile.Exclusions);
         Note.Text = L.F("{0} kapsamı yüklendi. Yolları düzenleyebilir ve Bu kapsamı kullan ile onaylayabilirsiniz. Henüz tarama başlamadı; yollar kullanılırken yeniden doğrulanır.", profile.Name)
+            + (missing > 0 ? L.F(" Önceki listedeki {0} yol bu profilde yok; Önceki listeye dön ile geri alabilirsiniz.", missing) : "")
             + (profile.CoveredRoots > 0 ? L.F(" Üst klasörü de listede olan {0} klasör çıkarıldı.", profile.CoveredRoots) : "");
+    }
+    // The lists may have been edited for minutes and are saved nowhere. They stay available, and going back to them keeps the other ones.
+    int Replace(IEnumerable<string> paths, IEnumerable<string> exclusions)
+    {
+        previous = (Paths, Exclusions);
+        IncludedList.Items.Clear(); foreach (string path in paths) IncludedList.Items.Add(path);
+        ExcludedList.Items.Clear(); foreach (string path in exclusions) ExcludedList.Items.Add(path);
+        SelectExclusions(false);
+        int missing = previous.Paths.Count(path => !Paths.Any(item => Same(item, path))) + previous.Exclusions.Count(path => !Exclusions.Any(item => Same(item, path)));
+        PreviousButton.Visibility = missing > 0 ? Visibility.Visible : Visibility.Collapsed;
+        return missing;
     }
     void UpdateCounts()
     {

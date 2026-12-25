@@ -145,6 +145,8 @@
     "Bu klasör hariç tutulan {0} içinde; taramak için onu hariç tutulanlardan çıkarın.": "This folder is inside the excluded {0}; to scan it, remove that from the excluded folders.",
     "Eklenmedi: {1}. Hariç tutulanlarda ({0}); taramak için onu hariç tutulanlardan çıkarın.": "Not added: {1}. Excluded ({0}); to scan it, remove that from the excluded folders.",
     "Eklenmedi: {1}. {0} bunları zaten kapsıyor; yalnızca bunları taramak için {0} yolunu listeden çıkarın.": "Not added: {1}. {0} already covers this; to scan nothing else, remove {0} from the list.",
+    "Önceki listeye dön": "Back to the previous list",
+    " Önceki listedeki {0} yol bu profilde yok; Önceki listeye dön ile geri alabilirsiniz.": " {0} path{0?~s} of the previous list {0?is~are} not in this profile; Back to the previous list restores {0?it~them}.",
     " Üst klasörü de listede olan {0} klasör çıkarıldı.": " {0} folder{0?~s} whose parent is in the list as well {0?was~were} removed.",
     "Klasörler": "Folders",
     "Büyük dosyalar": "Large files",

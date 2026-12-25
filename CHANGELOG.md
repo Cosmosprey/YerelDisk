@@ -126,6 +126,8 @@
   folder that only the other window has chosen is kept. A file that cannot be read is not replaced; the message says so.
 - When the file with language and theme was deleted or damaged while the application was open, the next change of one of them
   saved the default of the other. The dark theme was light again after a restart. Both are saved as they are shown.
+- **Scan scope:** loading a profile replaced folders that had been added by hand without a word. The window now says how many paths
+  of the previous list are not in the profile, and *Back to the previous list* restores them.
 
 ## 1.31.0 — 2026-12-15
 

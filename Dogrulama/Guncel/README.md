@@ -38,7 +38,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | Remeasure | Normal | 85 | Original-scope transaction, old result preservation, personal notes, cancellation, failures, which partial results may replace the shown one, query/report generations and native fixtures |
 | RemeasureUi | Normal | 39 | Actual action, old rows/cards during replacement, controls, rollback, navigation and bindings |
 | ScanProfiles | Normal | 77 | Bounded profiles, opt-in persistence, conflicts and multi-process merges, corrupt/locked storage |
-| ScanProfilesUi | Normal | 36 | Profile editing/reuse, remember choice, conflict actions, themes and compact layouts |
+| ScanProfilesUi | Normal | 42 | Profile editing/reuse, remember choice, conflict actions, themes and compact layouts |
 | ScanProfilesNative | Native | 14 | Owned preference data, unchanged scan access, parent links, read-data ACLs and integrity |
 | Population | Normal | 41 | Metadata-wide counts independent of top-K, empty files, type/owner bounds and synthetic allocation cases |
 | PopulationUi | Normal | 22 | Selection/navigation summaries, F6, both tables, missing data, close/cancel and bindings |
