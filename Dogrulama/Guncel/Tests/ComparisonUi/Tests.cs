@@ -453,6 +453,9 @@ internal static class Tests
     {
         (string, int)[] seen = [.. Enumerable.Range(0, 37).Select(i => ($@"ada\{i:00}-PROGRAM VERİLERİ YEDEĞİ", 990 - i))];
         (string, int)[] gone = [.. Enumerable.Range(0, 28).Select(i => ($@"ada\Microsoft.WindowsStore_{i:00}_8wekyb3d8bbwe", 890 - i))];
+        // All languages and cases are tried before the scenario fails: another machine may have several texts that are too long.
+        var missed = new List<string>();
+        void Expect(bool ok, string label) { if (ok) Check(true, label); else { missed.Add(label); log.Add("KALDI " + label); } }
         try
         {
             foreach (string language in new[] { "tr", "en" })
@@ -460,28 +463,30 @@ internal static class Tests
                 L.Use(language);
                 foreach (var (name, before, after) in new[] { ("seen", Disk(), Disk(seen)), ("gone", Disk(gone), Disk()), ("both", Disk(gone), Disk(seen)) })
                 {
-                    // A reference without a disk identity adds a warning, which takes one more line in English.
+                    // A reference without a disk identity adds a warning to the line with the dates.
                     await v.Open(before with { RootVolumes = [] }, after, 670, 540);
                     var comparison = new FolderComparison(before, after);
                     string sentence = ComparisonText.Groups(comparison.NewlySeen, comparison.NoLongerSeen);
                     v.Screenshot($"{language}-{name}");
-                    Check(v.Window.Feedback.Text.StartsWith(sentence) && sentence.Length > 0 && v.Fits(sentence), $"The sentence about the groups is not cut off ({language}, {name})");
-                    Check(v.Fits(), $"Buttons, list and location fit into the smallest window ({language}, {name})");
+                    Expect(v.Window.Feedback.Text.StartsWith(sentence) && sentence.Length > 0 && v.Fits(sentence), $"The sentence about the groups is not cut off ({language}, {name})");
+                    Expect(v.Fits(), $"Buttons, list and location fit into the smallest window ({language}, {name})");
                     foreach (var (button, title) in new[] { (v.Window.NewlySeenButton, comparison.NewlySeen), (v.Window.NoLongerSeenButton, comparison.NoLongerSeen) })
                     {
                         if (!button.IsVisible) continue;
                         await v.Click(button, ComparisonText.Title(title));
-                        Check(v.Fits(v.Window.Feedback.Text) && v.Fits(), $"The explanation of a group fits as well ({language}, {name}, {(title.InLatest ? "new" : "gone")})");
+                        Expect(v.Fits(v.Window.Feedback.Text) && v.Window.Feedback.Text.Length <= 185, $"The explanation of a group is not cut off ({language}, {name}, {(title.InLatest ? "new" : "gone")})");
+                        Expect(v.Fits(), $"Its list fits as well ({language}, {name}, {(title.InLatest ? "new" : "gone")})");
                         v.Screenshot($"{language}-{name}-{(title.InLatest ? "new" : "gone")}-list");
                         v.Select(v.Rows[0]);
                         await v.Click(v.Window.EnterButton, v.Rows[0]);
-                        Check(v.Fits() && v.Window.BackButton.IsVisible, $"So does the way back ({language}, {name}, {(title.InLatest ? "new" : "gone")})");
+                        Expect(v.Fits() && v.Window.BackButton.IsVisible, $"So does the way back ({language}, {name}, {(title.InLatest ? "new" : "gone")})");
                         await v.Click(v.Window.BackButton, ComparisonText.Title(title));
                     }
                 }
             }
         }
         finally { L.Use("tr"); }
+        if (missed.Count > 0) throw new InvalidOperationException(string.Join(" | ", missed));
     }
 
     const string Largest = "Tüm seçili alanlardaki en büyük farklar";
@@ -533,15 +538,23 @@ internal static class Tests
         internal DataGridRow Container(string path) => (DataGridRow)Grid.ItemContainerGenerator.ContainerFromItem(Row(path));
         internal DataGridCell[] Cells(string path) => Descendants<DataGridCell>(Container(path)).ToArray();
 
+        // The same font is up to a few percent wider on another version of Windows. A text that just fits here is cut off there.
+        const double Spare = 1.05;
+
         // Text that comes later cannot move the words before it, so the beginning of the message is measured alone.
         internal bool Fits(string beginning)
         {
             var feedback = Window.Feedback;
-            var alone = new TextBlock { Text = beginning, TextWrapping = TextWrapping.Wrap, FontFamily = feedback.FontFamily, FontSize = feedback.FontSize };
-            alone.Measure(new Size(feedback.ActualWidth, double.PositiveInfinity));
-            double visible = Math.Min(feedback.ActualHeight, feedback.MaxHeight);
-            log.Add($"{alone.DesiredSize.Height:N1} / {visible:N1} px: {beginning}");
-            return alone.DesiredSize.Height <= visible + 0.5;
+            double Height(string text, double width)
+            {
+                var alone = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontFamily = feedback.FontFamily, FontSize = feedback.FontSize };
+                alone.Measure(new Size(width, double.PositiveInfinity)); return alone.DesiredSize.Height;
+            }
+            double line = Height("X", double.PositiveInfinity), room = Math.Floor(feedback.MaxHeight / line) * line, visible = Math.Min(feedback.ActualHeight, feedback.MaxHeight);
+            double height = Height(beginning, feedback.ActualWidth), narrower = Height(beginning, feedback.ActualWidth / Spare);
+            int percent = 0; while (percent < 40 && Height(beginning, feedback.ActualWidth / (1.01 + percent / 100.0)) <= room + 0.5) percent++;
+            log.Add($"{height:N1} / {visible:N1} px, dar alanda {narrower:N1} / {room:N1} px, pay %{percent}, {beginning.Length} karakter: {beginning}");
+            return height <= visible + 0.5 && narrower <= room + 0.5;
         }
 
         internal bool Fits()
@@ -551,11 +564,15 @@ internal static class Tests
             var buttons = Descendants<Button>(content).Where(button => button.IsVisible).Select(button => button.TransformToAncestor(content).TransformBounds(new Rect(button.RenderSize))).ToArray();
             bool inside = buttons.All(area => area.Left >= 0 && area.Right <= content.ActualWidth + 0.5 && area.Bottom <= content.ActualHeight + 0.5);
             bool apart = !buttons.SelectMany((a, i) => buttons.Skip(i + 1).Select(b => Rect.Intersect(a, b))).Any(common => !common.IsEmpty && common.Width > 0.5 && common.Height > 0.5);
-            double wanted = Text(Window.Location.Text, Window.Location);
-            bool cells = Rows.Length == 0 || Cells(Rows[0]).Skip(1).Select(cell => Descendants<TextBlock>(cell).Single()).All(text => Text(text.Text, text) <= text.ActualWidth + 0.5);
+            double wanted = Text(Window.Location.Text, Window.Location) * Spare;
+            var cells = Rows.Length == 0 ? [] : Cells(Rows[0]).Skip(1).Select(cell => Descendants<TextBlock>(cell).Single()).Select(text => (Wanted: Text(text.Text, text) * Spare, Room: text.ActualWidth)).ToArray();
+            // Buttons that no longer fit side by side move to a second line and take a row of the list.
+            var lines = new[] { Window.FileActions, (Panel)VisualTreeHelper.GetParent(Window.RootsButton) }.Select(panel => (Wanted: panel.Children.Cast<FrameworkElement>().Sum(button => button.ActualWidth * Spare + button.Margin.Left + button.Margin.Right), Room: panel.ActualWidth)).ToArray();
             double rows = (Grid.ActualHeight - Grid.ColumnHeaderHeight) / Grid.RowHeight;
-            log.Add($"{Window.ActualWidth:N0}x{Window.ActualHeight:N0}: {rows:N1} satır, konum {Window.Location.ActualWidth:N0} / {wanted:N0} px, düğmeler içeride={inside} ayrı={apart}, hücreler={cells}");
-            return inside && apart && cells && rows >= 2 && (Window.Location.Text.StartsWith(Root) || wanted <= Window.Location.ActualWidth + 0.5);
+            static string Say((double Wanted, double Room)[] all) => string.Join(", ", all.Select(one => $"{one.Wanted:N0} / {one.Room:N0}"));
+            log.Add($"{Window.ActualWidth:N0}x{Window.ActualHeight:N0}: {rows:N2} satır, konum {wanted:N0} / {Window.Location.ActualWidth:N0} px, düğme sıraları {Say(lines)}, içeride={inside} ayrı={apart}, hücreler {Say(cells)}");
+            // Two rows, and room for one more line of text above them.
+            return inside && apart && rows >= 2.5 && cells.Concat(lines).All(one => one.Wanted <= one.Room + 0.5) && (Window.Location.Text.StartsWith(Root) || wanted <= Window.Location.ActualWidth + 0.5);
 
             static double Text(string value, TextBlock like)
             {

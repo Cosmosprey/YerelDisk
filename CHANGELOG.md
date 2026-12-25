@@ -39,7 +39,8 @@
 - Subfolders whose difference is not known are ordered by the size that is known instead of by name, so that the largest part of
   a newly seen folder comes first.
 - A screen reader reads the path, both sizes and the difference of a row instead of an internal record.
-- The list keeps at least two rows in the smallest window, also in English, where the file buttons took a second line.
+- The list keeps at least two rows in the smallest window, also in English, where the file buttons took a second line. The
+  explanations are short enough not to be cut off where Windows draws the font a little wider.
 
 ### Fixes
 

@@ -6,7 +6,7 @@ namespace YerelDisk.Presentation;
 internal static class ComparisonText
 {
     // Longer names would push the end of the sentence out of the smallest window; the list has the full path.
-    const int LongName = 20, ShortName = 14;
+    const int LongName = 20, ShortName = 10;
 
     internal static string Summary(FolderComparison comparison)
     {
@@ -51,8 +51,8 @@ internal static class ComparisonText
     {
         const long minimum = OneSidedFolders.MinimumBytes / (1024 * 1024);
         string text = group.InLatest
-            ? L.F("En az {0} MiB. Son ölçümde var, referansta görülmedi. Üst klasörleri o zaman tam okunamadığı için önceki yoklukları doğrulanamadı.", minimum)
-            : L.F("En az {0} MiB. Referansta var, son ölçümde görülmedi. Üst klasörleri bu kez tam okunamadığı için şimdiki yoklukları doğrulanamadı.", minimum);
+            ? L.F("En az {0} MiB. Referansta görülmedi; üst klasörleri tam okunamadığı için önceki yoklukları doğrulanamadı.", minimum)
+            : L.F("En az {0} MiB. Son ölçümde görülmedi; üst klasörleri tam okunamadığı için şimdiki yoklukları doğrulanamadı.", minimum);
         int hidden = group.Count - group.Largest.Count;
         return hidden == 0 ? text
             : text + L.F(" En büyük {0} klasör listede; kalan {1:N0} klasör toplam {2}.", group.Largest.Count, hidden, PresentationText.Size(group.UnlistedBytes));
