@@ -293,8 +293,9 @@ public partial class MainWindow : Window
     {
         if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || (!Model.IsFolderView && !Model.IsUnrecognized)) return;
         if (ItemsControl.ContainerFromElement(ResultsGrid, e.OriginalSource as DependencyObject) is not DataGridRow { Item: FolderEntry folder }) return;
-        // The first row of a folder that was just opened has the focus without being selected; Enter opens it all the same.
-        if (Model.SelectedRow != null && (!Model.CanUseSelection || !ReferenceEquals(folder, Model.SelectedRow))) return;
+        // Enter means the row that has the focus. It need not be the selected one: a folder that was just opened has no selection, and
+        // sorting can move the selected row out of view. EnterAsync decides whether the folder can be opened. The key is handled even
+        // if it cannot, because the grid would move on to the next row and a second Enter would open that one.
         e.Handled = true; PendingView = EnterFolderAsync(folder); await PendingView;
     }
     void OpenLocation(object sender, RoutedEventArgs e)

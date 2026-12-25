@@ -36,6 +36,8 @@
   presses. The focus now goes to the first row, marked by two lines and not selected, so that Refresh folder and File
   structure still mean the open folder. Going up selects and focuses the folder that was left. Sorting and opening a
   folder from the comparison window keep the focus in the list. Focus in the search box or on a button is left alone.
+  Enter opens the row that has the focus, also when another row is selected, and does nothing on a folder that cannot be
+  opened; it moved on to the next row, so that a second Enter opened the wrong folder.
 - A folder opened from a scrolled list starts at its largest subfolder again; the list kept the old scroll position.
 - **Treemap by keyboard:** Space selects the focused tile, and entering a folder or going up keeps the focus in the map.
 - File structure, Scan comparison and Recent references are fitted to the work area like the other windows; the Close button

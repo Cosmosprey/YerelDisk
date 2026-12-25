@@ -30,7 +30,7 @@ internal static class NavigationUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<View, Task> test in new Func<View, Task>[] { EnterAndReturn, FirstRow, EmptyFolder, OtherFocus, ScrollPosition, Sorting, Comparison, Treemap })
+            foreach (Func<View, Task> test in new Func<View, Task>[] { EnterAndReturn, FirstRow, EmptyFolder, OtherFocus, ScrollPosition, Sorting, EnterFocusedRow, EnterClosedRow, Comparison, Treemap })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { using var view = await View.Open(); await test(view); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -95,6 +95,21 @@ internal static class NavigationUiTests
         Check(v.Viewer.VerticalOffset == 0 && v.Selected == "klasör-20" && !v.InView("klasör-20"), "Sorting does not scroll to a selected row that is out of view");
         Check(v.FocusedRow == "klasör-00", "The first visible row takes the focus instead");
         v.Window.SearchBox.Focus(); await Idle(); await v.Sort("Name"); Check(v.Window.SearchBox.IsKeyboardFocused, "Sorting does not take the focus from the search box");
+    }
+    // After sorting, the focus can be on another row than the selection. Enter means the row that the user sees marked.
+    static async Task EnterFocusedRow(View v)
+    {
+        await v.FocusRow("klasör-20"); v.Viewer.ScrollToTop(); await Idle(); await v.Sort("Name");
+        Check(v.Selected == "klasör-20" && v.FocusedRow == "klasör-00", "Sorting leaves the selection out of view and the focus on the first visible row");
+        await v.Press(Key.Enter, @"C:\gez\klasör-00"); Check(v.FocusedRow == "alt-00" && v.Selected == null, "Enter opens the focused row, not the selected one");
+        await v.AltUp(@"C:\gez"); Check(v.Selected == "klasör-00" && v.FocusedRow == "klasör-00", "Going up returns to the folder that was opened");
+    }
+    // A folder without a measurement cannot be opened. Enter must not move on to the next row either: a second Enter would open that one.
+    static async Task EnterClosedRow(View v)
+    {
+        await v.FocusRow("klasör-10"); await v.Press(Key.Enter, @"C:\gez\klasör-10"); await v.Sort("Name"); await v.FocusRow("aa-kapalı");
+        await v.Press(Key.Enter); await v.Press(Key.Enter); await v.Settle(@"C:\gez\klasör-10");
+        Check(v.Selected == "aa-kapalı" && v.FocusedRow == "aa-kapalı", "Enter on a folder that cannot be opened stays on its row");
     }
     static async Task Comparison(View v)
     {
@@ -185,6 +200,7 @@ internal static class NavigationUiTests
             {
                 var folder = Add(root, "klasör-" + i.ToString("00"), 20_000 - i * 200); if (i == 3) continue; // klasör-03 has no subfolders.
                 for (int k = 0; k < 40; k++) { var child = Add(folder, "alt-" + k.ToString("00"), 400 - k * 5); if (k == 0) Add(child, "derin", 100); }
+                if (i == 10) Add(folder, "aa-kapalı", 0).Measurement = MeasurementState.Unknown;
             }
             return Task.FromResult(new ScanOutcome(new ScanResult(root) { Folders = 2500 }, []));
         }
