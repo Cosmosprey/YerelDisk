@@ -1,7 +1,7 @@
 @{
     Suites = @(
         @{ Name='AccountingOracle'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=84; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
-        @{ Name='SelectedRefresh'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=75; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
+        @{ Name='SelectedRefresh'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=76; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='SelectedRefreshUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=58; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='RefreshExecution'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=45; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='RefreshExecutionNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=20; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('HardLink','Junction','Streams') }

@@ -26,5 +26,11 @@ internal static class MeasurementProvenance
         return details with { Sections = new[] { new DetailSection(L.T("Ölçüm zamanı"), text, true) }.Concat(details.Sections).ToArray(),
             FullText = L.T("Ölçüm zamanı\n") + text + "\n\n" + details.FullText };
     }
-    static string Local(DateTimeOffset time) => time == default ? L.T("zaman bilinmiyor") : time.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss.fff");
+    static string Local(DateTimeOffset time)
+    {
+        if (time == default) return L.T("zaman bilinmiyor");
+        // The milliseconds tell two refreshes within one second apart.
+        var format = L.Culture.DateTimeFormat;
+        return time.ToLocalTime().ToString(format.ShortDatePattern + " " + format.LongTimePattern.Replace("ss", "ss.fff"), L.Culture);
+    }
 }

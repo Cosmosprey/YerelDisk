@@ -217,6 +217,10 @@ static class Tests
         Check(MeasurementProvenance.ForRow(sequential,start,a,true)=="Önceki yenileme","Earlier partial refresh has a distinct short provenance label");
         Check(MeasurementProvenance.ForRow(sequential,start,b,true)=="Yenilenen alan","Latest partial refresh retains its current-area label");
         Check(MeasurementProvenance.ForRow(sequential,start,a)!=MeasurementProvenance.ForRow(sequential,start,b),"Details distinguish partial refreshes within the same second");
+        // The same day as everywhere else in the interface: 3.12.2026 in Turkish, 12/3/2026 in English.
+        var evening = new DateTimeOffset(new DateTime(2026, 12, 3, 17, 5, 0, 7, DateTimeKind.Local)); sequential.RefreshedAreas = [new(@"C:\scope\a", evening)];
+        string turkish = MeasurementProvenance.ForRow(sequential, evening, a), english; L.Use("en"); try { english = MeasurementProvenance.ForRow(sequential, evening, a); } finally { L.Use("tr"); }
+        Check(turkish.Contains(evening.ToString("d", L.Culture)) && turkish.Contains("17:05:00.007") && english.Contains("12/3/2026") && english.Contains("5:05:00.007") && english.Contains("PM"), $"The time of a refresh is written like the other dates of the language ({turkish} / {english})");
         var scan = Data.Outcome(12, true).Scan; var baseline = DateTimeOffset.UtcNow.AddHours(-2); string nested = @"C:\scope\a\nested"; scan.RefreshedAreas = Array.AsReadOnly(scan.RefreshedAreas.Append(new RefreshAreaMeasurement(nested, DateTimeOffset.UtcNow.AddMinutes(1))).ToArray());
         Check(MeasurementProvenance.ForRow(scan, baseline, scan.Root.Children[0], true) == "Karma zaman", "A parent with newer descendant measurements is labeled as mixed rather than wholly refreshed");
         Check(MeasurementProvenance.ForRow(scan, baseline, new FileEntry(nested + @"\file.bin", 0, 0, default, false, ""), true) == "Yenilenen alan", "A file inside the most specific refreshed scope receives its actual measurement provenance");

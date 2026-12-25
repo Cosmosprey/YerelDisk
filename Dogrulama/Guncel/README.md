@@ -27,7 +27,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | Suite | Group | Minimum checks | Scope |
 |---|---|---:|---|
 | AccountingOracle | Normal | 84 | Independent declared-value accounting, 64 seeded cases, alias/volume/unknown-allocation/top-K checks, cancellation and bounded reservations |
-| SelectedRefresh | Normal | 75 | Session index preference, the note on whether a fast refresh is possible and all reasons against it, texts that depend on single pass, frozen result scope, personal notes inside and outside the refreshed folder, lease/commit/rollback, mixed times, CSV, native service flow |
+| SelectedRefresh | Normal | 76 | Session index preference, the note on whether a fast refresh is possible and all reasons against it, texts that depend on single pass, frozen result scope, personal notes inside and outside the refreshed folder, lease/commit/rollback, mixed times, CSV, native service flow |
 | SelectedRefreshUi | Normal | 58 | The Settings note about a drive that no index budget can hold, actual controls and table cells, target labels, fallback reasons, locks, mixed-time details and theme/size checks |
 | RefreshExecution | Normal | 45 | Real selected scans, cloned generations, top-K refill, cancellation, final identity checks, fallback, folders that keep changing and growth limits |
 | RefreshExecutionNative | Native | 20 | Hard links, streams, junctions, multi-root replay, boundary moves and full-scan parity |

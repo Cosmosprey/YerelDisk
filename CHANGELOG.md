@@ -116,6 +116,8 @@
 - **File structure** showed *Could not be measured* or *partial* for the files directly in a folder when only something far below
   it had not been read. The row now depends on the list of the folder itself.
 - Stopping *Remeasure all* or a folder refresh while its list was being sorted was reported as an error, in English. It is a stop.
+- After a folder refresh the times of the measurements are written like all other dates of the language: `12/3/2026 5:05:00.007 PM`
+  in English. `03.12.2026` was used in both languages and reads as the 12th of March there.
 
 ## 1.31.0 — 2026-12-15
 
