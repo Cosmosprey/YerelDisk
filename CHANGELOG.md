@@ -121,6 +121,9 @@
   in English. `03.12.2026` was used in both languages and reads as the 12th of March there.
 - The yellow notice about a single-pass scan said twice that the verification was skipped.
 - *Restore defaults* can change the language. Rows that were drawn afterwards kept the number format of the old one.
+- **Recent references:** switching *Remember on this computer* on replaced the list that another window had saved, and also a file
+  that could not be read for a moment. The entries are now added to it, the other window goes on remembering, and a default
+  folder that only the other window has chosen is kept. A file that cannot be read is not replaced; the message says so.
 
 ## 1.31.0 — 2026-12-15
 

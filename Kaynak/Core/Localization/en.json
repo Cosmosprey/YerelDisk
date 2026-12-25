@@ -1147,6 +1147,7 @@
     "Yerel sürücü kullanılamıyor veya desteklenmiyor; ağ / yeni hedef izlenmedi.": "The local drive is unavailable or not supported; network / new target not followed.",
     "Kök yeniden doğrulanamadı; yeni hedef taranmadı. ": "The root could not be verified again; the new target was not scanned. ",
     "Ölçüm doğrulanamadı: bu dosya kökün taranmasından sonra başka bir seçili köke taşınmış görünüyor; bu konum toplamdan çıkarıldı.": "The measurement could not be verified: this file appears to have been moved to another selected root after this root was scanned; this location was removed from the total.",
+    "Kayıtlı referans listesi okunamadığı için üzerine yazılmadı. Eski kaydı silmek için hatırlamayı kapatın.": "The saved list of references could not be read, so it was not overwritten. Switch remembering off to delete the old record.",
     "Referans tercihleri diske kaydedilemedi. Bu oturumdaki listeyi kullanabilirsin.": "The reference preferences could not be saved to disk. You can use the list in this session.",
     "DENEYSEL": "EXPERIMENTAL",
     "Profiller diske kaydedilemedi; bu oturumdaki liste korunuyor.": "The profiles could not be saved to disk; the list in this session is kept.",

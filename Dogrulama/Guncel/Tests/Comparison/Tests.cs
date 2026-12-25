@@ -220,6 +220,21 @@ try
     sessionD.Record(Path.Combine(fixtures, "sonraki.yereldisk"), timestamp, 1);
     Check(sessionD.Persist() == null && ReferenceLibrary.Load(sharedPath).Recent.Any(item => item.Path.EndsWith("geri-gelen.yereldisk")),
         "A later persist keeps an entry re-added after the removal was already saved");
+    // Switching remembering on must not cost what another window has saved meanwhile, or what could not be read for a moment.
+    string joinPath = Path.Combine(fixtures, "hatirla.json"), otherFolder = Directory.CreateDirectory(Path.Combine(fixtures, "other-default")).FullName; RecentReference Entry(string name) => new(Path.Combine(fixtures, name + ".yereldisk"), timestamp, 1);
+    void Add(ReferenceLibrary target, params string[] names) { foreach (string name in names) target.Record(Entry(name).Path, timestamp, 1); }
+    var late = ReferenceLibrary.Load(joinPath); var early = ReferenceLibrary.Load(joinPath); early.SetRemember(true); early.SetDefaultFolder(fixtures); Add(early, "e1", "e2", "e3"); Check(early.Persist() == null, "One window remembers three references");
+    Add(late, "l1"); late.SetRemember(true); Check(late.Persist() == null && ReferenceLibrary.Load(joinPath).Recent.Select(item => item.Name).SequenceEqual(["l1.yereldisk", "e3.yereldisk", "e2.yereldisk", "e1.yereldisk"]), "A second window that switches remembering on adds its reference to them");
+    Check(late.DefaultFolder == fixtures && ReferenceLibrary.Load(joinPath).DefaultFolder == fixtures, "It takes over the default folder as well, because it has not chosen one");
+    Add(early, "e4"); Check(early.Persist() == null && early.Remember && ReferenceLibrary.Load(joinPath).Recent.Count == 5, "The first window goes on remembering");
+    early.SetDefaultFolder(otherFolder); Check(early.Persist() == null, "The first window changes the default folder"); Add(late, "l2"); Check(late.Persist() == null && ReferenceLibrary.Load(joinPath).DefaultFolder == otherFolder && late.DefaultFolder == otherFolder, "A window that only saves a reference does not undo that");
+    late.SetDefaultFolder(null); Check(late.Persist() == null && ReferenceLibrary.Load(joinPath).DefaultFolder == null, "Clearing the default folder is a choice of its own and is saved");
+    ReferenceLibrary locked; using (new FileStream(joinPath, FileMode.Open, FileAccess.Read, FileShare.None)) locked = ReferenceLibrary.Load(joinPath);
+    Check(locked.LoadWarning != null && locked.Recent.Count == 0, "A file that another program holds open cannot be read at the start"); locked.SetRemember(true); Check(locked.Persist() == null && locked.Recent.Count == 6 && ReferenceLibrary.Load(joinPath).Recent.Count == 6, "Once it is free again, switching remembering on keeps its entries");
+    late.Remove(Entry("e1").Path); Check(late.Persist() == null && ReferenceLibrary.Load(joinPath).Recent.All(item => item.Name != "e1.yereldisk"), "A removed entry stays removed");
+    byte[] damaged = "{broken"u8.ToArray(); File.WriteAllBytes(joinPath, damaged); var blind = ReferenceLibrary.Load(joinPath); Add(blind, "b1"); blind.SetRemember(true); string? refused = blind.Persist();
+    Check(refused != null && refused.Contains("üzerine yazılmadı") && File.ReadAllBytes(joinPath).SequenceEqual(damaged) && blind.Recent.Count == 1, "A file that cannot be read is not replaced, and the message says so");
+    blind.SetRemember(false); Check(blind.Persist() == null && !File.Exists(joinPath), "Switching remembering off still removes it"); blind.SetRemember(true); Check(blind.Persist() == null && ReferenceLibrary.Load(joinPath).Recent.Count == 1, "Afterwards remembering works again");
     File.WriteAllText(historyPath, "{broken");
     var malformedLibrary = ReferenceLibrary.Load(historyPath);
     Check(malformedLibrary.LoadWarning != null && !malformedLibrary.Remember && malformedLibrary.Recent.Count == 0,
