@@ -156,6 +156,8 @@
 - **Folders that stay locked:** a folder that another program holds open during the whole scan was reported as "kept changing", and
   the scan counted as unstable. It is still tried again in every round and measured when the lock ends. If every attempt fails with
   the same error, it is shown as unmeasured, with its warning, and no longer counts as a change.
+- **Unexpected errors:** the program closed without a word. It now hides its windows, so that no half-finished result stays on the
+  screen, explains that it is going to close and offers *Copy error text*. The text can contain paths and is not written anywhere.
 
 ## 1.31.0 — 2026-12-15
 

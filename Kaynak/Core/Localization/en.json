@@ -1219,7 +1219,14 @@
     "En büyük alt klasörleri orantılı kutularla görün. Mantıksal boyut; silinebilir alan değildir.": "View the largest subfolders as proportional tiles. This is logical size, not space you can free.",
     "Klasörlerin kutu haritası": "Folder treemap",
     "KUTU HARİTASI · çift tıkla veya Enter ile alt klasöre girin": "TREEMAP · double-click or press Enter to open a subfolder",
-    "Tek tık veya Boşluk ile seçip ayrıntıyı görün; çift tık veya Enter ile alt klasöre girin. Alt+Yukarı ile üst klasöre dönün.": "Click or press Space to select and see details; double-click or press Enter to open a subfolder. Press Alt+Up to go to the parent folder."
+    "Tek tık veya Boşluk ile seçip ayrıntıyı görün; çift tık veya Enter ile alt klasöre girin. Alt+Yukarı ile üst klasöre dönün.": "Click or press Space to select and see details; double-click or press Enter to open a subfolder. Press Alt+Up to go to the parent folder.",
+    "Beklenmeyen bir hata oluştu": "An unexpected error occurred",
+    "YerelDisk kapanacak. Devam etseydi, yarım kalan bir işlem yüzünden yanlış sonuç gösterebilirdi. Taradığınız dosyalara dokunulmadı; programı yeniden açıp tarayabilirsiniz.": "YerelDisk is going to close. If it went on, an operation that stopped halfway could make it show wrong results. The files you scanned were not touched; you can open the program again and scan.",
+    "Hata metni kaydedilmez ve hiçbir yere gönderilmez. İçinde klasör yolları olabilir; paylaşmadan önce okuyun.": "The error text is not saved and not sent anywhere. It can contain folder paths, so read it before you share it.",
+    "Hata metni": "Error text",
+    "Hata metnini kopyala": "Copy error text",
+    "Hata metni kopyalandı.": "Error text copied.",
+    "Kopyalanamadı. Metni seçip Ctrl+C ile yeniden deneyin.": "Could not copy. Select the text and try again with Ctrl+C."
   },
   "contexts": {
     "Karşılaştırma sütunu": { "Son ölçüm": "Latest" },

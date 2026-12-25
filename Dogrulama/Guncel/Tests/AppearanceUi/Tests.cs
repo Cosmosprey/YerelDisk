@@ -25,6 +25,7 @@ internal static class AppearanceUiTests
     [STAThread]
     static int Main(string[] args)
     {
+        if (args is ["--unexpected", var kind]) return Fail(kind);
         output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output); CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/YerelDisk;component/Theme.xaml") });
@@ -32,7 +33,7 @@ internal static class AppearanceUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<Task> test in new Func<Task>[] { MainButtons, TitleBars, TextSizes, LanguageButton, OneVersion })
+            foreach (Func<Task> test in new Func<Task>[] { MainButtons, TitleBars, TextSizes, LanguageButton, OneVersion, UnexpectedErrors })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { await test(); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -141,6 +142,53 @@ internal static class AppearanceUiTests
         foreach (System.Collections.DictionaryEntry page in resources) if (page.Value is Stream content) { using var bytes = new MemoryStream(); content.CopyTo(bytes); pages++; if (AssemblyIdentity.Replace(System.Text.Encoding.UTF8.GetString(bytes.ToArray()), "").Contains(version)) repeated.Add((string)page.Key); }
         Check(pages > 5 && repeated.Count == 0, $"No page repeats the number ({pages} pages; {string.Join(", ", repeated)})");
     }
+    // The program ends after such an error, so each case runs in a process of its own and tells what a user would have seen.
+    static async Task UnexpectedErrors()
+    {
+        async Task<(int Code, string[] Seen, string Error)> Run(string kind)
+        {
+            var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+            foreach (string value in new[] { typeof(AppearanceUiTests).Assembly.Location, "--unexpected", kind }) start.ArgumentList.Add(value);
+            using var process = Process.Start(start)!; var seen = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(40)); try { await process.WaitForExitAsync(limit.Token); } catch (OperationCanceledException) { process.Kill(); throw new Exception(kind + " did not end"); }
+            return (process.ExitCode, (await seen).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), await error);
+        }
+        string[] usual = ["message 1, other windows 0, scan stopped True", "names the error True, path True, version True, explains True", "copied the whole text True, Hata metni kopyalandı."];
+        var cases = new[] { ("click", "An error in a click"), ("task", "An error after waiting"), ("thread", "An error on another thread"), ("dialog", "An error in an open dialog"), ("again", "A second error behind the message"), ("startup", "An error while the program starts") }; var runs = await Task.WhenAll(cases.Select(one => Run(one.Item1)));
+        foreach (var ((kind, label), run) in cases.Zip(runs))
+            Check(run.Code == 1 && !run.Error.Contains("Unhandled exception") && (kind == "startup" ? run.Seen is ["message 1, other windows 0"] : run.Seen.SequenceEqual(usual)), $"{label} hides the windows, explains itself and ends the program ({run.Code}: {string.Join(" / ", run.Seen)}{(run.Error.Length > 200 ? run.Error[..200] : run.Error)})");
+    }
+    static int Fail(string kind)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8; CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("tr-TR"); Application app = null!; var service = new Fake(); const string path = @"C:\example\inside";
+        static Exception Broken() => new InvalidOperationException("broken at " + path);
+        UnexpectedError.Show = message =>
+        {
+            message.WindowStartupLocation = WindowStartupLocation.Manual; message.Left = -24000; message.ShowInTaskbar = message.ShowActivated = false;
+            message.Loaded += async (_, _) =>
+            {
+                if (kind == "again") { _ = app.Dispatcher.BeginInvoke(() => throw Broken()); await Idle(); }
+                string windows = $"message {app.Windows.OfType<ErrorWindow>().Count()}, other windows {app.Windows.Cast<Window>().Count(window => window.IsVisible && window is not ErrorWindow)}"; if (kind == "startup") { Console.WriteLine(windows); message.Close(); return; }
+                string text = message.ErrorText.Text, copied = ""; message.Copy = value => copied = value; message.CopyButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Console.WriteLine($"{windows}, scan stopped {service.Token.IsCancellationRequested}");
+                Console.WriteLine($"names the error {text.Contains(nameof(InvalidOperationException))}, path {text.Contains(path)}, version {text.Contains(typeof(MainWindow).Assembly.GetName().Version!.ToString(3))}, explains {Descendants<TextBlock>(message).Any(block => block.Text.StartsWith("YerelDisk kapanacak."))}");
+                Console.WriteLine($"copied the whole text {copied == text}, {message.CopyState.Text}");
+                message.Closed += (_, _) => app.Dispatcher.BeginInvoke(() => Console.WriteLine("went on")); message.CloseButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            };
+            message.ShowDialog();
+        };
+        if (kind == "startup") { app = new App(); app.Startup += (_, _) => throw Broken(); return app.Run(); }
+        L.Use("tr"); app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/YerelDisk;component/Theme.xaml") }); UnexpectedError.Attach(app);
+        app.Startup += async (_, _) =>
+        {
+            var model = new WorkspaceViewModel(service); await Scanned(model); service.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously); _ = model.ScanAsync(); await Idle();
+            if (kind == "dialog") { var dialog = new RootsWindow([], roots => roots.ToArray()) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, ShowInTaskbar = false, ShowActivated = false }; dialog.Loaded += (_, _) => app.Dispatcher.BeginInvoke(() => throw Broken()); dialog.ShowDialog(); Console.WriteLine("went on"); }
+            else if (kind == "thread") new Thread(() => throw Broken()).Start();
+            else if (kind == "task") { await Task.Run(() => { }); throw Broken(); }
+            else _ = app.Dispatcher.BeginInvoke(() => throw Broken());
+        };
+        return app.Run();
+    }
     static async Task<MainWindow> Scanned(WorkspaceViewModel model) { var window = Shown(new MainWindow(model)); model.Roots.Add(@"C:\example"); await model.ScanAsync(); await Idle(); return window; }
     static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
     {
@@ -149,12 +197,13 @@ internal static class AppearanceUiTests
     sealed class Fake : IScanService
     {
         internal TaskCompletionSource<ScanOutcome>? Gate { get; set; }
+        internal CancellationToken Token { get; private set; }
         internal static ScanOutcome Example()
         {
             var root = new FolderEntry(@"C:\example", null) { ObservedId = 1, LogicalBytes = 5000, FileCount = 2 }; root.Children.Add(new(root.Path + @"\inside", root) { ObservedId = 2, LogicalBytes = 5000, FileCount = 2 });
             var scan = new ScanResult(root) { Folders = 2, RootVolumeIds = new Dictionary<string, Guid> { [root.Path] = Guid.Parse("613836fd-3a80-4eda-a52e-73a321b21079") } }; scan.Files.Add(new(root.Path + @"\inside\film.mkv", 900, 900, new DateTime(2026, 3, 4), false, "")); return new(scan, []);
         }
         public string[] NormalizeRoots(IEnumerable<string> roots) => roots.ToArray();
-        public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token) => Gate?.Task ?? Task.FromResult(Example());
+        public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token) { Token = token; return Gate?.Task ?? Task.FromResult(Example()); }
     }
 }
