@@ -13,7 +13,7 @@
         @{ Name='RemeasureUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=39; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ScanProfiles'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=77; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ScanProfilesUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=36; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
-        @{ Name='Appearance'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=32; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
+        @{ Name='Appearance'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=35; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='AppearanceNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=9; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('Junction','Acl') }
         @{ Name='ScanProfilesNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=14; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('Junction','Acl') }
         @{ Name='Population'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=41; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }

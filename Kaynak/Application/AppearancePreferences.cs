@@ -85,7 +85,7 @@ internal sealed class AppearancePreferences
             {
                 SavedPreferences? current = null;
                 try { current = ReadSaved(path); } catch (Exception ex) when (StoreError(ex)) { } // a corrupt file is simply replaced
-                WriteSaved(path, change(current ?? new(1, null, "light")));
+                WriteSaved(path, change(current ?? new(1, Language, Dark ? "dark" : "light"))); // What the window shows, not the defaults.
                 return 0;
             });
         }

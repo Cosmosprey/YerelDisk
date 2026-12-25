@@ -124,6 +124,8 @@
 - **Recent references:** switching *Remember on this computer* on replaced the list that another window had saved, and also a file
   that could not be read for a moment. The entries are now added to it, the other window goes on remembering, and a default
   folder that only the other window has chosen is kept. A file that cannot be read is not replaced; the message says so.
+- When the file with language and theme was deleted or damaged while the application was open, the next change of one of them
+  saved the default of the other. The dark theme was light again after a restart. Both are saved as they are shown.
 
 ## 1.31.0 — 2026-12-15
 
