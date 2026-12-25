@@ -84,9 +84,11 @@ public partial class ComparisonWindow : Window
     async Task RecordReference(string filename, DateTimeOffset date, long fileBytes)
     {
         library.Record(filename, date, fileBytes);
-        string? warning = await Task.Run(library.Persist);
-        if (warning != null) Feedback.Text += " " + warning;
+        Warn(await Task.Run(library.Persist));
     }
+    // In front of the text about the result: that one is long, and in a small window the end of it is cut off.
+    void Warn(string? warning)
+    { if (warning != null && !Feedback.Text.Contains(warning, StringComparison.Ordinal)) Feedback.Text = warning + " " + Feedback.Text; }
 
     async void ShowLibrary(object sender, RoutedEventArgs e)
     {
@@ -103,7 +105,7 @@ public partial class ComparisonWindow : Window
         if (selected && window.SelectedPath is { } path)
         {
             await OpenReferenceAsync(path);
-            if (warning != null && !Feedback.Text.Contains(warning, StringComparison.Ordinal)) Feedback.Text += " " + warning;
+            Warn(warning);
         }
     }
 

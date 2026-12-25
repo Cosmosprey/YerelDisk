@@ -158,7 +158,7 @@ internal static class Tests
                 dialog.Close();
                 await InspectionChecks(main, model, fake, filename, output);
                 await Run(main, output, EnterOpensTheFocusedRow, EnterOnALeaf, UpReturnsToTheRow, ButtonsKeepTheFocus, FocusElsewhere,
-                    GroupsAreAnnounced, OnlyGroups, OpeningAGroup, ReturningToAGroup, InspectingAGroup, GroupsAreSpoken, SmallWindow);
+                    GroupsAreAnnounced, OnlyGroups, OpeningAGroup, ReturningToAGroup, InspectingAGroup, GroupsAreSpoken, SmallWindow, LibraryWarnings);
                 fake.Outcome.Scan.Cancelled = true;
                 await model.ScanAsync();
                 Check(!main.ComparisonButton.IsEnabled, "Cancelled scan disables entry again");
@@ -489,6 +489,30 @@ internal static class Tests
         if (missed.Count > 0) throw new InvalidOperationException(string.Join(" | ", missed));
     }
 
+    // The list of recent references could not be saved. The text about the result is long; the warning must not be the part that is cut off.
+    static async Task LibraryWarnings(View v)
+    {
+        (string, int)[] seen = [.. Enumerable.Range(0, 37).Select(i => ($@"ada\{i:00}-PROGRAM VERİLERİ YEDEĞİ", 990 - i))]; var missed = new List<string>(); string store = Path.Combine(v.Folder, "warned-library.json"); Directory.CreateDirectory(v.Folder);
+        try
+        {
+            foreach (string language in new[] { "tr", "en" })
+            {
+                L.Use(language);
+                foreach (string cause in new[] { "damaged", "locked", "switched off elsewhere" })
+                {
+                    File.Delete(store); if (cause == "damaged") File.WriteAllText(store, "{broken"); var library = ReferenceLibrary.Load(store); library.SetRemember(true); FileStream? held = null;
+                    if (cause == "switched off elsewhere") { if (library.Persist() != null) throw new Exception("Fixture"); File.Delete(store); }
+                    if (cause == "locked") held = new FileStream(store, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+                    using (held) await v.Open(Disk() with { RootVolumes = [] }, Disk(seen), 670, 540, library);
+                    string text = v.Window.Feedback.Text, summary = ComparisonText.Summary(new FolderComparison(Disk() with { RootVolumes = [] }, Disk(seen))); int at = text.IndexOf(summary, StringComparison.Ordinal); string warning = at > 0 ? text[..at].Trim() : ""; v.Screenshot($"{language}-library-{cause.Split(' ')[0]}");
+                    string label = $"The warning about the recent references is seen in the smallest window ({language}, {cause})"; if (warning.Length > 40 && v.Fits(warning) && v.Fits()) Check(true, label); else missed.Add(label + ": " + text);
+                }
+            }
+        }
+        finally { L.Use("tr"); File.Delete(store); }
+        if (missed.Count > 0) throw new InvalidOperationException(string.Join(" | ", missed));
+    }
+
     const string Largest = "Tüm seçili alanlardaki en büyük farklar";
 
     // A disk that is read only in part, as every system drive is. Sizes in GiB; each folder has a small subfolder.
@@ -519,6 +543,7 @@ internal static class Tests
     // The window over two prepared measurements. Keys go through WPF's own input manager to the element that really has the focus.
     sealed class View(Window owner, string folder) : IDisposable
     {
+        internal string Folder => folder;
         internal ComparisonWindow Window { get; private set; } = null!;
         internal DataGrid Grid => Window.Changes;
         internal Button CloseButton => Descendants<Button>(Window).Single(button => button.IsCancel);
@@ -597,13 +622,13 @@ internal static class Tests
             using var image = File.Create(Path.Combine(folder, name + ".png")); png.Save(image);
         }
 
-        internal async Task Open(FolderMeasurements reference, FolderMeasurements current, double width = 1050, double height = 680)
+        internal async Task Open(FolderMeasurements reference, FolderMeasurements current, double width = 1050, double height = 680, ReferenceLibrary? library = null)
         {
             Window?.Close();
             Directory.CreateDirectory(folder);
             string file = Path.Combine(folder, "reference.yereldisk");
             (reference with { MeasuredAt = current.MeasuredAt.AddDays(-1) }).Write(file, compressed: true);
-            Window = new ComparisonWindow(Scan(current), current.MeasuredAt, new ReferenceLibrary(Path.Combine(folder, "library.json")))
+            Window = new ComparisonWindow(Scan(current), current.MeasuredAt, library ?? new ReferenceLibrary(Path.Combine(folder, "library.json")))
             {
                 Owner = owner, WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, Width = width, Height = height,
                 ShowInTaskbar = false, ShowActivated = false

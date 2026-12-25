@@ -128,6 +128,8 @@
   saved the default of the other. The dark theme was light again after a restart. Both are saved as they are shown.
 - **Scan scope:** loading a profile replaced folders that had been added by hand without a word. The window now says how many paths
   of the previous list are not in the profile, and *Back to the previous list* restores them.
+- When the recent references could not be saved, the warning stood behind the text about the comparison and was cut off in a small
+  window. It comes first now.
 
 ## 1.31.0 — 2026-12-15
 
