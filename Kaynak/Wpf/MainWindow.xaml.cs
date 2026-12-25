@@ -15,7 +15,7 @@ namespace YerelDisk.Wpf;
 public partial class MainWindow : Window
 {
     internal WorkspaceViewModel Model { get; }
-    bool initialized, dark, closing, allowClose, exporting;
+    bool initialized, dark, closing, allowClose;
     Task exportTask = Task.CompletedTask;
     internal Task PendingView { get; private set; } = Task.CompletedTask;
     int navigationVersion;
@@ -326,7 +326,7 @@ public partial class MainWindow : Window
 
     async void Export(object sender, RoutedEventArgs e)
     {
-        if (closing || allowClose || Model.IsDisposed || !Model.CanExport || exporting) return;
+        if (closing || allowClose || Model.IsDisposed || !Model.CanExport) return;
         var dialog = new SaveFileDialog { Filter = L.T("CSV raporu (*.csv)|*.csv"), FileName = "YerelDisk-rapor.csv", AddExtension = true, DefaultExt = ".csv", OverwritePrompt = true };
         if (dialog.ShowDialog(this) != true) return;
         // Gemini 1.30.3: window close while SaveFileDialog is open must not touch a disposed model.
@@ -335,13 +335,11 @@ public partial class MainWindow : Window
     }
     internal async Task ExportAsync(string filename)
     {
-        // Capture the applied view before returning to the message loop. Further navigation
-        // or a new scan cannot change the report being written in the background.
-        var report = ReportSnapshot.Capture(Model);
-        exporting = true;
-        try { exportTask = Task.Run(() => report.Write(filename)); await exportTask; }
-        catch (Exception ex) { if (!Model.IsDisposed) Model.ShowError(PresentationText.FileError(ex)); }
-        finally { exporting = false; }
+        if (!Model.CanExport) return;
+        bool focused = ExportButton.IsFocused;
+        exportTask = Model.ExportAsync(filename); await exportTask;
+        // The button was off meanwhile, which drops its focus to the window.
+        if (focused && !closing && FocusIsFree && !ListHasFocus) ExportButton.Focus();
     }
 
     async void ShowComparison(object sender, RoutedEventArgs e)
@@ -377,7 +375,7 @@ public partial class MainWindow : Window
     // Texts the model stored earlier (status line, notices) keep the language they were written in.
     internal MainWindow? SwitchLanguage(string language, bool remember = true)
     {
-        if (closing || allowClose || exporting || Model.IsDisposed || Model.IsBusy || Model.IsRefreshing || Model.IsRemeasuring
+        if (closing || allowClose || Model.IsExporting || Model.IsDisposed || Model.IsBusy || Model.IsRefreshing || Model.IsRemeasuring
             || Model.Inventory.IsBusy || language == L.Language) return null;
         L.Use(language);
         Model.PropertyChanged -= ModelChanged;
@@ -467,11 +465,12 @@ public partial class MainWindow : Window
     {
         if (allowClose) return;
         if (closing) { e.Cancel = true; return; }
-        if (Model.IsBusy || exporting || Model.Inventory.IsBusy)
+        if (Model.IsBusy || Model.IsExporting || Model.Inventory.IsBusy)
         {
             e.Cancel = true; closing = true; IsEnabled = false;
             Model.CancelScan(); Model.Inventory.Forget(); await Model.CurrentScan; await Model.Inventory.CurrentOperation;
-            try { await exportTask; } catch (Exception) { /* The export handler reports its error. */ }
+            // It ends only after IsExporting is off again, so this really waits: Close would fail inside the Closing event.
+            await exportTask;
             Model.Dispose(); allowClose = true; Close();
         }
         else { allowClose = true; Model.Dispose(); }

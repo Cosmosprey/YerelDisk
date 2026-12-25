@@ -44,7 +44,7 @@ internal sealed partial class WorkspaceViewModel
         var source = new CancellationTokenSource();
         scanCancellation = source;
         int version = ++scanVersion;
-        busy = remeasuring = true; error = "";
+        busy = remeasuring = true; error = ""; savedReport = null;
         status = refreshTarget == null ? L.T("Tüm mevcut kapsam yeniden ölçülüyor · Eski sonuç gösteriliyor.")
             : L.T("Klasör yenileniyor · Hedef: ") + refreshTarget.Path + L.T(" · Eski sonuç gösteriliyor.");
         NotifyAll();

@@ -106,7 +106,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public bool CanStop => busy;
     public bool CanConfigure => !busy;
     public bool CanSearch => !disposed && !busy && scan != null && view != WorkspaceView.Settings;
-    public bool CanExport => CanSearch && !refreshing && AppliedQuery?.View == view;
+    public bool CanExport => CanSearch && !refreshing && !exporting && AppliedQuery?.View == view;
     public bool CanUseSelection => CanSearch && !refreshing && scan?.CanUsePath(SelectedPath) == true && selection != null && AppliedQuery?.View == view
         && selection is not FileEntry { Unverified: true } && selection is not FolderEntry { Measurement: MeasurementState.Unknown or MeasurementState.Previous };
     public bool CanGoUp => !disposed && !busy && !refreshing && folder?.Parent is { } parent && scan?.CanUsePath(parent.Path) == true && view == WorkspaceView.Folders;
@@ -258,7 +258,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         int version = ++scanVersion, count = workers, limit = fileLimit;
         long indexBudget = RefreshIndexBudget;
         bool verify = !singlePass;
-        busy = true; error = ""; scan = null; Summary = null; Distribution = SpaceDistribution.Empty; Treemap = TreemapModel.Empty; folder = null; candidates = []; unrecognizedAreas = null; feedback.Clear(); viewStates.Clear(); reviewStates.Clear(); preferredSelection = null; rows = Array.Empty<object>(); selection = null;
+        busy = true; error = ""; savedReport = null; scan = null; Summary = null; Distribution = SpaceDistribution.Empty; Treemap = TreemapModel.Empty; folder = null; candidates = []; unrecognizedAreas = null; feedback.Clear(); viewStates.Clear(); reviewStates.Clear(); preferredSelection = null; rows = Array.Empty<object>(); selection = null;
         if (view == WorkspaceView.Settings) view = WorkspaceView.Folders;
         sortKey = view == WorkspaceView.Issues ? "Path" : "Size";
         descending = view != WorkspaceView.Issues;
