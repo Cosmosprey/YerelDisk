@@ -115,6 +115,7 @@
   Explorer. A drive letter alone is now the whole drive, and `C:folder` is refused with the right spelling.
 - **File structure** showed *Could not be measured* or *partial* for the files directly in a folder when only something far below
   it had not been read. The row now depends on the list of the folder itself.
+- Stopping *Remeasure all* or a folder refresh while its list was being sorted was reported as an error, in English. It is a stop.
 
 ## 1.31.0 — 2026-12-15
 

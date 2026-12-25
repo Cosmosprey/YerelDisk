@@ -48,7 +48,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | ComparisonUi | Normal | 128 | Save/open/recent references, differences navigation, newly and no longer seen folders, keyboard focus, spoken names, smallest window, partial/old/excluded boundaries, async races and errors |
 | Inventory | Normal | 63 | Fake/shim local record provider, bounded fields/traversal, path clues, cancellation and CSV opt-in; no real inventory |
 | InventoryUi | Normal | 27 | Explicit action, scopes/risks in table/F6, export choice, forgetting, generations and bindings |
-| Filtering | Normal | 30 | Visible/hidden reasons, scope boundaries, i/I and ı/İ name search in both interface languages, clear filters, pending query races and report snapshots |
+| Filtering | Normal | 31 | Visible/hidden reasons, scope boundaries, i/I and ı/İ name search in both interface languages, clear filters, pending query races and report snapshots |
 | FilteringUi | Normal | 27 | Actual controls/keys, footer, unsafe-row navigation guards, themes and bindings |
 | ClassificationCorpus | Normal | 44 | Reviewable synthetic JSON scenarios; misleading contexts, shared stores, protection, unknown risks; not real-world accuracy |
 | OtherAreas | Normal | 40 | Non-overlapping unknown subtrees, protected/recognized branches, direct-file boundaries, races and bounded large-tree presentation |

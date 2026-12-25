@@ -59,6 +59,13 @@ internal static class FilteringTests
             Check(other.Counts is{Available:3,BySize:1,ByKind:0,BySearch:1}&&ReferenceEquals(other.Rows.Single(),apps),"Unknown frontier counts respect size/search and ignore hidden kind setting");
             Check(other.Areas!.Folders.Count==3&&other.Counts!.Available==3,"Unknown available count is the disjoint frontier, not descendant count");
             using(var canceled=new CancellationTokenSource()){canceled.Cancel();bool stopped=false;try{ResultQuery.Execute(scan,candidates,query,canceled.Token);}catch(OperationCanceledException){stopped=true;}Check(stopped,"Canceled query publishes no partial filter statistics");}
+            // Sorting starts after the last candidate was read, so the request to stop arrives during the sorting.
+            using(var late=new CancellationTokenSource())
+            {
+                var many=new StopsAfterReading(Enumerable.Range(0,5000).Select(i=>new ReviewCandidate(root.Path+@"\row-"+(i*7919%5000),i,i,1,"x","x","x","x","x",false)).ToArray(),late);string outcome="none";
+                try{ResultQuery.Execute(scan,many,query with{Unrecognized=false,ReviewMinimum=0,ReviewKind=0,Search=""},late.Token);}catch(Exception ex){outcome=ex.GetType().Name+": "+ex.Message;}
+                Check(late.IsCancellationRequested&&outcome.StartsWith(nameof(OperationCanceledException)),"Stopping while the rows are sorted is a stop and not an error"+(outcome.StartsWith(nameof(OperationCanceledException))?"":" ("+outcome+")"));
+            }
             var fake=new Fake(new(scan,candidates.ToList()));using var vm=new WorkspaceViewModel(fake);vm.Roots.Add(root.Path);await vm.ScanAsync();await vm.SetViewAsync(WorkspaceView.Review);
             Check(vm.AppliedCounts is{Available:3,Hidden:3}&&vm.ListCaption.Contains("0 / 3")&&vm.CanClearReviewFilters,"Default size threshold explains why a nonempty candidate set looks empty");
             string[] roots=vm.Roots.ToArray();int workers=vm.Workers,limit=vm.FileLimit;
@@ -83,6 +90,12 @@ internal static class FilteringTests
             log.Add($"ALL CHECKS PASSED ({log.Count})");File.WriteAllLines(Path.Combine(output,"results.txt"),log);Console.WriteLine(log[^1]);return 0;
         }
         catch(Exception ex){log.Add("FAIL "+ex);File.WriteAllLines(Path.Combine(output,"results.txt"),log);Console.WriteLine(ex);return 1;}
+    }
+    sealed class StopsAfterReading(ReviewCandidate[] rows,CancellationTokenSource stop):IReadOnlyList<ReviewCandidate>
+    {
+        public int Count=>rows.Length;public ReviewCandidate this[int index]=>rows[index];
+        public IEnumerator<ReviewCandidate> GetEnumerator(){foreach(var row in rows)yield return row;stop.Cancel();}
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
     }
     sealed class Fake(ScanOutcome outcome):IScanService
     {internal int Calls;internal TaskCompletionSource<ScanOutcome>? Gate;public string[] NormalizeRoots(IEnumerable<string> paths)=>paths.ToArray();public Task<ScanOutcome> ScanAsync(ScanRequest request,IProgress<ScanProgress>? progress,CancellationToken token){Calls++;return Gate?.Task??Task.FromResult(outcome);}}

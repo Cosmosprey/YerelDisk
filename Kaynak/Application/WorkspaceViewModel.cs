@@ -407,7 +407,6 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
             NotifyAll();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (InvalidOperationException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { if (version == refreshVersion) ShowError(ex.Message); }
         finally { if (ReferenceEquals(refreshCancellation, source)) { refreshCancellation = null; refreshing = false; StateChanged(); } source.Dispose(); }
     }

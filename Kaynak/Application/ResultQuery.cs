@@ -61,7 +61,13 @@ internal static class ResultQuery
             else bySearch++;
         }
         int comparisons = 0;
-        rows.Sort((a, b) =>
+        // List.Sort wraps whatever a comparison throws, so a stop would look like an error.
+        try { rows.Sort(Compare); }
+        catch (InvalidOperationException ex) when (ex.InnerException is OperationCanceledException) { throw new OperationCanceledException(token); }
+        token.ThrowIfCancellationRequested();
+        return new(rows, maximum, query, areas, new(index, bySize, byKind, bySearch));
+
+        int Compare(object a, object b)
         {
             if ((++comparisons & 2047) == 0) token.ThrowIfCancellationRequested();
             // Missing measurements stay below real values in either sort direction.
@@ -74,8 +80,6 @@ internal static class ResultQuery
             };
             if (missing != 0) return missing;
             return query.Descending ? RowValues.Compare(b, a, query.SortKey) : RowValues.Compare(a, b, query.SortKey);
-        });
-        token.ThrowIfCancellationRequested();
-        return new(rows, maximum, query, areas, new(index, bySize, byKind, bySearch));
+        }
     }
 }
