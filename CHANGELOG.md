@@ -133,6 +133,8 @@
 - A maximized window forgot the size it had before when the language was changed, at the latest at the second change.
 - **Sorted column:** nothing showed by which column a list is sorted. An arrow above the title does now, in both themes and also in the
   narrowest column, where it leaves the title alone. It stays when a folder is opened, searched or measured again.
+- In English two titles of columns were cut off in the smallest windows: *Latest measurement* in the scan comparison, which is
+  *Latest* now, and *Count share* in File structure.
 
 ## 1.31.0 — 2026-12-15
 

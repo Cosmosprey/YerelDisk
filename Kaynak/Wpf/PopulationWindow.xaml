@@ -45,7 +45,7 @@
           <DataGrid.Columns>
             <DataGridTextColumn Header="{local:Loc 'Uzantı / grup'}" Binding="{Binding Extension}" Width="*" MinWidth="175"/>
             <DataGridTextColumn Header="{local:Loc 'Dosya'}" Binding="{Binding CountText}" Width="100"/>
-            <DataGridTextColumn Header="{local:Loc 'Sayı payı'}" Binding="{Binding ShareText}" Width="85"/>
+            <DataGridTextColumn Header="{local:Loc 'Sayı payı'}" Binding="{Binding ShareText}" Width="95"/>
             <DataGridTextColumn Header="{local:Loc 'Boyut'}" Binding="{Binding SizeText}" Width="110"/>
           </DataGrid.Columns>
         </DataGrid>
@@ -58,7 +58,7 @@
               <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="ToolTip" Value="{Binding Path}"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="6,0"/></Style></DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
             <DataGridTextColumn Header="{local:Loc 'Analiz edilen'}" Binding="{Binding CountText}" Width="140"/>
-            <DataGridTextColumn Header="{local:Loc 'Sayı payı'}" Binding="{Binding ShareText}" Width="85"/>
+            <DataGridTextColumn Header="{local:Loc 'Sayı payı'}" Binding="{Binding ShareText}" Width="95"/>
             <DataGridTextColumn Header="{local:Loc 'Boyut'}" Binding="{Binding SizeText}" Width="110"/>
           </DataGrid.Columns>
         </DataGrid>

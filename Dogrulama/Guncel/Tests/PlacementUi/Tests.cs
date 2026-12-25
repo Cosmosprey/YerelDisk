@@ -38,7 +38,7 @@ internal static class PlacementUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<Task> test in new Func<Task>[] { Sidebar, SmallScreen, SecondaryWindows, DetailsWidth, DetailsLeaveRoom, HeaderLines, SortArrows, ColumnWidths, ColumnWidthsInUse, SessionOnly, RestoredSize })
+            foreach (Func<Task> test in new Func<Task>[] { Sidebar, SmallScreen, SecondaryWindows, DetailsWidth, DetailsLeaveRoom, HeaderLines, SortArrows, Titles, ColumnWidths, ColumnWidthsInUse, SessionOnly, RestoredSize })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { await test(); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -201,12 +201,7 @@ internal static class PlacementUiTests
     static async Task HeaderLines()
     {
         using var model = new WorkspaceViewModel(new Fake()) { ReviewMinimum = 0 }; var window = await Open(model, 1536, 824); var scan = model.Scan!; var profiles = new ScanProfiles();
-        static ScanResult Measured(long size)
-        {
-            var root = new FolderEntry(@"C:\example", null) { ObservedId = 1, LogicalBytes = size, FileCount = 1 }; root.Children.Add(new(root.Path + @"\inside", root) { ObservedId = 2, LogicalBytes = size, FileCount = 1 });
-            return new(root) { Folders = 2, RootVolumeIds = new Dictionary<string, Guid> { [root.Path] = Guid.Parse("613836fd-3a80-4eda-a52e-73a321b21079") } };
-        }
-        string earlier = Path.Combine(output, "once.yereldisk"); FolderMeasurements.Capture(Measured(1000), DateTimeOffset.Now.AddDays(-1)).Write(earlier, compressed: true);
+        string earlier = Path.Combine(output, "once.yereldisk"); FolderMeasurements.Capture(Small(1000), DateTimeOffset.Now.AddDays(-1)).Write(earlier, compressed: true);
         foreach (bool dark in new[] { false, true })
         {
             string theme = dark ? "dark" : "light"; window.SetTheme(dark);
@@ -222,7 +217,7 @@ internal static class PlacementUiTests
                 if (Math.Abs(left - Bounds(cell, window).Left) > .5 || Math.Abs(width - cell.ActualWidth) > .5 || Math.Abs(Bounds(Descendants<TextBlock>(header).First(), window).Left - left - 14) > 1) throw new Exception($"The header {header.Column.SortMemberPath} is not above its column: {left} and {Bounds(cell, window).Left}, {width} and {cell.ActualWidth}");
             }
             Check(true, "Headers and their texts stay exactly above the columns, " + theme);
-            foreach (var create in new Func<Window>[] { () => new ComparisonWindow(Measured(5000), DateTimeOffset.Now, ReferenceLibrary.Load(null)), () => new PopulationWindow(scan, scan.Root), () => new ProfilesWindow(profiles, model.Roots, model.Exclusions) })
+            foreach (var create in new Func<Window>[] { () => new ComparisonWindow(Small(5000), DateTimeOffset.Now, ReferenceLibrary.Load(null)), () => new PopulationWindow(scan, scan.Root), () => new ProfilesWindow(profiles, model.Roots, model.Exclusions) })
             {
                 var other = create(); other.WindowStartupLocation = WindowStartupLocation.Manual; other.Left = -24000; other.Top = 0; other.ShowInTaskbar = false; other.ShowActivated = false; other.Show(); await Idle(); if (other is ComparisonWindow comparison) { await comparison.OpenReferenceAsync(earlier); await Idle(); if (!comparison.Changes.IsVisible) throw new Exception("No comparison: " + comparison.Feedback.Text); }
                 foreach (var tab in Descendants<TabControl>(other).ToArray()) for (int i = 0; i < tab.Items.Count; i++) { tab.SelectedIndex = i; await Idle(); foreach (var grid in Descendants<DataGrid>(tab)) Lines(grid, $"{other.GetType().Name} {grid.Name}, {theme}"); }
@@ -232,6 +227,39 @@ internal static class PlacementUiTests
         }
         window.SetTheme(false); await window.NavigateAsync(WorkspaceView.Files); await Idle(); window.UpdateLayout(); var last = Headers(window.ResultsGrid)[^1]; last.Column.Width = 80; foreach (var column in window.ResultsGrid.Columns) if (column.Width.IsStar) column.Width = 160;
         await Idle(); window.UpdateLayout(); Check(Bounds(last, window).Right < Bounds(window.ResultsGrid, window).Right - 40, "The columns end before the table does"); Lines(window.ResultsGrid, "a table with room behind the last column"); window.Close();
+    }
+    // A title that is cut off cannot be read, and there is no hint for it. The tables of the other windows, both languages, the smallest size.
+    static async Task Titles()
+    {
+        // The same font is a few percent wider on another version of Windows. Columns that follow the measured title need no spare room.
+        const double Spare = 1.05; var missed = new List<string>(); using var model = new WorkspaceViewModel(new Fake()) { ReviewMinimum = 0 }; var window = await Open(model, 1536, 824); var scan = model.Scan!;
+        void Look(DataGrid grid, string where, double spare)
+        {
+            grid.UpdateLayout(); var said = new List<string>();
+            foreach (var header in Headers(grid))
+            {
+                var title = Descendants<TextBlock>(header).Single(); title = new TextBlock { Text = title.Text, FontFamily = title.FontFamily, FontSize = title.FontSize, FontWeight = title.FontWeight }; title.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                double wants = title.DesiredSize.Width, room = header.ActualWidth - header.Padding.Left - header.Padding.Right; said.Add($"{title.Text} {wants:F0}/{room:F0}"); if (wants * spare > room + .5) missed.Add($"{where}: {title.Text} needs {wants * spare:F0} of {room:F0}");
+            }
+            log.Add($"{where}: {string.Join(", ", said)}; sütunlar {grid.Columns.Sum(column => column.ActualWidth):F0}, yer {Descendants<ScrollContentPresenter>(grid).First().ActualWidth:F0}");
+        }
+        foreach (string language in new[] { "tr", "en" })
+        {
+            if (language != L.Language) { window = window.SwitchLanguage(language)!; await Idle(); }
+            string earlier = Path.Combine(output, "titles.yereldisk"); FolderMeasurements.Capture(Small(1000), DateTimeOffset.Now.AddDays(-1)).Write(earlier, compressed: true);
+            foreach (var create in new Func<Window>[] { () => new ComparisonWindow(Small(5000), DateTimeOffset.Now, ReferenceLibrary.Load(null)), () => new PopulationWindow(scan, scan.Root), () => new ProfilesWindow(new ScanProfiles(), model.Roots, model.Exclusions) })
+            {
+                var other = create(); other.WindowStartupLocation = WindowStartupLocation.Manual; other.Left = -24000; other.Top = 0; other.ShowInTaskbar = false; other.ShowActivated = false; other.Width = other.MinWidth; other.Height = other.MinHeight; other.Show(); await Idle(); if (other is ComparisonWindow comparison) await comparison.OpenReferenceAsync(earlier); await Idle();
+                foreach (var tab in Descendants<TabControl>(other).ToArray()) for (int i = 0; i < tab.Items.Count; i++) { tab.SelectedIndex = i; await Idle(); foreach (var grid in Descendants<DataGrid>(tab)) Look(grid, $"{language}, {other.GetType().Name} {grid.Name}", Spare); }
+                foreach (var grid in Descendants<DataGrid>(other).Where(grid => Descendants<TabControl>(other).All(tab => !tab.IsAncestorOf(grid)))) Look(grid, $"{language}, {other.GetType().Name} {grid.Name}", Spare); other.Close();
+            }
+        }
+        window.Close(); L.Use("tr"); Check(missed.Count == 0, missed.Count == 0 ? "No title of a column is cut off in the tables of the other windows, in both languages and at their smallest size" : string.Join(" | ", missed));
+    }
+    static ScanResult Small(long size)
+    {
+        var root = new FolderEntry(@"C:\example", null) { ObservedId = 1, LogicalBytes = size, FileCount = 1 }; root.Children.Add(new(root.Path + @"\inside", root) { ObservedId = 2, LogicalBytes = size, FileCount = 1 });
+        return new(root) { Folders = 2, RootVolumeIds = new Dictionary<string, Guid> { [root.Path] = Guid.Parse("613836fd-3a80-4eda-a52e-73a321b21079") } };
     }
     // Every list is sorted by one of its columns. The narrowest columns are the test: the arrow must neither cover the title nor push it aside.
     static async Task SortArrows()

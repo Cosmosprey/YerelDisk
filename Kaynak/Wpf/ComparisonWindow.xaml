@@ -77,7 +77,7 @@
           </DataGridTextColumn.ElementStyle>
         </DataGridTextColumn>
         <DataGridTextColumn Header="{local:Loc 'Önceki'}" Binding="{Binding BeforeText}" Width="104" />
-        <DataGridTextColumn Header="{local:Loc 'Son ölçüm'}" Binding="{Binding AfterText}" Width="104" />
+        <DataGridTextColumn Header="{local:Loc 'Son ölçüm', Context='Karşılaştırma sütunu'}" Binding="{Binding AfterText}" Width="104" />
         <DataGridTextColumn Header="{local:Loc 'Fark'}" Binding="{Binding DifferenceText}" Width="188" />
       </DataGrid.Columns>
     </DataGrid>

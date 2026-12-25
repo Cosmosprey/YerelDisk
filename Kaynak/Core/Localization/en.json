@@ -1218,6 +1218,7 @@
     "Tek tık veya Boşluk ile seçip ayrıntıyı görün; çift tık veya Enter ile alt klasöre girin. Alt+Yukarı ile üst klasöre dönün.": "Click or press Space to select and see details; double-click or press Enter to open a subfolder. Press Alt+Up to go to the parent folder."
   },
   "contexts": {
+    "Karşılaştırma sütunu": { "Son ölçüm": "Latest" },
     "Sayı sütunu": { "Dosya": "Files" }
   },
   "ids": {}
