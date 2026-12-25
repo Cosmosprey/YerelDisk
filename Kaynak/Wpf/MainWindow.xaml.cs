@@ -447,15 +447,18 @@ public partial class MainWindow : Window
         for (int i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
         TreemapChart?.SetTheme(dark);
     }
-    async void ResetSettings(object sender, RoutedEventArgs e)
+    // Not async: what an async method does to the culture of the thread ends with that method, so rows that are drawn later would keep the
+    // numbers of the old language.
+    void ResetSettings(object sender, RoutedEventArgs e)
     {
         if (Model.IsRemeasuring) return;
         FitDetails(); widths = new(); FitDetails(); // The first call takes over the last drag, which would otherwise count as a new one.
         Model.Inventory.Forget();
-        Model.Workers = 0; Model.FileLimit = 100_000; Model.RefreshCacheMiB = 0; Model.SinglePass = false; Model.FullFolderPath = false; Model.TechnicalColumns = false; SetTheme(false); ConfigureColumns(); await Model.RefreshAsync();
+        Model.Workers = 0; Model.FileLimit = 100_000; Model.RefreshCacheMiB = 0; Model.SinglePass = false; Model.FullFolderPath = false; Model.TechnicalColumns = false; SetTheme(false); ConfigureColumns();
         // Language and theme are back to their defaults too (Windows display language, light), and the preference file is removed.
         preferences.Reset();
         if (L.Language != L.Detect()) SwitchLanguage(L.Detect(), remember: false);
+        _ = Model.RefreshAsync();
     }
     void WindowSizeChanged(object sender, SizeChangedEventArgs e) { if (initialized) FitWorkspace(); }
     void FitWorkspace()

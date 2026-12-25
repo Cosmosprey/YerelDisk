@@ -120,6 +120,7 @@
 - After a folder refresh the times of the measurements are written like all other dates of the language: `12/3/2026 5:05:00.007 PM`
   in English. `03.12.2026` was used in both languages and reads as the 12th of March there.
 - The yellow notice about a single-pass scan said twice that the verification was skipped.
+- *Restore defaults* can change the language. Rows that were drawn afterwards kept the number format of the old one.
 
 ## 1.31.0 — 2026-12-15
 

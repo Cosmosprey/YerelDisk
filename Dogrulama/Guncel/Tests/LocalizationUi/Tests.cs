@@ -182,6 +182,7 @@ internal static class UiTests
         turkish!.Close();
         await ReviewFlow(app);
         await PreferenceFlow(app);
+        await ResetNumbers(app);
     }
 
     // The review candidate, the personal-note ComboBox, the seven choice lists and the CSV through a TR -> EN -> TR round trip.
@@ -260,6 +261,22 @@ internal static class UiTests
 
     // Language + theme preference: only a user change writes (to a temporary file here, never to %LocalAppData%), a restart reads it back,
     // "Varsayılanlara dön" clears it, and nothing in the file but the two values.
+    // Like a click: an own call of the dispatcher, without the culture that this test itself carries along.
+    static async Task Click(Action action) { using (ExecutionContext.SuppressFlow()) _ = Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Input, action); await Idle(); await Idle(); }
+    // "Restore defaults" can also change the language. What is drawn afterwards has to use its numbers, too.
+    static async Task ResetNumbers(Application app)
+    {
+        string system = L.Detect(), other = system == "tr" ? "en" : "tr"; using var model = new WorkspaceViewModel(new FakeService()); MainWindow window = null!;
+        await Click(() => { L.Use(other); window = new MainWindow(model) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, ShowInTaskbar = false, ShowActivated = false }; app.MainWindow = window; window.Show(); model.Roots.Add(@"C:\example"); _ = model.ScanAsync(); });
+        await WaitUntil(() => model.Scan != null && !model.IsBusy && !model.IsRefreshing); string culture = "";
+        await Click(() => typeof(MainWindow).GetMethod("ResetSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [window, new RoutedEventArgs()]));
+        await WaitUntil(() => L.Language == system && !model.IsRefreshing && ((MainWindow)app.MainWindow).IsVisible);
+        await Click(() => { culture = CultureInfo.CurrentCulture.Name; ((MainWindow)app.MainWindow).ConfigureColumns(); });
+        window = (MainWindow)app.MainWindow; window.UpdateLayout(); var row = model.Rows.OfType<FolderEntry>().First(folder => folder.LogicalBytes >= 1024);
+        var cell = window.ResultsGrid.Columns.Single(column => column.SortMemberPath == "Size").GetCellContent(row) as TextBlock; string expected; { var before = CultureInfo.CurrentCulture; CultureInfo.CurrentCulture = L.Culture; expected = PresentationText.Size(row.LogicalBytes); CultureInfo.CurrentCulture = before; }
+        Check(L.Language == system && culture == L.Culture.Name && cell?.Text == expected, $"After Restore defaults changed the language, rows are written with its numbers ({cell?.Text}, {expected}, {culture})"); window.Close();
+        await Click(() => L.Use("tr")); L.Use("tr");
+    }
     static async Task WaitUntil(Func<bool> condition) { for (int i = 0; i < 100 && !condition(); i++) await Task.Delay(50); }
     static System.Windows.Media.Color Canvas() => ((System.Windows.Media.SolidColorBrush)Application.Current.Resources["Canvas"]).Color;
     static async Task PreferenceFlow(Application app)
