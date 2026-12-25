@@ -120,7 +120,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public bool ShowScopeNotice => !IsSettings && !busy && scan != null && (scan.HasMixedMeasurementTimes || scan.VerificationSkipped || scan.ScopeChanged || scan.Failed || scan.Cancelled || scan.HasUnverified || scan.IssueCount > 0 || scan.UnknownAllocation > 0 || scan.ExcludedPaths.Count > 0);
     public string ScopeNotice => scan == null ? "" : (HasMixedMeasurements ? MeasurementNotice + "\n" : "")
         + (scan.VerificationSkipped ? L.T("Tek geçişli tarama: doğrulama adımı atlandı; tarama sırasında değişen dosyalar yakalanmamış olabilir. ") : "")
-        + L.F("{0} · {1:N0} uyarı · {2:N0} doğrulanamayan konum · {3:N0} eksik alan / akış ölçümü. ", ResultStatus(scan), scan.IssueCount, scan.UnverifiedPaths.Count, scan.UnknownAllocation)
+        + L.F("{0} · {1:N0} uyarı · {2:N0} doğrulanamayan konum · {3:N0} eksik alan / akış ölçümü. ", ResultStatus(scan, nameSinglePass: false), scan.IssueCount, scan.UnverifiedPaths.Count, scan.UnknownAllocation)
         + (scan.ExcludedPaths.Count > 0 ? L.F("{0:N0} yol bilerek hariç tutuldu; toplamlar bu alanları içermez. Hariç tutulan yollar F6 ve CSV'de listelenir. ", scan.ExcludedPaths.Count) : "")
         + L.T("Ölçüm uyarıları Uyarılar görünümünde ve F6 içindedir.");
     public bool HasRows => rows.Count > 0;
@@ -452,11 +452,12 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     }
     void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null) { if (EqualityComparer<T>.Default.Equals(field, value)) return false; field = value; Notify(name); return true; }
-    internal static string ResultStatus(ScanResult s) => s.ScopeChanged ? L.T("Kapsam değişti · kısmi sonuç") : s.Cancelled ? L.T("Durduruldu · kısmi sonuç")
+    // nameSinglePass: off where the skipped verification is explained right beside the status.
+    internal static string ResultStatus(ScanResult s, bool nameSinglePass = true) => s.ScopeChanged ? L.T("Kapsam değişti · kısmi sonuç") : s.Cancelled ? L.T("Durduruldu · kısmi sonuç")
         : s.NeedsRetry && !s.ChangesLocated ? L.T("Kararlı ölçüm alınamadı · son ölçüm · kısmi sonuç") : s.Failed ? L.T("Ölçülemeyen kök var · kısmi sonuç")
         : s.NeedsRetry ? L.F("Tamamlandı · {0:N0} klasör tarama sırasında değişmeye devam etti · kısmi sonuç", s.ChangingFolders.Count)
-        : s.HasUnverified ? s.VerificationSkipped ? L.T("Tek geçişli · doğrulama atlandı · doğrulanamayan alanlar var · kısmi sonuç") : L.T("Tamamlandı · doğrulanamayan alanlar var · kısmi sonuç")
-        : s.VerificationSkipped ? s.IssueCount > 0 || s.UnknownAllocation > 0 ? L.T("Tek geçişli · doğrulama atlandı · ölçüm uyarıları var")
+        : s.HasUnverified ? s.VerificationSkipped && nameSinglePass ? L.T("Tek geçişli · doğrulama atlandı · doğrulanamayan alanlar var · kısmi sonuç") : L.T("Tamamlandı · doğrulanamayan alanlar var · kısmi sonuç")
+        : s.VerificationSkipped && nameSinglePass ? s.IssueCount > 0 || s.UnknownAllocation > 0 ? L.T("Tek geçişli · doğrulama atlandı · ölçüm uyarıları var")
             : s.ExcludedPaths.Count > 0 ? L.T("Tek geçişli · doğrulama atlandı · hariç tutulan alanlar var") : L.T("Tek geçişli · doğrulama atlandı")
         : s.IssueCount > 0 || s.UnknownAllocation > 0 ? L.T("Tamamlandı · ölçüm uyarıları var")
         : s.RetryCount > 0 ? L.T("Yeniden doğrulanarak tamamlandı") : s.ExcludedPaths.Count > 0 ? L.T("Tamamlandı · hariç tutulan alanlar var") : L.T("Tamamlandı · atlanan alanlar olabilir");

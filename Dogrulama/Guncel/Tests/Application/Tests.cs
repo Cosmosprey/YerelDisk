@@ -316,6 +316,14 @@ internal static class ApplicationTests
         spModel.Scan!.UnverifiedPaths.Add(@"C:\demo\locked.bin"); string spStatus = WorkspaceViewModel.ResultStatus(spModel.Scan);
         Check(spStatus.Contains("Tek geçişli · doğrulama atlandı") && spStatus.Contains("doğrulanamayan alanlar var") && spStatus.Contains("kısmi sonuç") && spModel.ScopeText.StartsWith(spStatus),
             "Status and F6 name the skipped verification even when some areas could not be read");
+        // The yellow notice explains the skipped verification once; the status in it must not say so again.
+        foreach (var (state, change) in new (string, Action<ScanResult>)[] { ("nothing else", _ => { }), ("excluded areas", s => s.ExcludedPaths = [@"C:\demo\skip"]), ("warnings", s => s.IssueCount = 1), ("unverified areas", s => s.UnverifiedPaths.Add(@"C:\demo\locked.bin")) })
+        {
+            var spExample = Example(); spExample.Scan.VerificationSkipped = true; change(spExample.Scan); using var notice = new WorkspaceViewModel(new FakeService { Handler = (_, _) => Task.FromResult(spExample) }); notice.Roots.Add(@"C:\demo"); await notice.ScanAsync();
+            int Times(string text, string word) => text.Split(word, StringSplitOptions.None).Length - 1;
+            string turkish = notice.ScopeNotice, english; L.Use("en"); try { english = notice.ScopeNotice; } finally { L.Use("tr"); }
+            Check(Times(turkish, "atlandı") == 1 && Times(turkish, "Tek geçişli") == 1 && Times(english, "verification") == 1 && Times(english, "ingle-pass") == 1 && turkish.Contains("Tamamlandı"), $"The notice names the skipped verification once: {state}{(Times(turkish, "atlandı") == 1 ? "" : " (" + turkish + ")")}");
+        }
         string spRoot = Path.Combine(output, "native-fixture-sp-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(spRoot); File.WriteAllBytes(Path.Combine(spRoot, "six.bin"), new byte[6]);
         var spNative = await native.ScanAsync(new(native.NormalizeRoots([spRoot]), 1, 10, refreshIndexBudgetBytes: 1 << 20, verifyDirectories: false), null, CancellationToken.None);
         Check(spNative.Scan.VerificationSkipped && spNative.Scan.VerificationRounds == 0 && spNative.Scan.VerifiedFolders == 0
