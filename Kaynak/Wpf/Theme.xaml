@@ -175,9 +175,14 @@
     <!-- The line belongs to the left grip: WPF hides that one in the first column and where the column before cannot be dragged, so no line is left over, and lying above the header it takes no room. The empty header behind the last column has a grip as well, but ignores the mouse. -->
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridColumnHeader"><Grid>
       <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" RecognizesAccessKey="True" /></Border>
+      <!-- Above the title and not beside it, as in Explorer: a narrow column has no room to share. -->
+      <Path x:Name="SortArrow" Width="8" Height="4" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,4,0,0" Fill="{DynamicResource Accent}" Data="M0,4 L8,4 L4,0 Z" Visibility="Collapsed" IsHitTestVisible="False" />
       <Thumb x:Name="PART_LeftHeaderGripper" HorizontalAlignment="Left" Style="{StaticResource ColumnEdgeWithLine}" />
       <Thumb x:Name="PART_RightHeaderGripper" HorizontalAlignment="Right" Style="{StaticResource ColumnEdge}" />
-    </Grid><ControlTemplate.Triggers><Trigger Property="IsHitTestVisible" Value="False"><Setter TargetName="PART_LeftHeaderGripper" Property="Visibility" Value="Collapsed" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Grid><ControlTemplate.Triggers>
+      <Trigger Property="SortDirection" Value="Ascending"><Setter TargetName="SortArrow" Property="Visibility" Value="Visible" /></Trigger>
+      <Trigger Property="SortDirection" Value="Descending"><Setter TargetName="SortArrow" Property="Visibility" Value="Visible" /><Setter TargetName="SortArrow" Property="Data" Value="M0,0 L8,0 L4,4 Z" /></Trigger>
+      <Trigger Property="IsHitTestVisible" Value="False"><Setter TargetName="PART_LeftHeaderGripper" Property="Visibility" Value="Collapsed" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="DataGridCell"><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="14,0" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center" /></Border></ControlTemplate></Setter.Value></Setter>

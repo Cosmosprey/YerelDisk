@@ -38,7 +38,7 @@ internal static class PlacementUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<Task> test in new Func<Task>[] { Sidebar, SmallScreen, SecondaryWindows, DetailsWidth, DetailsLeaveRoom, HeaderLines, ColumnWidths, ColumnWidthsInUse, SessionOnly, RestoredSize })
+            foreach (Func<Task> test in new Func<Task>[] { Sidebar, SmallScreen, SecondaryWindows, DetailsWidth, DetailsLeaveRoom, HeaderLines, SortArrows, ColumnWidths, ColumnWidthsInUse, SessionOnly, RestoredSize })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { await test(); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -232,6 +232,51 @@ internal static class PlacementUiTests
         }
         window.SetTheme(false); await window.NavigateAsync(WorkspaceView.Files); await Idle(); window.UpdateLayout(); var last = Headers(window.ResultsGrid)[^1]; last.Column.Width = 80; foreach (var column in window.ResultsGrid.Columns) if (column.Width.IsStar) column.Width = 160;
         await Idle(); window.UpdateLayout(); Check(Bounds(last, window).Right < Bounds(window.ResultsGrid, window).Right - 40, "The columns end before the table does"); Lines(window.ResultsGrid, "a table with room behind the last column"); window.Close();
+    }
+    // Every list is sorted by one of its columns. The narrowest columns are the test: the arrow must neither cover the title nor push it aside.
+    static async Task SortArrows()
+    {
+        using var model = new WorkspaceViewModel(new Fake()) { ReviewMinimum = 0 }; var window = await Open(model, 1536, 824); await Drag(window.DetailSplitter, -400); Check(List(window) == 600, "The columns are as narrow as they can get");
+        foreach (var (language, dark) in new[] { ("tr", false), ("en", true) })
+        {
+            if (language != L.Language) { window = window.SwitchLanguage(language)!; await Idle(); } window.SetTheme(dark); int tried = 0;
+            foreach (var (view, collection) in new[] { (WorkspaceView.Folders, 0), (WorkspaceView.Files, 0), (WorkspaceView.Review, 0), (WorkspaceView.Review, 1), (WorkspaceView.Issues, 0) })
+            {
+                await window.NavigateAsync(view); if (view == WorkspaceView.Review) await model.SetReviewCollectionAsync(collection); window.ConfigureColumns(); await Idle();
+                foreach (string key in window.ResultsGrid.Columns.Where(column => column.CanUserSort).Select(column => column.SortMemberPath).ToArray())
+                    foreach (int time in new[] { 1, 2 })
+                    {
+                        // A click on the title, as the table reports it.
+                        var sorted = Headers(window.ResultsGrid).Single(header => header.Column.SortMemberPath == key); typeof(DataGridColumnHeader).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sorted, null); await Ready(model); window.UpdateLayout();
+                        string where = $"{language}, {view} {collection}, {key}, {(model.SortDescending ? "descending" : "ascending")}"; if (model.SortKey != key) throw new Exception("Not sorted: " + where); tried++;
+                        foreach (var header in Headers(window.ResultsGrid))
+                        {
+                            var arrow = Descendants<System.Windows.Shapes.Path>(header).SingleOrDefault(path => path.IsVisible); bool expected = header.Column.SortMemberPath == key;
+                            if (arrow == null != !expected) throw new Exception($"{(expected ? "No arrow" : "An arrow too many")}: {where} at {header.Column.SortMemberPath}"); if (arrow == null) continue;
+                            var place = Bounds(arrow, header); var title = Bounds(Descendants<TextBlock>(header).Single(), header); var free = title; free.Inflate(0, 1);
+                            if (place.IntersectsWith(free) || place.Left < 4 || place.Right > header.ActualWidth - 4 || place.Top < 1 || place.Bottom > header.ActualHeight - 2) throw new Exception($"The arrow is at {place}, the title at {title} in {header.RenderSize}: {where}");
+                            // The wide side of the arrow is at the bottom when the smallest or first entry is on top.
+                            var shape = arrow.Data; bool up = !shape.FillContains(new Point(shape.Bounds.Left + 1, shape.Bounds.Top + .5)) && shape.FillContains(new Point(shape.Bounds.Left + 1.5, shape.Bounds.Bottom - .5)); if (up == model.SortDescending) throw new Exception("The arrow points the other way: " + where);
+                            if (Contrast(((SolidColorBrush)arrow.Fill).Color, ((SolidColorBrush)header.Background).Color) < 3) throw new Exception("The arrow can hardly be seen: " + where);
+                        }
+                    }
+                if (view == WorkspaceView.Folders) { await model.SortAsync("Allocated"); window.ConfigureColumns(); await Idle(); Screenshot(window, "sorted-" + language); }
+            }
+            Check(tried >= 30, $"Each sorted column of the five lists has one arrow, apart from its title and in the right direction ({language}, {(dark ? "dark" : "light")}, {tried} clicks)");
+        }
+        // New rows make WPF forget the direction of all columns.
+        window.SetTheme(false); window = window.SwitchLanguage("tr")!; await window.NavigateAsync(WorkspaceView.Folders); await model.SortAsync("Name"); window.ConfigureColumns(); await Ready(model); var lost = new List<string>();
+        async Task After(string what, Func<Task> action) { await action(); await Ready(model); window.UpdateLayout(); string seen = string.Join(",", Headers(window.ResultsGrid).Where(header => Descendants<System.Windows.Shapes.Path>(header).Any(path => path.IsVisible)).Select(header => header.Column.SortMemberPath)); if (seen != model.SortKey) lost.Add($"{what}: [{seen}] instead of {model.SortKey}"); }
+        await After("opening the list", () => Task.CompletedTask); await After("entering a folder", () => model.EnterAsync(model.Rows.OfType<FolderEntry>().First(folder => folder.Children.Count > 0))); await After("going up", () => model.GoUpAsync());
+        await After("searching", () => { window.SearchBox.Text = "folder-1"; return window.PendingView; }); await After("the end of the search", () => { window.SearchBox.Text = ""; return window.PendingView; }); await After("measuring again", () => model.RemeasureAsync());
+        await After("another page", () => window.NavigateAsync(WorkspaceView.Files)); await After("coming back", () => window.NavigateAsync(WorkspaceView.Folders));
+        Check(lost.Count == 0, lost.Count == 0 ? "The arrow stays when the rows are replaced" : "The arrow is gone after " + string.Join(", ", lost)); window.Close(); L.Use("tr");
+    }
+    static async Task Ready(WorkspaceViewModel model) { for (int i = 0; i < 200 && (model.IsRefreshing || model.IsBusy); i++) await Task.Delay(5); await Idle(); await Idle(); }
+    static double Contrast(Color a, Color b)
+    {
+        static double Light(Color color) { static double Part(byte value) { double part = value / 255.0; return part <= .04045 ? part / 12.92 : Math.Pow((part + .055) / 1.055, 2.4); } return .2126 * Part(color.R) + .7152 * Part(color.G) + .0722 * Part(color.B); }
+        double x = Light(a), y = Light(b); return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05);
     }
     static DataGridColumnHeader[] Headers(DataGrid grid) => Descendants<DataGridColumnHeader>(grid).Where(header => header.Column != null && header.IsVisible).OrderBy(header => header.DisplayIndex).ToArray();
     static void Lines(DataGrid grid, string where)

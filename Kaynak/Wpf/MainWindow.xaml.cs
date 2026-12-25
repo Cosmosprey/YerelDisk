@@ -105,8 +105,7 @@ public partial class MainWindow : Window
             var column = new DataGridTemplateColumn
             {
                 Header = L.T(title), SortMemberPath = key, CellTemplate = (DataTemplate)FindResource(template), MinWidth = minimum,
-                Width = stars > 0 ? new DataGridLength(stars, DataGridLengthUnitType.Star) : new DataGridLength(minimum),
-                SortDirection = Model.SortKey == key ? Model.SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending : null, CellStyle = Spoken<DataGridCell>(key)
+                Width = stars > 0 ? new DataGridLength(stars, DataGridLengthUnitType.Star) : new DataGridLength(minimum), CellStyle = Spoken<DataGridCell>(key)
             };
             ResultsGrid.Columns.Add(column);
         }
@@ -123,7 +122,6 @@ public partial class MainWindow : Window
             column.Header = key == "Count" ? L.C("Sayı sütunu", title) : L.T(title); column.SortMemberPath = key; // "Dosya" is a file name in the Files view but a file count here
             column.Width = fill ? new DataGridLength(1, DataGridLengthUnitType.Star) : new DataGridLength(width);
             column.MinWidth = fill ? width : 70;
-            column.SortDirection = Model.SortKey == key ? Model.SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending : null;
             ResultsGrid.Columns.Add(column);
         }
         switch (Model.View)
@@ -159,7 +157,12 @@ public partial class MainWindow : Window
         }
         if (ResultsGrid.Columns.Count > 0) ResultsGrid.Columns[0].CellStyle = Spoken<DataGridCell>(SpokenTextConverter.Row);
         foreach (var column in ResultsGrid.Columns) if (widths.Columns.TryGetValue(WidthKey(column), out var width)) column.Width = width;
+        ShowSorting();
     }
+    // The model sorts the rows. The table does not know about it and forgets the direction of its columns with every new set of rows.
+    void ShowSorting()
+    { foreach (var column in ResultsGrid.Columns) column.SortDirection = column.SortMemberPath != Model.SortKey ? null : Model.SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending; }
+    void RowsReplaced(object? sender, DataTransferEventArgs e) { if (ReferenceEquals(e.TargetObject, ResultsGrid)) ShowSorting(); }
 
     (WorkspaceView, bool, string) WidthKey(DataGridColumn column) => (Model.View, Model.IsUnrecognized, column.SortMemberPath);
     // A column that gets wider takes the room from its neighbours, which keep their old width as a wish. All widths are therefore kept
@@ -238,7 +241,7 @@ public partial class MainWindow : Window
     {
         e.Handled = true; bool focused = ListHasFocus;
         await Model.SortAsync(e.Column.SortMemberPath);
-        foreach (var column in ResultsGrid.Columns) column.SortDirection = column.SortMemberPath == Model.SortKey ? Model.SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending : null;
+        ShowSorting();
         if (focused && FocusIsFree) FocusRow(RowInView());
     }
     void ScrollResults(object sender, MouseWheelEventArgs e)
