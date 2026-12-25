@@ -58,6 +58,8 @@
   the window, and the columns at the next page or measurement. Both keep their width now, the columns for each list, also when the
   language changes. They are kept until the application is closed and are not written to the disk; *Restore defaults* resets them.
   The panel always leaves the list 600 units, about the room it had so far in the narrowest window that shows both.
+- **Lines between the column headers:** a column could be made wider at the edge of its header, but nothing showed where that edge was.
+  Every table now has a thin line there, in both themes, and none behind the last column. The lines take no room.
 - **Fast refresh, said honestly:** Settings recommended the 128 MiB index "for fast refresh" and called an index ready that could
   not be used. A drive with 1.4 million files needs over 500 MiB, and a single file without a complete measurement rules out the
   fast way as well, so that every folder refresh measured the whole drive. After a scan, Settings now shows the size of the index

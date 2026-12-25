@@ -37,7 +37,7 @@ internal static class PlacementUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<Task> test in new Func<Task>[] { Sidebar, SmallScreen, SecondaryWindows, DetailsWidth, DetailsLeaveRoom, ColumnWidths, SessionOnly })
+            foreach (Func<Task> test in new Func<Task>[] { Sidebar, SmallScreen, SecondaryWindows, DetailsWidth, DetailsLeaveRoom, HeaderLines, ColumnWidths, ColumnWidthsInUse, SessionOnly })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { await test(); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -195,26 +195,94 @@ internal static class PlacementUiTests
         static bool Within(MainWindow window) { window.UpdateLayout(); var area = (FrameworkElement)window.Content; return Bounds(window.TableCard, area).Right <= area.ActualWidth && (!window.DetailsCard.IsVisible || Bounds(window.DetailsCard, area).Right <= area.ActualWidth && Bounds(window.DetailsCard, area).Left >= Bounds(window.TableCard, area).Right); }
     }
 
+    // Between two headers there is a line that shows where a column can be dragged. Measured in the pixels that are drawn, so that a line that
+    // nobody can see does not count.
+    static async Task HeaderLines()
+    {
+        using var model = new WorkspaceViewModel(new Fake()) { ReviewMinimum = 0 }; var window = await Open(model, 1536, 824); var scan = model.Scan!; var profiles = new ScanProfiles();
+        static ScanResult Measured(long size)
+        {
+            var root = new FolderEntry(@"C:\example", null) { ObservedId = 1, LogicalBytes = size, FileCount = 1 }; root.Children.Add(new(root.Path + @"\inside", root) { ObservedId = 2, LogicalBytes = size, FileCount = 1 });
+            return new(root) { Folders = 2, RootVolumeIds = new Dictionary<string, Guid> { [root.Path] = Guid.Parse("613836fd-3a80-4eda-a52e-73a321b21079") } };
+        }
+        string earlier = Path.Combine(output, "once.yereldisk"); FolderMeasurements.Capture(Measured(1000), DateTimeOffset.Now.AddDays(-1)).Write(earlier, compressed: true);
+        foreach (bool dark in new[] { false, true })
+        {
+            string theme = dark ? "dark" : "light"; window.SetTheme(dark);
+            foreach (var (view, collection) in new[] { (WorkspaceView.Folders, 0), (WorkspaceView.Files, 0), (WorkspaceView.Review, 0), (WorkspaceView.Review, 1), (WorkspaceView.Issues, 0) })
+            {
+                await window.NavigateAsync(view); if (view == WorkspaceView.Review) { await model.SetReviewCollectionAsync(collection); window.ConfigureColumns(); }
+                await Idle(); Lines(window.ResultsGrid, $"{view} {collection}, {theme}"); if (view == WorkspaceView.Folders) Screenshot(window, "header-" + theme);
+            }
+            await window.NavigateAsync(WorkspaceView.Folders); await Idle(); window.UpdateLayout(); var row = Descendants<DataGridRow>(window.ResultsGrid).First();
+            foreach (var header in Headers(window.ResultsGrid))
+            {
+                var cell = Descendants<DataGridCell>(row).Single(cell => cell.Column == header.Column); double left = Bounds(header, window).Left, width = header.ActualWidth;
+                if (Math.Abs(left - Bounds(cell, window).Left) > .5 || Math.Abs(width - cell.ActualWidth) > .5 || Math.Abs(Bounds(Descendants<TextBlock>(header).First(), window).Left - left - 14) > 1) throw new Exception($"The header {header.Column.SortMemberPath} is not above its column: {left} and {Bounds(cell, window).Left}, {width} and {cell.ActualWidth}");
+            }
+            Check(true, "Headers and their texts stay exactly above the columns, " + theme);
+            foreach (var create in new Func<Window>[] { () => new ComparisonWindow(Measured(5000), DateTimeOffset.Now, ReferenceLibrary.Load(null)), () => new PopulationWindow(scan, scan.Root), () => new ProfilesWindow(profiles, model.Roots, model.Exclusions) })
+            {
+                var other = create(); other.WindowStartupLocation = WindowStartupLocation.Manual; other.Left = -24000; other.Top = 0; other.ShowInTaskbar = false; other.ShowActivated = false; other.Show(); await Idle(); if (other is ComparisonWindow comparison) { await comparison.OpenReferenceAsync(earlier); await Idle(); if (!comparison.Changes.IsVisible) throw new Exception("No comparison: " + comparison.Feedback.Text); }
+                foreach (var tab in Descendants<TabControl>(other).ToArray()) for (int i = 0; i < tab.Items.Count; i++) { tab.SelectedIndex = i; await Idle(); foreach (var grid in Descendants<DataGrid>(tab)) Lines(grid, $"{other.GetType().Name} {grid.Name}, {theme}"); }
+                foreach (var grid in Descendants<DataGrid>(other).Where(grid => Descendants<TabControl>(other).All(tab => !tab.IsAncestorOf(grid)))) Lines(grid, $"{other.GetType().Name} {grid.Name}, {theme}");
+                other.Close();
+            }
+        }
+        window.SetTheme(false); await window.NavigateAsync(WorkspaceView.Files); await Idle(); window.UpdateLayout(); var last = Headers(window.ResultsGrid)[^1]; last.Column.Width = 80; foreach (var column in window.ResultsGrid.Columns) if (column.Width.IsStar) column.Width = 160;
+        await Idle(); window.UpdateLayout(); Check(Bounds(last, window).Right < Bounds(window.ResultsGrid, window).Right - 40, "The columns end before the table does"); Lines(window.ResultsGrid, "a table with room behind the last column"); window.Close();
+    }
+    static DataGridColumnHeader[] Headers(DataGrid grid) => Descendants<DataGridColumnHeader>(grid).Where(header => header.Column != null && header.IsVisible).OrderBy(header => header.DisplayIndex).ToArray();
+    static void Lines(DataGrid grid, string where)
+    {
+        var window = Window.GetWindow(grid); window.UpdateLayout(); var area = (FrameworkElement)window.Content; var dpi = VisualTreeHelper.GetDpi(area); double scale = dpi.DpiScaleX;
+        // The picture includes the margin of the content, which stays transparent; the positions inside the content do not.
+        var margin = VisualTreeHelper.GetOffset(area); Rect Place(DataGridColumnHeader header) { var box = Bounds(header, area); box.Offset(margin); return box; }
+        int width = (int)Math.Ceiling((margin.X + area.ActualWidth) * scale), height = (int)Math.Ceiling((margin.Y + area.ActualHeight) * scale); var bitmap = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32); bitmap.Render(area);
+        var pixels = new byte[width * height * 4]; bitmap.CopyPixels(pixels, width * 4, 0); var headers = Headers(grid); if (headers.Length < 2) throw new Exception($"No headers: {where}");
+        double Light(int x, int y) { double Part(int offset) { double value = pixels[(y * width + x) * 4 + offset] / 255.0; return value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4); } return .0722 * Part(0) + .7152 * Part(1) + .2126 * Part(2); }
+        // How many of the pixel columns around an edge are lines: nearly half as high as the header and clearly different from it.
+        int Count(DataGridColumnHeader header, double edge, double contrast)
+        {
+            var box = Place(header); int top = (int)Math.Ceiling((box.Top + 2) * scale), bottom = (int)Math.Floor((box.Bottom - 3) * scale), count = 0; double back = Light((int)((box.Left + 6) * scale), (top + bottom) / 2);
+            for (int x = Math.Max(0, (int)Math.Floor((edge - 2.5) * scale)); x <= Math.Min(width - 1, (int)Math.Ceiling((edge + 2.5) * scale)); x++)
+            {
+                int run = 0, longest = 0; for (int y = top; y <= bottom; y++) { double light = Light(x, y), ratio = (Math.Max(light, back) + .05) / (Math.Min(light, back) + .05); run = pixels[(y * width + x) * 4 + 3] == 255 && ratio >= contrast ? run + 1 : 0; longest = Math.Max(longest, run); }
+                if (longest >= (bottom - top) * .4) count++;
+            }
+            return count;
+        }
+        var edges = headers.Select(header => (Header: header, Place(header).Left, Place(header).Right)).ToArray(); string seen = string.Join(" ", edges.Select(edge => Count(edge.Header, edge.Right, 3)));
+        Check(edges[..^1].All(edge => Count(edge.Header, edge.Right, 3) is 1 or 2), $"A thin line that can be seen is between all columns: {where} ({seen})");
+        Check(Count(edges[0].Header, edges[0].Left, 1.5) == 0 && Count(edges[^1].Header, edges[^1].Right, 1.5) == 0, $"There is none before the first and behind the last column: {where}");
+    }
+
     static string Columns(MainWindow window) { window.UpdateLayout(); return string.Join(", ", window.ResultsGrid.Columns.Select(column => $"{column.SortMemberPath} {column.ActualWidth:F0}")); }
     // A column that gets wider takes the room from its neighbours, so all widths have to come back as they were seen after the drag.
-    static async Task ColumnWidths()
+    static Task ColumnWidths() => KeepColumns(2400, 940, 0, "");
+    // A maximized window at 125% on a 1920x1080 screen with wide details. The columns are hardly wider than their minimum there.
+    static Task ColumnWidthsInUse() => KeepColumns(1536, 824, 400, ", 1536x824 with wide details");
+    static async Task KeepColumns(double windowWidth, double windowHeight, double details, string size)
     {
-        using var model = new WorkspaceViewModel(new Fake()); var window = await Open(model, 2400); var seen = new Dictionary<string, string>(); var missed = new List<string>(); model.ReviewMinimum = 0;
+        using var model = new WorkspaceViewModel(new Fake()); var window = await Open(model, windowWidth, windowHeight); if (details > 0) { await Drag(window.DetailSplitter, -details); Check(List(window) == 600 && Details(window) > 600, $"The list has as little room as it can get{size}"); } var seen = new Dictionary<string, string>(); var missed = new List<string>(); model.ReviewMinimum = 0;
         async Task Show(string list) { await window.NavigateAsync(Enum.Parse<WorkspaceView>(list.Split(' ')[0])); if (list.StartsWith("Review")) { await model.SetReviewCollectionAsync(list.EndsWith('1') ? 1 : 0); window.ConfigureColumns(); } await Idle(); window.UpdateLayout(); }
         void Same(string list, string when) { if (Columns(window) != seen[list]) missed.Add($"{list} {when}: {Columns(window)} instead of {seen[list]}"); }
         var drags = new (string List, string Column, double Distance)[] { ("Folders", "Size", 60), ("Folders", "Name", -150), ("Files", "Modified", 45), ("Files", "Size", -25), ("Review 0", "Name", 120), ("Review 0", "Size", 30), ("Review 1", "ReviewSignal", 0), ("Issues", "Path", 200) };
         foreach (var (list, column, distance) in drags)
         {
             await Show(list); if (window.ResultsGrid.Columns.All(one => one.SortMemberPath != column)) { seen[list] = Columns(window); continue; }
+            // A column gets what the columns on its right can give, and no column gets narrower than its minimum.
+            var all = window.ResultsGrid.Columns; var dragged = all.Single(one => one.SortMemberPath == column); double room = all.Where(one => one.DisplayIndex > dragged.DisplayIndex).Sum(one => one.ActualWidth - one.MinWidth), change = distance > 0 ? Math.Min(distance, room) : Math.Max(distance, dragged.MinWidth - dragged.ActualWidth), total = all.Sum(one => one.ActualWidth);
             string before = Columns(window); double width = Column(window, column); await DragColumn(window, column, distance); seen[list] = Columns(window); log.Add($"{list}, {column} {distance:+0;-0}: {before} -> {seen[list]}");
-            Check(Column(window, column) == width + distance, $"The edge of a header changes the width: {list}, {column}");
+            if (details == 0 && change != distance) throw new Exception($"No room in the wide window: {list}, {column}"); Check(details == 0 ? Column(window, column) == width + distance : Math.Abs(Column(window, column) - width - change) <= 1, $"The edge of a header changes the width: {list}, {column}{size}{(change == distance ? "" : $" ({change:+0;-0;0} of {distance:+0;-0})")}");
+            Check(Math.Abs(all.Sum(one => one.ActualWidth) - total) <= 1, $"The table keeps its width: {list}, {column}{size}");
         }
         foreach (string list in seen.Keys) { await Show(list); Same(list, "on coming back"); }
         await Show("Folders"); await model.SortAsync("Name"); await model.RemeasureAsync(); window.ConfigureColumns(); await Idle(); Same("Folders", "after measuring again");
         model.TechnicalColumns = true; window.ConfigureColumns(); await Idle(); window.UpdateLayout(); await DragColumn(window, "Streams", 25); double streams = Column(window, "Streams"); model.TechnicalColumns = false; window.ConfigureColumns(); await Idle();
         model.TechnicalColumns = true; window.ConfigureColumns(); await Idle(); window.UpdateLayout(); if (Column(window, "Streams") != streams) missed.Add($"Streams after it was hidden: {Column(window, "Streams")} instead of {streams}"); model.TechnicalColumns = false; window.ConfigureColumns(); await Idle(); seen["Folders"] = Columns(window);
-        window.Width = 1000; await Idle(); window.UpdateLayout(); await Show("Files"); await Show("Folders"); window.Width = 2400; await Idle(); Same("Folders", "after the window was narrow");
-        Check(missed.Count == 0, missed.Count == 0 ? "Every list keeps the widths that were seen after the last drag" : string.Join(" || ", missed)); window.Close();
+        window.Width = 1000; await Idle(); window.UpdateLayout(); await Show("Files"); await Show("Folders"); window.Width = windowWidth; await Idle(); Same("Folders", "after the window was narrow");
+        Check(missed.Count == 0, missed.Count == 0 ? "Every list keeps the widths that were seen after the last drag" + size : string.Join(" || ", missed)); window.Close();
     }
 
     // For this session only: the next window in the other language has them, the disk and the next start do not.

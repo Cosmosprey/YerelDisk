@@ -162,9 +162,22 @@
     <Setter Property="ScrollViewer.CanContentScroll" Value="True" /><Setter Property="ScrollViewer.IsDeferredScrollingEnabled" Value="True" />
     <Setter Property="RowBackground" Value="{DynamicResource Surface}" /><Setter Property="AlternatingRowBackground" Value="{DynamicResource Surface}" />
   </Style>
+  <!-- The edge between two columns, where they can be dragged. The theme draws a line there only for headers without colours of their own. -->
+  <Style x:Key="ColumnEdge" TargetType="Thumb"><Setter Property="Width" Value="8" /><Setter Property="Cursor" Value="SizeWE" /><Setter Property="Focusable" Value="False" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="Transparent" /></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="ColumnEdgeWithLine" TargetType="Thumb" BasedOn="{StaticResource ColumnEdge}">
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="Transparent"><Border BorderBrush="{DynamicResource Muted}" BorderThickness="1,0,0,0" Margin="0,9" SnapsToDevicePixels="True" UseLayoutRounding="True" /></Border></ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style TargetType="DataGridColumnHeader">
     <Setter Property="Background" Value="{DynamicResource Soft}" /><Setter Property="Foreground" Value="{DynamicResource Muted}" /><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Padding" Value="14,0" /><Setter Property="BorderBrush" Value="{DynamicResource Line}" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="HorizontalContentAlignment" Value="Left" />
+    <!-- The line belongs to the left grip: WPF hides that one in the first column and where the column before cannot be dragged, so no line is left over, and lying above the header it takes no room. The empty header behind the last column has a grip as well, but ignores the mouse. -->
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridColumnHeader"><Grid>
+      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" RecognizesAccessKey="True" /></Border>
+      <Thumb x:Name="PART_LeftHeaderGripper" HorizontalAlignment="Left" Style="{StaticResource ColumnEdgeWithLine}" />
+      <Thumb x:Name="PART_RightHeaderGripper" HorizontalAlignment="Right" Style="{StaticResource ColumnEdge}" />
+    </Grid><ControlTemplate.Triggers><Trigger Property="IsHitTestVisible" Value="False"><Setter TargetName="PART_LeftHeaderGripper" Property="Visibility" Value="Collapsed" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="DataGridCell"><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="14,0" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center" /></Border></ControlTemplate></Setter.Value></Setter>
