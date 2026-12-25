@@ -109,7 +109,8 @@ public partial class MainWindow : Window
             };
             ResultsGrid.Columns.Add(column);
         }
-        void Add(string title, string key, double width, bool fill = false)
+        // minimum: enough for the title in both languages, because the widths stay when the language changes.
+        void Add(string title, string key, double width, bool fill = false, double minimum = 70)
         {
             bool showTime = key == "Measurement" && Model.HasMixedMeasurements;
             IValueConverter converter = showTime ? new MeasurementCellConverter(Model) : new CellTextConverter();
@@ -121,20 +122,20 @@ public partial class MainWindow : Window
                 : new DataGridTextColumn { Binding = new Binding(".") { Converter = converter, ConverterParameter = key }, ElementStyle = textStyle };
             column.Header = key == "Count" ? L.C("Sayı sütunu", title) : L.T(title); column.SortMemberPath = key; // "Dosya" is a file name in the Files view but a file count here
             column.Width = fill ? new DataGridLength(1, DataGridLengthUnitType.Star) : new DataGridLength(width);
-            column.MinWidth = fill ? width : 70;
+            column.MinWidth = fill ? width : minimum;
             ResultsGrid.Columns.Add(column);
         }
         switch (Model.View)
         {
             case WorkspaceView.Folders:
-                Add("Klasör", "Name", 180, true); Add("Boyut", "Size", 130); Add("Ayrılan alan¹", "Allocated", 130); Add("Dosya", "Count", 95); Add("Uyarı", "Issues", 80);
-                Add("Ölçüm", "Measurement", 145);
-                if (Model.TechnicalColumns) { Add("Kendi ek akışları", "Streams", 140); Add("Tam konum", "Path", 350); }
+                Add("Klasör", "Name", 155, true); Add("Boyut", "Size", 130); Add("Ayrılan alan¹", "Allocated", 130, minimum: 113); Add("Dosya", "Count", 95); Add("Uyarı", "Issues", 80, minimum: 72);
+                Add("Ölçüm", "Measurement", 145, minimum: 97);
+                if (Model.TechnicalColumns) { Add("Kendi ek akışları", "Streams", 140, minimum: 125); Add("Tam konum", "Path", 350, minimum: 86); }
                 break;
             case WorkspaceView.Files:
-                Add("Dosya", "Name", 220, true); Add("Boyut", "Size", 125); Add("Ayrılan alan¹", "Allocated", 130); Add("Değiştirilme", "Modified", 145);
-                Add("Ölçüm", "Measurement", 145);
-                if (Model.TechnicalColumns) { Add("Ek akışlar", "Streams", 140); Add("Tam konum", "Path", 380); }
+                Add("Dosya", "Name", 220, true); Add("Boyut", "Size", 125); Add("Ayrılan alan¹", "Allocated", 130, minimum: 113); Add("Değiştirilme", "Modified", 145, minimum: 88);
+                Add("Ölçüm", "Measurement", 145, minimum: 97);
+                if (Model.TechnicalColumns) { Add("Ek akışlar", "Streams", 140, minimum: 96); Add("Tam konum", "Path", 380, minimum: 86); }
                 break;
             case WorkspaceView.Review:
                 if (Model.IsUnrecognized)
@@ -143,13 +144,13 @@ public partial class MainWindow : Window
                     AddReview("İlk kontrol", "Path", "UnrecognizedSignalTemplate", 250, 2);
                     ResultsGrid.Columns[^1].CanUserSort = false;
                     AddReview("Ölçüm", "Measurement", "ReviewMeasurementTemplate", 125);
-                    if (Model.TechnicalColumns) { Add("Dosya", "Count", 95); Add("Uyarı", "Issues", 80); Add("Tam konum", "Path", 380); }
+                    if (Model.TechnicalColumns) { Add("Dosya", "Count", 95); Add("Uyarı", "Issues", 80, minimum: 72); Add("Tam konum", "Path", 380, minimum: 86); }
                     break;
                 }
                 AddReview("Klasör / amaç", "Name", "ReviewNameTemplate", 160, 1); Add("Boyut¹", "Size", 95);
                 AddReview("Değerlendirme / ilk adım", "ReviewSignal", "ReviewSignalTemplate", 250, 2);
                 AddReview("Ölçüm", "Measurement", "ReviewMeasurementTemplate", 125);
-                if (Model.TechnicalColumns) { Add("Tür / karar koşulu", "Kind", 185); Add("Amaç dayanağı", "Evidence", 190); Add("Tam konum", "Path", 380); }
+                if (Model.TechnicalColumns) { Add("Tür / karar koşulu", "Kind", 185, minimum: 162); Add("Amaç dayanağı", "Evidence", 190, minimum: 130); Add("Tam konum", "Path", 380, minimum: 86); }
                 break;
             case WorkspaceView.Issues:
                 Add("Konum", "Path", 250); Add("Açıklama", "Reason", 260, true);

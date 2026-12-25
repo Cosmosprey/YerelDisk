@@ -135,6 +135,8 @@
   narrowest column, where it leaves the title alone. It stays when a folder is opened, searched or measured again.
 - In English two titles of columns were cut off in the smallest windows: *Latest measurement* in the scan comparison, which is
   *Latest* now, and *Count share* in File structure.
+- Titles such as *Allocated space¹* and *Warnings*, and *Ayrılan alan¹* in Turkish, were cut off in a narrow list. No column can be
+  narrower than its title in either language now; the first column gives the room, so that the list still fits.
 
 ## 1.31.0 — 2026-12-15
 

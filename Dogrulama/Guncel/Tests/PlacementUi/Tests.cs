@@ -228,33 +228,44 @@ internal static class PlacementUiTests
         window.SetTheme(false); await window.NavigateAsync(WorkspaceView.Files); await Idle(); window.UpdateLayout(); var last = Headers(window.ResultsGrid)[^1]; last.Column.Width = 80; foreach (var column in window.ResultsGrid.Columns) if (column.Width.IsStar) column.Width = 160;
         await Idle(); window.UpdateLayout(); Check(Bounds(last, window).Right < Bounds(window.ResultsGrid, window).Right - 40, "The columns end before the table does"); Lines(window.ResultsGrid, "a table with room behind the last column"); window.Close();
     }
-    // A title that is cut off cannot be read, and there is no hint for it. The tables of the other windows, both languages, the smallest size.
+    // A title that is cut off cannot be read, and there is no hint for it. All tables, both languages, the narrowest list and the smallest window.
     static async Task Titles()
     {
-        // The same font is a few percent wider on another version of Windows. Columns that follow the measured title need no spare room.
+        // The same font is a few percent wider on another version of Windows. 
         const double Spare = 1.05; var missed = new List<string>(); using var model = new WorkspaceViewModel(new Fake()) { ReviewMinimum = 0 }; var window = await Open(model, 1536, 824); var scan = model.Scan!;
-        void Look(DataGrid grid, string where, double spare)
+        void Look(DataGrid grid, string where)
         {
             grid.UpdateLayout(); var said = new List<string>();
             foreach (var header in Headers(grid))
             {
                 var title = Descendants<TextBlock>(header).Single(); title = new TextBlock { Text = title.Text, FontFamily = title.FontFamily, FontSize = title.FontSize, FontWeight = title.FontWeight }; title.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                double wants = title.DesiredSize.Width, room = header.ActualWidth - header.Padding.Left - header.Padding.Right; said.Add($"{title.Text} {wants:F0}/{room:F0}"); if (wants * spare > room + .5) missed.Add($"{where}: {title.Text} needs {wants * spare:F0} of {room:F0}");
+                double wants = title.DesiredSize.Width, room = header.ActualWidth - header.Padding.Left - header.Padding.Right; said.Add($"{title.Text} {wants:F0}/{room:F0}"); if (wants * Spare > room + .5) missed.Add($"{where}: {title.Text} needs {wants * Spare:F0} of {room:F0}");
             }
             log.Add($"{where}: {string.Join(", ", said)}; sütunlar {grid.Columns.Sum(column => column.ActualWidth):F0}, yer {Descendants<ScrollContentPresenter>(grid).First().ActualWidth:F0}");
         }
         foreach (string language in new[] { "tr", "en" })
         {
             if (language != L.Language) { window = window.SwitchLanguage(language)!; await Idle(); }
+            foreach (var (name, width, height, drag) in new[] { ("dar liste", 1536d, 824d, -500d), ("en küçük pencere", 940d, 680d, 0d), ("sürüklenmiş", 2200d, 900d, 0d) })
+            {
+                window.Width = width; window.Height = height; await Idle(); if (drag != 0) await Drag(window.DetailSplitter, drag);
+                foreach (var (view, collection) in new[] { (WorkspaceView.Folders, 0), (WorkspaceView.Files, 0), (WorkspaceView.Review, 0), (WorkspaceView.Review, 1), (WorkspaceView.Issues, 0) })
+                {
+                    await window.NavigateAsync(view); if (view == WorkspaceView.Review) await model.SetReviewCollectionAsync(collection); window.ConfigureColumns(); await Ready(model); window.UpdateLayout(); Look(window.ResultsGrid, $"{language}, {name}, {view} {collection}");
+                    if (view is WorkspaceView.Folders or WorkspaceView.Files && window.ResultsGrid.Columns.Sum(column => column.ActualWidth) > Descendants<ScrollContentPresenter>(window.ResultsGrid).First().ActualWidth + 1) missed.Add($"{language}, {name}, {view}: the columns are wider than the list");
+                    // As narrow as they can be dragged, with the technical columns as well. The wide window shows all of them at once.
+                    if (width < 2000) continue; model.TechnicalColumns = true; window.ConfigureColumns(); foreach (var column in window.ResultsGrid.Columns) column.Width = column.MinWidth; await Idle(); Look(window.ResultsGrid, $"{language}, {name}, {view} {collection}"); model.TechnicalColumns = false; window.ConfigureColumns();
+                }
+            }
             string earlier = Path.Combine(output, "titles.yereldisk"); FolderMeasurements.Capture(Small(1000), DateTimeOffset.Now.AddDays(-1)).Write(earlier, compressed: true);
             foreach (var create in new Func<Window>[] { () => new ComparisonWindow(Small(5000), DateTimeOffset.Now, ReferenceLibrary.Load(null)), () => new PopulationWindow(scan, scan.Root), () => new ProfilesWindow(new ScanProfiles(), model.Roots, model.Exclusions) })
             {
                 var other = create(); other.WindowStartupLocation = WindowStartupLocation.Manual; other.Left = -24000; other.Top = 0; other.ShowInTaskbar = false; other.ShowActivated = false; other.Width = other.MinWidth; other.Height = other.MinHeight; other.Show(); await Idle(); if (other is ComparisonWindow comparison) await comparison.OpenReferenceAsync(earlier); await Idle();
-                foreach (var tab in Descendants<TabControl>(other).ToArray()) for (int i = 0; i < tab.Items.Count; i++) { tab.SelectedIndex = i; await Idle(); foreach (var grid in Descendants<DataGrid>(tab)) Look(grid, $"{language}, {other.GetType().Name} {grid.Name}", Spare); }
-                foreach (var grid in Descendants<DataGrid>(other).Where(grid => Descendants<TabControl>(other).All(tab => !tab.IsAncestorOf(grid)))) Look(grid, $"{language}, {other.GetType().Name} {grid.Name}", Spare); other.Close();
+                foreach (var tab in Descendants<TabControl>(other).ToArray()) for (int i = 0; i < tab.Items.Count; i++) { tab.SelectedIndex = i; await Idle(); foreach (var grid in Descendants<DataGrid>(tab)) Look(grid, $"{language}, {other.GetType().Name} {grid.Name}"); }
+                foreach (var grid in Descendants<DataGrid>(other).Where(grid => Descendants<TabControl>(other).All(tab => !tab.IsAncestorOf(grid)))) Look(grid, $"{language}, {other.GetType().Name} {grid.Name}"); other.Close();
             }
         }
-        window.Close(); L.Use("tr"); Check(missed.Count == 0, missed.Count == 0 ? "No title of a column is cut off in the tables of the other windows, in both languages and at their smallest size" : string.Join(" | ", missed));
+        window.Close(); L.Use("tr"); Check(missed.Count == 0, missed.Count == 0 ? "No title of a column is cut off in any table, in both languages, in the narrowest list and in the smallest windows" : string.Join(" | ", missed));
     }
     static ScanResult Small(long size)
     {
