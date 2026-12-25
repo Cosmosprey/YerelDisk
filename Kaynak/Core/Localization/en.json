@@ -1065,6 +1065,7 @@
     "Sonunda nokta veya boşluk bulunan yol desteklenmiyor: ": "A path ending in a dot or a space is not supported: ",
     "Seçili kökün tamamı hariç tutulamaz; kökü listeden çıkarın: ": "The whole selected root cannot be excluded; remove the root from the list: ",
     "Hariç tutulacak yol seçili köklerden birinin altında olmalı: ": "The path to exclude must be under one of the selected roots: ",
+    "{0} tam bir yol değil. Sürücü harfinden sonra ters bölü yazın: {1}": "{0} is not a full path. Write a backslash after the drive letter: {1}",
     "Bir sürücü veya klasör seçin.": "Select a drive or a folder.",
     "Yalnızca yerel sürücüler destekleniyor. Ağ ve aygıt yolları kabul edilmez.": "Only local drives are supported. Network and device paths are not accepted.",
     "Geçersiz yol.": "Invalid path.",

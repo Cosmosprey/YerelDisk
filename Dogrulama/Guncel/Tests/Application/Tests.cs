@@ -20,6 +20,7 @@ internal static class ApplicationTests
         try
         {
             Boundaries();
+            DriveLetters(output);
             await Workflow();
             await UserFlow();
             await Lifetime();
@@ -208,6 +209,22 @@ internal static class ApplicationTests
             else { cell.Append(c); start = false; }
         }
         cells.Add(cell.ToString()); return cells;
+    }
+    // For Windows "C:" is the current folder of that drive, which is the folder of the application after a start from Explorer. No drive is
+    // opened here: only the text of the path is looked at.
+    static void DriveLetters(string output)
+    {
+        string before = Environment.CurrentDirectory, drive = Path.GetPathRoot(output)![..2]; Environment.CurrentDirectory = output;
+        try
+        {
+            foreach (string typed in new[] { drive, " " + drive + " ", "\"" + drive + "\"", drive + "\\", drive + "/" })
+                if (DiskScanner.NormalizeRootPath(typed) is var path && path != drive + "\\") throw new Exception($"{typed} means {path}");
+            Check(DiskScanner.NormalizeRootPath(drive.ToLowerInvariant()).Equals(drive + "\\", StringComparison.OrdinalIgnoreCase) && MultiScan.NormalizeRootPaths([drive, output]).SequenceEqual([drive + "\\"]), "A drive letter alone is the whole drive, wherever the application was started");
+            string message = ""; try { DiskScanner.NormalizeRootPath(drive + "folder"); } catch (ArgumentException ex) { message = ex.Message; }
+            Check(message.Contains(drive + "folder") && message.Contains(drive + "\\folder"), "A folder behind a drive letter without a backslash is refused with the right spelling");
+            Check(DiskScanner.NormalizeRootPath(output) == output, "A full path stays as it is");
+        }
+        finally { Environment.CurrentDirectory = before; }
     }
     static async Task Separators(string output)
     {

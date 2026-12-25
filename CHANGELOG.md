@@ -111,6 +111,8 @@
 - Search finds names with `i`, `I`, `ı` and `İ` in both interface languages. In the Turkish interface `intel`
   did not find `Intel`; in the English interface `istanbul` did not find `İstanbul`. Sorting still follows
   the interface language.
+- `C:` without a backslash meant the current folder of that drive, which is the folder of the application after a start from
+  Explorer. A drive letter alone is now the whole drive, and `C:folder` is refused with the right spelling.
 
 ## 1.31.0 — 2026-12-15
 

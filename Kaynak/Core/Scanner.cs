@@ -114,7 +114,14 @@ internal static class DiskScanner
     internal static string NormalizeRootPath(string input)
     {
         if (string.IsNullOrWhiteSpace(input)) throw new ArgumentException(L.T("Bir sürücü veya klasör seçin."));
-        string path = System.IO.Path.GetFullPath(input.Trim().Trim('"'));
+        string typed = input.Trim().Trim('"');
+        // For Windows "C:" and "C:folder" start at the current folder of that drive, which nobody who types them has in mind.
+        if (typed.Length >= 2 && typed[1] == ':' && char.IsAsciiLetter(typed[0]) && (typed.Length == 2 || typed[2] is not ('\\' or '/')))
+        {
+            if (typed.Length > 2) throw new ArgumentException(L.F("{0} tam bir yol değil. Sürücü harfinden sonra ters bölü yazın: {1}", typed, typed.Insert(2, "\\")));
+            typed += "\\";
+        }
+        string path = System.IO.Path.GetFullPath(typed);
         if (path.StartsWith(@"\\", StringComparison.Ordinal))
             throw new ArgumentException(L.T("Yalnızca yerel sürücüler destekleniyor. Ağ ve aygıt yolları kabul edilmez."));
         string root = System.IO.Path.GetPathRoot(path) ?? throw new ArgumentException(L.T("Geçersiz yol."));
