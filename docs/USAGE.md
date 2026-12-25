@@ -33,7 +33,7 @@ usually a comma on an English one. The language of the application does not chan
 A program that expects another one can be told so when it imports the file.
 
 A cell never starts with `=`, `+`, `-` or `@`, and neither does the text right after a
-`;` or `,` inside it: an apostrophe is put in front, so that a spreadsheet does not
+`;`, `,` or `"` inside it: an apostrophe is put in front, so that a spreadsheet does not
 calculate a file name. A file that is really called `a,=1.txt` therefore appears as
 `a,'=1.txt` in the report, also in its path. Such names are rare; names with a space
 after the comma, like `Report, -draft.txt`, are not changed. Remove the apostrophe

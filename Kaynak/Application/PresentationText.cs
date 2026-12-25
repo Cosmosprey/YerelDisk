@@ -49,14 +49,15 @@ internal static class PresentationText
     }));
 
     // Quotes keep a cell together only for a reader with the same separator. For any other one the name "a;=1+1;b.txt" falls into three
-    // cells and the middle one is a formula, so the sign after a possible separator gets the apostrophe as well. A space in between is
-    // enough for Excel to read text, and names like "Report, -draft.txt" are common, so these stay as they are.
+    // cells and the middle one is a formula, so the sign after a possible separator gets the apostrophe as well. So does the one after a
+    // quotation mark: the two marks that stand for it are an empty text in quotes for that reader, and Excel calculates what follows. A
+    // space in between is enough for Excel to read text, and names like "Report, -draft.txt" are common, so these stay as they are.
     static string InsideCell(string cell, char separator)
     {
         System.Text.StringBuilder? changed = null; int copied = 0;
         for (int i = 1; i < cell.Length; i++)
         {
-            if (cell[i] is not ('=' or '+' or '-' or '@') || !(cell[i - 1] is ';' or ',' or '\t' or '\r' or '\n' || cell[i - 1] == separator)) continue;
+            if (cell[i] is not ('=' or '+' or '-' or '@') || !(cell[i - 1] is ';' or ',' or '"' or '\t' or '\r' or '\n' || cell[i - 1] == separator)) continue;
             (changed ??= new(cell.Length + 4)).Append(cell, copied, i - copied).Append('\''); copied = i;
         }
         return changed == null ? cell : changed.Append(cell, copied, cell.Length - copied).ToString();

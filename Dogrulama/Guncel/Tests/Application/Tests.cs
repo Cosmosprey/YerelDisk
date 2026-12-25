@@ -235,6 +235,18 @@ internal static class ApplicationTests
         finally { L.Use("tr"); }
         Check(ListSeparator.Choose(",") == ',' && ListSeparator.Choose(";") == ';' && ListSeparator.Choose("|") == '|' && ListSeparator.Choose("\t") == '\t', "Any usual separator is taken over");
         Check(new[] { null, "", ", ", "||", "\"", "=", "-", "a", "1", " ", "\n" }.All(odd => ListSeparator.Choose(odd) == ';'), "A setting that cannot separate cells is replaced by a semicolon");
+        // A quotation mark cannot be part of a file name, but of an application record, a search or a message. For the other separator the two
+        // marks that stand for it are an empty text in quotes, and what follows is calculated.
+        static string? Formula(string line) => new[] { ';', ',', '\t' }.SelectMany(read => Cells(line, read)).FirstOrDefault(cell => cell.Length > 1 && "=+-@".Contains(cell[0]));
+        foreach (char written in new[] { ';', ',' })
+        {
+            foreach (string cell in new[] { "a,\"=1+1,b", "a;\"=1+1;b", "a,\"\"=1+1,b", "a;\"-1+1\";b", "\"=1+1" })
+                if (Formula(PresentationText.Csv(written, ["ad", cell, "son"])) is { } formula) throw new Exception($"The cell {cell}, written with {written}, turns into the formula {formula}");
+            var random = new Random(20261225); const string signs = ";,\t\"\"'=+-@ a1\n";
+            string Cell() { var text = new char[random.Next(12)]; for (int i = 0; i < text.Length; i++) text[i] = signs[random.Next(signs.Length)]; return new(text); }
+            for (int i = 0; i < 200_000; i++) { string[] cells = [Cell(), Cell(), Cell()]; string line = PresentationText.Csv(written, cells); if (Formula(line) is { } formula) throw new Exception($"Line {i}, written with {written}, contains the formula {formula}: {line}"); }
+            Check(true, "No quotation mark and none of 200,000 random lines lets a formula through, written with " + written);
+        }
         foreach (char separator in new[] { '|', '#' }) Check(!Cells(PresentationText.Csv(separator, ["x", $"a{separator}=1+1{separator}b"]), separator).Any(cell => cell.StartsWith('=')) && PresentationText.Csv(separator, [$"a{separator}=1"]).Contains($"{separator}'="), "The mark also follows an unusual separator " + separator);
     }
     static async Task Native(string output)
