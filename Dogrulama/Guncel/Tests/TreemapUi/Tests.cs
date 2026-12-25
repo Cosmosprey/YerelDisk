@@ -3,6 +3,8 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -110,6 +112,8 @@ internal static class TreemapUiTests
         Check(ReferenceEquals(firstBorderBefore, window.TreemapChart.MapCanvas.Children.OfType<Border>().First()),
             "No-op UpdateModel preserves existing tile Border controls without tearing down focus");
 
+        await ScreenReader(model, window, fake);
+
         // TR -> EN -> TR language switch while in Treemap mode (NO manual RefreshAsync needed!)
         Check(model.LogicalSize.Contains(','), "Turkish metric size uses comma decimal separator before switch");
         var english = window.SwitchLanguage("en")!;
@@ -121,6 +125,8 @@ internal static class TreemapUiTests
             "English mode translates Treemap button, header, caption, notice and tile tooltips immediately on switch");
         Check(model.LogicalSize.Contains('.') && model.Summary != null && model.Summary.Heading.StartsWith("Scan summary", StringComparison.Ordinal),
             "Language switch immediately rebuilds live Summary and metric number formatting in English");
+
+        Check(Tiles(english).Select(tile => tile.GetName()).Contains("Old · 1.95 KiB · latest measurement · 20.0%"), "A screen reader hears the tiles in English after the switch");
 
         var back = english.SwitchLanguage("tr")!;
         await Idle(); back.UpdateLayout();
@@ -136,6 +142,37 @@ internal static class TreemapUiTests
         PresentationTraceSources.DataBindingSource.Flush();
         Check(errors.ToString().Length == 0, "No WPF binding errors across Treemap themes, sizes, navigation and language switches");
         back.Close();
+    }
+
+    // The tiles as Windows finds them from the window. A name on an element that Windows does not see helps nobody.
+    static List<AutomationPeer> Tiles(Window window)
+    {
+        var found = new List<AutomationPeer>(); window.UpdateLayout(); Walk(UIElementAutomationPeer.CreatePeerForElement(window)); return found;
+        void Walk(AutomationPeer peer)
+        {
+            if (peer is UIElementAutomationPeer { Owner: FrameworkElement { Tag: TreemapTile } }) found.Add(peer);
+            peer.ResetChildrenCache(); foreach (var child in peer.GetChildren() ?? []) Walk(child);
+        }
+    }
+    static async Task ScreenReader(WorkspaceViewModel model, MainWindow window, FakeService fake)
+    {
+        model.SelectedRow = null; await Idle(); var tiles = Tiles(window); log.AddRange(tiles.Select(tile => $"{tile.GetAutomationControlType()}: {tile.GetName()}"));
+        Check(tiles.Take(3).Select(tile => tile.GetName()).SequenceEqual(["Apps · 5,86 KiB · %60,0", "Old · 1,95 KiB · son ölçüm · %20,0", "Media · 1,46 KiB · %15,0"]), "A screen reader reaches the folder tiles and hears name, size with the doubt about it, and share");
+        Check(tiles.Count == 4 && tiles[3].GetName().StartsWith("Bu klasördeki dosyalar") && tiles[3].GetPattern(PatternInterface.SelectionItem) == null, "The tile for the files of the folder is told as well, but not as something to select");
+        Check(tiles.All(tile => tile.GetChildren() is null or []), "The texts inside a tile are not told a second time");
+        AutomationPeer Map() => tiles[0].GetParent(); ISelectionItemProvider Item(int index) => (ISelectionItemProvider)tiles[index].GetPattern(PatternInterface.SelectionItem); bool[] Selected() => [.. Enumerable.Range(0, 3).Select(index => Item(index).IsSelected)];
+        Check(Map().GetAutomationControlType() == AutomationControlType.List && Map().GetName() == "Klasörlerin kutu haritası" && Map().GetPattern(PatternInterface.Selection) is ISelectionProvider { CanSelectMultiple: false } map && map.GetSelection().Length == 0, "The map is a list with a name and no selection yet");
+        Border Element(int index) => (Border)((UIElementAutomationPeer)tiles[index]).Owner;
+        async Task Press(int index, Key key) { Element(index).RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, Environment.TickCount, key) { RoutedEvent = UIElement.PreviewKeyDownEvent }); await Idle(); }
+        Keyboard.Focus(Element(1)); await Idle(); Check(!Selected().Any(selected => selected) && tiles[1].IsKeyboardFocusable() && !tiles[3].IsKeyboardFocusable(), "Focusing a tile does not select it");
+        await Press(2, Key.Space); Check(Selected().SequenceEqual([false, false, true]) && ((ISelectionProvider)Map().GetPattern(PatternInterface.Selection)).GetSelection().Length == 1, "Space selects a tile, and that is told");
+        window.SetTheme(true); await Idle(); tiles = Tiles(window); Check(Selected().SequenceEqual([false, false, true]), "Tiles that are drawn again keep it"); window.SetTheme(false); await Idle(); tiles = Tiles(window);
+        Item(1).Select(); await Idle(); Check(ReferenceEquals(model.SelectedRow, fake.Previous) && Selected().SequenceEqual([false, true, false]) && Element(1).BorderThickness.Left == 2, "Selecting from the screen reader does the same as Space");
+        Check(tiles[1].GetPattern(PatternInterface.Invoke) == null, "A folder that cannot be opened does not offer it");
+        ((IInvokeProvider)tiles[0].GetPattern(PatternInterface.Invoke)).Invoke();
+        for (int i = 0; i < 40 && (model.FolderPath != fake.Apps.Path || model.IsRefreshing); i++) { await Task.Delay(25); await Idle(); }
+        Check(model.FolderPath == fake.Apps.Path && model.IsTreemap && Tiles(window)[0].GetName().StartsWith("Nested · "), "Opening from the screen reader does the same as Enter");
+        await model.GoUpAsync(); await Idle();
     }
 
     static IEnumerable<string> CollectTexts(DependencyObject root)

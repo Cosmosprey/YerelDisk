@@ -121,8 +121,12 @@ public partial class TreemapView : UserControl
             double h = Math.Max(1, rect.Height - gap * 2);
             bool isSelected = tile.Segment.Folder != null && ReferenceEquals(tile.Segment.Folder, selectedRow);
 
-            var border = new Border
+            var segment = tile.Segment;
+            var border = new TreemapTileElement
             {
+                Select = segment.HasFolder ? () => SelectionRequested?.Invoke(segment) : null,
+                Open = segment.HasFolder && segment.CanEnter ? () => NavigationRequested?.Invoke(segment) : null,
+                IsSelected = isSelected,
                 Width = w,
                 Height = h,
                 CornerRadius = new CornerRadius(w >= 14 && h >= 14 ? 5 : 2),
@@ -136,7 +140,7 @@ public partial class TreemapView : UserControl
                 Focusable = tile.Segment.HasFolder,
                 Cursor = tile.Segment.HasFolder ? Cursors.Hand : Cursors.Arrow
             };
-            AutomationProperties.SetName(border, tile.Segment.Title + " · " + tile.Segment.SizeLabel + " · " + tile.Segment.ShareLabel);
+            AutomationProperties.SetName(border, SpokenText.Tile(segment));
 
             if (w >= 72 && h >= 42)
             {
@@ -174,9 +178,8 @@ public partial class TreemapView : UserControl
                 };
             }
 
-            if (tile.Segment.HasFolder)
+            if (segment.HasFolder)
             {
-                var segment = tile.Segment;
                 border.MouseLeftButtonDown += (_, args) =>
                 {
                     border.Focus();
@@ -209,10 +212,10 @@ public partial class TreemapView : UserControl
     void RefreshSelectionBorders()
     {
         var accent = TryFindResource("Accent") as Brush ?? Brushes.RoyalBlue;
-        foreach (var child in MapCanvas.Children.OfType<Border>())
+        foreach (var child in MapCanvas.Children.OfType<TreemapTileElement>())
         {
             if (child.Tag is not TreemapTile tile) continue;
-            bool isSelected = tile.Segment.Folder != null && ReferenceEquals(tile.Segment.Folder, selectedRow);
+            bool isSelected = child.IsSelected = tile.Segment.Folder != null && ReferenceEquals(tile.Segment.Folder, selectedRow);
             child.BorderBrush = isSelected ? accent : BorderFor(tile.ColorIndex);
             child.BorderThickness = new Thickness(isSelected ? 2 : 1);
         }

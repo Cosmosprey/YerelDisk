@@ -83,6 +83,8 @@
   nothing on a folder without subfolders. Opening a folder focuses its first row; going up selects and focuses the folder that
   was left. The buttons of the window no longer lose the focus after they were used.
 - **Treemap by keyboard:** Space selects the focused tile, and entering a folder or going up keeps the focus in the map.
+- **Treemap with a screen reader:** the tiles had names, but Windows was never told about them. The map is now a list, and every
+  tile an entry with its folder, size, share and whether it is selected. It can also be selected and opened from there.
 - File structure, Scan comparison and Recent references are fitted to the work area like the other windows; the Close button
   of File structure lay behind the taskbar at 150%.
 - The result cards, summary, distribution and treemap follow a TR / EN switch at once. The cards kept the number
