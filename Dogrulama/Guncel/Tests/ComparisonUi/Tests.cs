@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -154,13 +155,14 @@ internal static class Tests
                 await pending;
                 dialog.Close();
                 await InspectionChecks(main, model, fake, filename, output);
-                await Run(main, output, EnterOpensTheFocusedRow, EnterOnALeaf, UpReturnsToTheRow, ButtonsKeepTheFocus, FocusElsewhere);
+                await Run(main, output, EnterOpensTheFocusedRow, EnterOnALeaf, UpReturnsToTheRow, ButtonsKeepTheFocus, FocusElsewhere,
+                    GroupsAreAnnounced, OnlyGroups, OpeningAGroup, ReturningToAGroup, InspectingAGroup, GroupsAreSpoken, SmallWindow);
                 fake.Outcome.Scan.Cancelled = true;
                 await model.ScanAsync();
                 Check(!main.ComparisonButton.IsEnabled, "Cancelled scan disables entry again");
                 PresentationTraceSources.DataBindingSource.Flush();
                 Check(errors.ToString().Length == 0, "No WPF binding errors");
-                log.Add($"ALL CHECKS PASSED ({log.Count})");
+                log.Add($"ALL CHECKS PASSED ({log.Count(line => line.StartsWith("PASS "))})");
                 app.Shutdown(0);
             }
             catch (Exception ex) { log.Add("FAIL " + ex); app.Shutdown(1); }
@@ -347,6 +349,152 @@ internal static class Tests
         Check(v.CloseButton.IsKeyboardFocused, "Focus that moved elsewhere while the folder opened stays there");
     }
 
+    // The user has to notice the groups without looking at the buttons, so the first sentence names them.
+    static async Task GroupsAreAnnounced(View v)
+    {
+        await v.Open(Disk((@"ada\Documents", 7)), Disk((@"ada\Documents", 9), (@"ada\.ollama", 50), (@"ada\Oyunlar", 10), (@"ada\Yeni", 1)));
+        Check(v.Window.Feedback.Text.StartsWith("3 yeni görülen büyük klasör var (toplam 61,00 GiB, en büyüğü .ollama 50,00 GiB); önceki yoklukları doğrulanamadı. En büyük 1 doğrulanmış fark"),
+            "The result starts with the number, the total and the largest of the newly seen folders");
+        Check(v.Window.Location.Text == Largest && v.Rows.SequenceEqual([Root + @"\ada\Documents"]), "The list still shows only verified differences");
+        Check(v.Window.NewlySeenButton is { IsVisible: true, Content: "Yeni görülenler (3)" } && !v.Window.NoLongerSeenButton.IsVisible && !v.Window.BackButton.IsVisible, "Only a group with folders has a button");
+        await v.Open(Disk((@"ada\EskiYedek", 20)), Disk());
+        Check(v.Window.Feedback.Text.StartsWith("1 artık görülmeyen büyük klasör var (EskiYedek, 20,00 GiB); şimdiki yokluğu doğrulanamadı.")
+            && v.Window.NoLongerSeenButton is { IsVisible: true, Content: "Artık görülmeyenler (1)" } && !v.Window.NewlySeenButton.IsVisible, "A single folder that is no longer seen is named with its size");
+        await v.Open(Disk((@"ada\EskiYedek", 20)), Disk((@"ada\.ollama", 50), (@"ada\Oyunlar", 10)));
+        Check(v.Window.Feedback.Text.StartsWith("2 yeni görülen (toplam 60,00 GiB, en büyüğü .ollama 50,00 GiB) ve 1 artık görülmeyen (toplam 20,00 GiB, en büyüğü EskiYedek 20,00 GiB) büyük klasör var; yoklukları doğrulanamadı."),
+            "One sentence names both groups");
+        await v.Open(Tree(1), Tree(5));
+        Check(v.Window.Feedback.Text.StartsWith("En büyük 100 doğrulanmış fark") && !v.Window.NewlySeenButton.IsVisible && !v.Window.NoLongerSeenButton.IsVisible, "Without such folders nothing changes");
+    }
+
+    static async Task OnlyGroups(View v)
+    {
+        await v.Open(Disk(), Disk((@"ada\.ollama", 50)));
+        Check(v.Rows.Length == 0 && v.Window.Feedback.Text.StartsWith("1 yeni görülen büyük klasör var (.ollama, 50,00 GiB); önceki yokluğu doğrulanamadı. Karşılaştırılabilen öbür klasörlerde boyut farkı bulunmadı."),
+            "An empty list of differences does not hide the newly seen folder");
+        await v.Open(Disk((@"ada\.ollama", 50)), Disk());
+        Check(v.Rows.Length == 0 && v.Window.Feedback.Text.StartsWith("1 artık görülmeyen büyük klasör var") && !v.Window.Feedback.Text.Contains("Karşılaştırılabilen klasörlerde"),
+            "Nor does it hide the folder that is no longer seen");
+    }
+
+    static async Task OpeningAGroup(View v)
+    {
+        await v.Open(Disk((@"ada\EskiYedek", 20)), Disk([.. Enumerable.Range(0, 25).Select(i => ($@"ada\yeni-{i:00}", 30 - i))]));
+        await v.Click(v.Window.NewlySeenButton, "Yeni görülen büyük klasörler");
+        Check(v.Rows.Length == 20 && v.Rows[0] == Root + @"\ada\yeni-00" && v.Window.NewlySeenButton.IsKeyboardFocused, "The button lists the 20 largest folders of its group and keeps the focus");
+        Check(v.Window.Feedback.Text.Contains("En az 100 MiB.") && v.Window.Feedback.Text.Contains("önceki yoklukları doğrulanamadı")
+            && v.Window.Feedback.Text.EndsWith("En büyük 20 klasör listede; kalan 5 klasör toplam 40,00 GiB."), "The explanation names the smallest size, the missing proof and what is not listed");
+        var row = v.Row(v.Rows[0]);
+        Check(row is { BeforeText: "Görülmedi", AfterText: "30,00 GiB", DifferenceText: "Yokluğu doğrulanamadı" }, "A row shows no difference");
+        await v.Click(v.Window.NoLongerSeenButton, "Artık görülmeyen büyük klasörler");
+        Check(v.Rows.SequenceEqual([Root + @"\ada\EskiYedek"]) && v.Row(v.Rows[0]) is { BeforeText: "20,00 GiB", AfterText: "Görülmedi" }
+            && v.Window.Feedback.Text.Contains("En az 100 MiB.") && v.Window.Feedback.Text.EndsWith("şimdiki yoklukları doğrulanamadı."), "The other group is a list of its own");
+        await v.Click(v.LargestButton, Largest);
+        Check(v.Window.Feedback.Text.StartsWith("25 yeni görülen (toplam ") && v.Window.NewlySeenButton.IsVisible, "The largest differences are one step away and name the groups again");
+    }
+
+    static async Task ReturningToAGroup(View v)
+    {
+        await v.Open(Disk(), Disk((@"ada\.ollama", 50), (@"ada\.ollama\models", 45), (@"ada\.ollama\models\blobs", 44), (@"ada\Oyunlar", 60), (@"ada\Oyunlar\A", 30)));
+        const string title = "Yeni görülen büyük klasörler";
+        await v.Click(v.Window.NewlySeenButton, title);
+        await v.FocusRow(Root + @"\ada\.ollama", select: true);
+        await v.Press(Key.Enter, Root + @"\ada\.ollama");
+        Check(v.Window.BackButton is { IsVisible: true, Content: "Yeni görülenlere dön" } && !v.Window.NewlySeenButton.IsVisible, "A folder that was opened from a group offers the way back to it");
+        await v.FocusRow(Root + @"\ada\.ollama\models", select: true);
+        await v.Press(Key.Enter, Root + @"\ada\.ollama\models");
+        await v.Click(v.Window.BackButton, title);
+        Check(v.Selected == Root + @"\ada\.ollama" && v.Focused == Root + @"\ada\.ollama", "One step leads back from any depth; the opened row is selected and has the focus");
+        Check(!v.Window.BackButton.IsVisible && v.Window.NewlySeenButton.IsVisible && v.Window.Feedback.Text.Contains("En az 100 MiB."), "The group looks as it did before");
+        await v.Press(Key.Up); Check(v.Selected == Root + @"\ada\Oyunlar", "Arrow keys continue from the row");
+        await v.Press(Key.Enter, Root + @"\ada\Oyunlar");
+        await v.Click(v.Window.UpButton, Root + @"\ada");
+        await v.Click(v.Window.BackButton, title);
+        Check(v.Selected == Root + @"\ada\Oyunlar", "The way back also works above the opened folder");
+        await v.Enter(Root);
+        Check(!v.Window.BackButton.IsVisible, "A folder that was opened from the roots offers no way back to a group");
+    }
+
+    static async Task InspectingAGroup(View v)
+    {
+        await v.Open(Disk((@"ada\EskiYedek", 20)), Disk((@"ada\.ollama", 50)));
+        await v.Click(v.Window.NoLongerSeenButton, "Artık görülmeyen büyük klasörler");
+        v.Select(v.Rows[0]);
+        Check(!v.Window.InspectButton.IsEnabled && v.Window.InspectionHint.Text.StartsWith("Klasör son ölçümde görülmedi"), "A folder that is no longer seen cannot be opened in the main list");
+        await v.Click(v.Window.NewlySeenButton, "Yeni görülen büyük klasörler");
+        v.Select(v.Rows[0]);
+        Check(v.Window.InspectButton.IsEnabled, "A newly seen folder can");
+        v.Window.InspectButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Check(v.Window.InspectionPath == Root + @"\ada\.ollama", "Inspecting it returns its path");
+    }
+
+    // What a screen reader gets from the controls that have the focus.
+    static async Task GroupsAreSpoken(View v)
+    {
+        await v.Open(Disk(), Disk((@"ada\.ollama", 50), (@"ada\Oyunlar", 10)));
+        Check(Spoken(v.Window.NewlySeenButton) == "Yeni görülen büyük klasörler: 2 klasör, toplam 60,00 GiB" && Spoken(v.Grid) == "Klasör boyutu farkları", "The button says what it opens");
+        await v.Click(v.Window.NewlySeenButton, "Yeni görülen büyük klasörler");
+        Check(Spoken(v.Grid) == "Yeni görülen büyük klasörler", "The list has the name of the group");
+        await v.FocusRow(Root + @"\ada\.ollama", select: true);
+        string expected = Root + @"\ada\.ollama. Önceki: Görülmedi. Son ölçüm: 50,00 GiB. Fark: Yokluğu doğrulanamadı";
+        var cells = v.Cells(Root + @"\ada\.ollama");
+        log.Add("Okunan hücreler: " + string.Join(" | ", cells.Select(Spoken)));
+        Check(Spoken((UIElement)Keyboard.FocusedElement) == expected && Spoken(v.Container(Root + @"\ada\.ollama")) == expected, "The focused cell and its row say the path, both sizes and the missing proof");
+        Check(cells.Skip(1).Select(Spoken).SequenceEqual(["Görülmedi", "50,00 GiB", "Yokluğu doğrulanamadı"]), "The other cells say their own text");
+        await v.Click(v.LargestButton, Largest);
+        Check(Spoken(v.Grid) == "Klasör boyutu farkları", "The list of differences has its own name again");
+    }
+    static string Spoken(UIElement element) => UIElementAutomationPeer.CreatePeerForElement(element).GetName();
+
+    // The smallest window, in both languages, with long names and sizes. A screen of 1920x1080 at 175% has room for exactly this height.
+    static async Task SmallWindow(View v)
+    {
+        (string, int)[] seen = [.. Enumerable.Range(0, 37).Select(i => ($@"ada\{i:00}-PROGRAM VERİLERİ YEDEĞİ", 990 - i))];
+        (string, int)[] gone = [.. Enumerable.Range(0, 28).Select(i => ($@"ada\Microsoft.WindowsStore_{i:00}_8wekyb3d8bbwe", 890 - i))];
+        try
+        {
+            foreach (string language in new[] { "tr", "en" })
+            {
+                L.Use(language);
+                foreach (var (name, before, after) in new[] { ("seen", Disk(), Disk(seen)), ("gone", Disk(gone), Disk()), ("both", Disk(gone), Disk(seen)) })
+                {
+                    // A reference without a disk identity adds a warning, which takes one more line in English.
+                    await v.Open(before with { RootVolumes = [] }, after, 670, 540);
+                    var comparison = new FolderComparison(before, after);
+                    string sentence = ComparisonText.Groups(comparison.NewlySeen, comparison.NoLongerSeen);
+                    v.Screenshot($"{language}-{name}");
+                    Check(v.Window.Feedback.Text.StartsWith(sentence) && sentence.Length > 0 && v.Fits(sentence), $"The sentence about the groups is not cut off ({language}, {name})");
+                    Check(v.Fits(), $"Buttons, list and location fit into the smallest window ({language}, {name})");
+                    foreach (var (button, title) in new[] { (v.Window.NewlySeenButton, comparison.NewlySeen), (v.Window.NoLongerSeenButton, comparison.NoLongerSeen) })
+                    {
+                        if (!button.IsVisible) continue;
+                        await v.Click(button, ComparisonText.Title(title));
+                        Check(v.Fits(v.Window.Feedback.Text) && v.Fits(), $"The explanation of a group fits as well ({language}, {name}, {(title.InLatest ? "new" : "gone")})");
+                        v.Screenshot($"{language}-{name}-{(title.InLatest ? "new" : "gone")}-list");
+                        v.Select(v.Rows[0]);
+                        await v.Click(v.Window.EnterButton, v.Rows[0]);
+                        Check(v.Fits() && v.Window.BackButton.IsVisible, $"So does the way back ({language}, {name}, {(title.InLatest ? "new" : "gone")})");
+                        await v.Click(v.Window.BackButton, ComparisonText.Title(title));
+                    }
+                }
+            }
+        }
+        finally { L.Use("tr"); }
+    }
+
+    const string Largest = "Tüm seçili alanlardaki en büyük farklar";
+
+    // A disk that is read only in part, as every system drive is. Sizes in GiB; each folder has a small subfolder.
+    static FolderMeasurements Disk(params (string Path, int Size)[] folders)
+    {
+        const long unit = 1L << 30;
+        var all = new List<FolderMeasurement> { new(Root, unit, false), new(Root + @"\ada", unit, false), new(Root + @"\tam", 1, true) };
+        foreach (var (path, size) in folders)
+            all.AddRange([new($@"{Root}\{path}", size * unit, true), new($@"{Root}\{path}\alt", unit / 2, true)]);
+        return new(FolderMeasurements.CurrentFormat, DateTimeOffset.UtcNow, [Root], [], all.ToArray(), [new(Root, Volume)]);
+    }
+    static readonly Guid Volume = new("CA2850BD-9DD1-484C-B6C3-E4BF7DC94BE0");
+
     // 40 folders in order of their growth. Each has the subfolders a (with one of its own) and b; k-05 has none.
     static FolderMeasurements Tree(int factor)
     {
@@ -379,14 +527,66 @@ internal static class Tests
         internal string? Focused => Keyboard.FocusedElement is DependencyObject focus && Grid.IsKeyboardFocusWithin
             && ItemsControl.ContainerFromElement(Grid, focus) is DataGridRow { Item: FolderChange row } ? row.Path : null;
 
-        internal async Task Open(FolderMeasurements reference, FolderMeasurements current)
+        internal string[] Rows => Grid.Items.OfType<FolderChange>().Select(row => row.Path).ToArray();
+        internal DataGridRow Container(string path) => (DataGridRow)Grid.ItemContainerGenerator.ContainerFromItem(Row(path));
+        internal DataGridCell[] Cells(string path) => Descendants<DataGridCell>(Container(path)).ToArray();
+
+        // Text that comes later cannot move the words before it, so the beginning of the message is measured alone.
+        internal bool Fits(string beginning)
         {
+            var feedback = Window.Feedback;
+            var alone = new TextBlock { Text = beginning, TextWrapping = TextWrapping.Wrap, FontFamily = feedback.FontFamily, FontSize = feedback.FontSize };
+            alone.Measure(new Size(feedback.ActualWidth, double.PositiveInfinity));
+            double visible = Math.Min(feedback.ActualHeight, feedback.MaxHeight);
+            log.Add($"{alone.DesiredSize.Height:N1} / {visible:N1} px: {beginning}");
+            return alone.DesiredSize.Height <= visible + 0.5;
+        }
+
+        internal bool Fits()
+        {
+            Window.UpdateLayout();
+            var content = (FrameworkElement)Window.Content;
+            var buttons = Descendants<Button>(content).Where(button => button.IsVisible).Select(button => button.TransformToAncestor(content).TransformBounds(new Rect(button.RenderSize))).ToArray();
+            bool inside = buttons.All(area => area.Left >= 0 && area.Right <= content.ActualWidth + 0.5 && area.Bottom <= content.ActualHeight + 0.5);
+            bool apart = !buttons.SelectMany((a, i) => buttons.Skip(i + 1).Select(b => Rect.Intersect(a, b))).Any(common => !common.IsEmpty && common.Width > 0.5 && common.Height > 0.5);
+            double wanted = Text(Window.Location.Text, Window.Location);
+            bool cells = Rows.Length == 0 || Cells(Rows[0]).Skip(1).Select(cell => Descendants<TextBlock>(cell).Single()).All(text => Text(text.Text, text) <= text.ActualWidth + 0.5);
+            double rows = (Grid.ActualHeight - Grid.ColumnHeaderHeight) / Grid.RowHeight;
+            log.Add($"{Window.ActualWidth:N0}x{Window.ActualHeight:N0}: {rows:N1} satır, konum {Window.Location.ActualWidth:N0} / {wanted:N0} px, düğmeler içeride={inside} ayrı={apart}, hücreler={cells}");
+            return inside && apart && cells && rows >= 2 && (Window.Location.Text.StartsWith(Root) || wanted <= Window.Location.ActualWidth + 0.5);
+
+            static double Text(string value, TextBlock like)
+            {
+                var alone = new TextBlock { Text = value, FontFamily = like.FontFamily, FontSize = like.FontSize, FontWeight = like.FontWeight };
+                alone.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return alone.DesiredSize.Width;
+            }
+        }
+
+        internal void Screenshot(string name)
+        {
+            var content = (FrameworkElement)Window.Content;
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Window.ActualWidth, (int)content.ActualHeight + 32, 96, 96, PixelFormats.Pbgra32);
+            var drawing = new DrawingVisual();
+            using (var context = drawing.RenderOpen())
+            {
+                context.DrawRectangle(Window.Background, null, new Rect(0, 0, bitmap.Width, bitmap.Height));
+                context.DrawRectangle(new VisualBrush(content), null, new Rect(16, 16, content.ActualWidth, content.ActualHeight));
+            }
+            bitmap.Render(drawing);
+            var png = new System.Windows.Media.Imaging.PngBitmapEncoder(); png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var image = File.Create(Path.Combine(folder, name + ".png")); png.Save(image);
+        }
+
+        internal async Task Open(FolderMeasurements reference, FolderMeasurements current, double width = 1050, double height = 680)
+        {
+            Window?.Close();
             Directory.CreateDirectory(folder);
             string file = Path.Combine(folder, "reference.yereldisk");
             (reference with { MeasuredAt = current.MeasuredAt.AddDays(-1) }).Write(file, compressed: true);
             Window = new ComparisonWindow(Scan(current), current.MeasuredAt, new ReferenceLibrary(Path.Combine(folder, "library.json")))
             {
-                Owner = owner, WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, Width = 1050, Height = 680,
+                Owner = owner, WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, Width = width, Height = height,
                 ShowInTaskbar = false, ShowActivated = false
             };
             Window.Show();
@@ -450,7 +650,7 @@ internal static class Tests
                 parent?.Children.Add(entry);
                 folders.Add(item.Path, entry);
             }
-            return new(folders[Root]);
+            return new(folders[Root]) { RootVolumeIds = measurements.RootVolumes!.ToDictionary(volume => volume.Root, volume => volume.Id) };
         }
 
         static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject

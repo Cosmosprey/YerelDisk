@@ -33,6 +33,7 @@ internal static class ComparisonInspection
 
     internal static string Hint(ScanResult scan, FolderChange? change)
         => change == null ? L.T("Ana listede incelemek için bir fark satırı seçin.")
+            : change is { After: null, AbsenceUnproven: true } ? L.T("Klasör son ölçümde görülmedi; ana listede açılamaz.")
             : change.After == null ? L.T("Son ölçüm doğrulanamadı; bu satırdan ana listeye geçiş kapalı.")
             : Resolve(scan, change) == null ? L.T("Klasör son ölçümde yok veya doğrulanamadı; ana listede açılamaz.")
             : L.T("Ana listedeki tarama sonucuna geçer; yeniden tarama yapmaz.");

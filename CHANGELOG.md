@@ -28,6 +28,17 @@
 - The scan no longer mistakes its own effect for a change. Opening a file makes NTFS refresh the size and date in the
   folder listing, so files with several hard links and files that another program keeps open caused needless rounds.
 
+### Scan comparison
+
+- Large folders that only one of the two scans has seen are no longer missing from the result. On a system drive most parent
+  folders are read only in part, so a new folder of 50 GiB counted as "could not be compared" and was not among the largest
+  differences. **Newly seen** and **No longer seen** now list such folders from 100 MiB, the 20 largest of each, always with the
+  note that their absence was not verified. They are not mixed with the verified differences and never shown as `+50 GiB`.
+- The first sentence of the result names these folders, their total and the largest one, also when no verified difference was
+  found. A folder that was opened from one of the two lists has a button that leads back to it.
+- A screen reader reads the path, both sizes and the difference of a row instead of an internal record.
+- The list keeps at least two rows in the smallest window, also in English, where the file buttons took a second line.
+
 ### Fixes
 
 - **Small and scaled screens:** at 150% on a 1920x1080 screen the Settings page lay behind the language button. The pages in

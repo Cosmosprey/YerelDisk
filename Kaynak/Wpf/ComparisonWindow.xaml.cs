@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
@@ -19,6 +20,9 @@ public partial class ComparisonWindow : Window
     FolderMeasurements? current;
     FolderComparison? comparison;
     string? parent;
+    // The group that is listed or that the open folder was reached from, and the row that was opened there.
+    OneSidedFolders? group;
+    string? groupRow;
     bool busy;
     internal string? InspectionPath { get; private set; }
 
@@ -106,14 +110,27 @@ public partial class ComparisonWindow : Window
     void DisplayLargest()
     {
         if (comparison == null) return;
-        string coverage = comparison.UncomparableCount == 0 ? ""
-            : L.F(" {0:N0} klasör karşılaştırılamadı. Seçili köklerden bu alanlara inebilirsiniz.", comparison.UncomparableCount);
-        Feedback.Text = (comparison.Largest.Count == 0 ? L.T("Karşılaştırılabilen klasörlerde boyut farkı bulunmadı.")
-            : L.F("En büyük {0:N0} doğrulanmış fark, değişimin büyüklüğüne göre sıralandı.", comparison.Largest.Count)) + coverage;
+        group = null;
+        Feedback.Text = ComparisonText.Summary(comparison);
         ShowRows(comparison.Largest, null, L.T("Tüm seçili alanlardaki en büyük farklar"));
     }
 
+    void DisplayGroup(OneSidedFolders? folders, string? select = null)
+    {
+        if (folders == null) return;
+        group = folders;
+        Feedback.Text = ComparisonText.Explanation(folders);
+        ShowRows(folders.Largest, null, ComparisonText.Title(folders), select);
+    }
+
     void ShowLargest(object sender, RoutedEventArgs e) => DisplayLargest();
+    void ShowNewlySeen(object sender, RoutedEventArgs e) => DisplayGroup(comparison?.NewlySeen);
+    void ShowNoLongerSeen(object sender, RoutedEventArgs e) => DisplayGroup(comparison?.NoLongerSeen);
+    void BackToGroup(object sender, RoutedEventArgs e)
+    {
+        DisplayGroup(group, groupRow);
+        GridFocus.MoveTo(Changes, Changes.SelectedItem);
+    }
     async void ShowRoots(object sender, RoutedEventArgs e) => await ShowFolder(null);
     async void GoUp(object sender, RoutedEventArgs e)
     {
@@ -135,7 +152,12 @@ public partial class ComparisonWindow : Window
         e.Handled = true;
         await EnterAsync(row);
     }
-    Task EnterAsync(FolderChange? row) => row is { CanEnter: true } ? BrowseAsync(row.Path) : Task.CompletedTask;
+    async Task EnterAsync(FolderChange? row)
+    {
+        if (row is not { CanEnter: true }) return;
+        if (parent == null) groupRow = row.Path;
+        await BrowseAsync(row.Path);
+    }
 
     // Opening a folder and going up continue in the list, on the first row or on the folder that was left.
     async Task BrowseAsync(string? path, string? left = null)
@@ -153,6 +175,7 @@ public partial class ComparisonWindow : Window
     {
         if (comparison == null) return;
         var rows = await Task.Run(() => comparison.At(path));
+        if (path == null) group = null;
         Feedback.Text = L.T("Bu düzeydeki klasörler. Karşılaştırılamayan bir klasörde ölçülebilen alt alanlar bulunabilir.");
         ShowRows(rows, path, path ?? L.T("Seçili kökler"), left);
     });
@@ -162,11 +185,28 @@ public partial class ComparisonWindow : Window
         parent = path;
         UpButton.IsEnabled = parent != null;
         Location.Text = caption;
+        ShowGroupButton(NewlySeenButton, comparison?.NewlySeen);
+        ShowGroupButton(NoLongerSeenButton, comparison?.NoLongerSeen);
+        bool insideGroup = parent != null && group != null;
+        BackButton.Visibility = insideGroup ? Visibility.Visible : Visibility.Collapsed;
+        if (insideGroup) BackButton.Content = ComparisonText.BackButton(group!);
+        AutomationProperties.SetName(Changes, parent == null && group != null ? caption : L.T("Klasör boyutu farkları"));
         Changes.ItemsSource = rows;
         Changes.SelectedItem = select == null ? null : rows.FirstOrDefault(row => row.Path == select);
         // The new list would keep the scroll position of the old one.
         if ((Changes.SelectedItem ?? rows.FirstOrDefault()) is { } shown) Changes.ScrollIntoView(shown);
         UpdateSelectionActions();
+    }
+
+    // The groups cover the whole comparison, so their buttons belong to the lists that do the same.
+    void ShowGroupButton(Button button, OneSidedFolders? folders)
+    {
+        bool visible = parent == null && folders is { Count: > 0 };
+        button.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (!visible) return;
+        button.Content = ComparisonText.Button(folders!);
+        button.ToolTip = ComparisonText.ButtonDetails(folders!);
+        AutomationProperties.SetName(button, ComparisonText.ButtonDetails(folders!));
     }
 
     void SelectionChanged(object sender, SelectionChangedEventArgs e)

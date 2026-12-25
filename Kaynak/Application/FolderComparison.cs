@@ -11,6 +11,7 @@ internal sealed record FolderChange(string Path, long? Before, long? After, bool
     public string DifferenceText => Difference is long delta
         ? (delta > 0 ? "+" : delta < 0 ? "−" : "") + PresentationText.Size(Math.Abs(delta))
         : AbsenceUnproven ? L.T("Yokluğu doğrulanamadı") : L.T("Karşılaştırılamadı");
+    public string SpokenText => L.F("{0}. Önceki: {1}. Son ölçüm: {2}. Fark: {3}", Path, BeforeText, AfterText, DifferenceText);
 }
 
 internal sealed class FolderComparison
@@ -66,8 +67,8 @@ internal sealed class FolderComparison
         var largest = new FolderChange[ranking.Count];
         for (int i = largest.Length - 1; i >= 0; i--) largest[i] = Row(ranking.Dequeue());
         Largest = largest;
-        NewlySeen = OneSidedFolders.From(newlySeen);
-        NoLongerSeen = OneSidedFolders.From(noLongerSeen);
+        NewlySeen = OneSidedFolders.From(newlySeen, inLatest: true);
+        NoLongerSeen = OneSidedFolders.From(noLongerSeen, inLatest: false);
     }
 
     internal IReadOnlyList<FolderChange> At(string? parent)

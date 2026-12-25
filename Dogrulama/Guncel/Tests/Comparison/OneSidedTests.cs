@@ -92,7 +92,8 @@ internal static class OneSidedTests
         var folders = new List<(string, long, bool)> { (@"Users\ada", 0, false) };
         for (int i = 0; i < 25; i++) folders.Add(($@"Users\ada\k-{i:00}", 200 + i / 2, true));
         var many = new FolderComparison(Measure([(@"Users\ada", 1, false)]), Measure([.. folders])).NewlySeen;
-        Check(many.Count == 25 && many.Bytes == Enumerable.Range(0, 25).Sum(i => 200L + i / 2) * MiB && many.Largest.Count == 20, "The list holds 20 folders; the count and the total cover all of them");
+        Check(many.Count == 25 && many.Bytes == Enumerable.Range(0, 25).Sum(i => 200L + i / 2) * MiB && many.Largest.Count == 20
+            && many.UnlistedBytes == many.Bytes - many.Largest.Sum(row => row.After), "The list holds 20 folders; the count and the total cover all of them");
         Check(many.Largest[0].Path.EndsWith("k-24") && many.Largest[1].Path.EndsWith("k-22") && many.Largest[2].Path.EndsWith("k-23") && many.Largest[^1].Path.EndsWith("k-04"),
             "The largest folders come first; equal sizes are ordered by path");
         var reference = Measure([(@"Users\ada", 1, false)]);
