@@ -76,8 +76,8 @@ internal static class RefreshPlanner
         {
             if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);
             var known=RootFolder(previous,root);var current=live.Where(r=>r.Path==root).ToArray();
-            if(current.Length!=1 || known?.ObservedId is not >0 || previous.RootVolumeIds?.TryGetValue(root,out var guid)!=true
-                || guid==Guid.Empty || current[0].Id==0 || current[0].VolumeId is null || current[0].VolumeId==Guid.Empty)
+            if(current.Length!=1 || known==null || !FileIdentity.IsKnown(known.ObservedId) || previous.RootVolumeIds?.TryGetValue(root,out var guid)!=true
+                || guid==Guid.Empty || !FileIdentity.IsKnown(current[0].Id) || current[0].VolumeId is null || current[0].VolumeId==Guid.Empty)
                 return Stop(RefreshReason.RootIdentityUnavailable);
             if(current[0].Id!=known.ObservedId || current[0].VolumeId!=guid)return Stop(RefreshReason.RootIdentityChanged);
         }
@@ -101,7 +101,7 @@ internal static class RefreshPlanner
             if(!FindDirectory(index,cached.Path,token,out var data) || !IdentityMatches(data,cached))
                 return token.IsCancellationRequested?Stop(RefreshReason.Cancelled):Full(RefreshReason.IndexMismatch);
         }
-        if(!FindDirectory(index,selected.Path,token,out var target) || target.Id==0 || target.Id!=selected.ObservedId || !previous.CanUsePath(selected.Path))
+        if(!FindDirectory(index,selected.Path,token,out var target) || !FileIdentity.IsKnown(target.Id) || target.Id!=selected.ObservedId || !previous.CanUsePath(selected.Path))
             return token.IsCancellationRequested?Stop(RefreshReason.Cancelled):Full(RefreshReason.SelectedUncertain);
         var rootForTarget=indexRoots.Single(r=>Below(selected.Path,r.Path));
         if(target.OwnStreams.Volume!=rootForTarget.Volume)return Full(RefreshReason.IndexMismatch);
@@ -195,7 +195,7 @@ internal static class RefreshPlanner
             else if(!dir.Data.OwnStreams.StreamsKnown)return false;
         }
         foreach(var file in index.Files)
-        {if(token.IsCancellationRequested || file.Unverified || file.Id==0 || !file.Allocated.HasValue)return false;}
+        {if(token.IsCancellationRequested || file.Unverified || !FileIdentity.IsKnown(file.Id) || !file.Allocated.HasValue)return false;}
         return true;
     }
     static IEnumerable<(RefreshDirectory Owner,FileObservation File)> Entries(RefreshIndex index)

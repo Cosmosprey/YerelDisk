@@ -119,6 +119,13 @@ static class Tests
         Check(!await Replaces(()=>Moving(MeasurementState.Partial),()=>Moving(MeasurementState.Previous),Scope),"Nor does it replace a partial one");
         Check(await Replaces(()=>Moving(MeasurementState.Previous),()=>Moving(MeasurementState.Previous),Scope),"A root that was just as uncertain before accepts the newer observation");
         Check(!await Replaces(()=>Example(),()=>Moving(MeasurementState.Partial,12),Scope),"A changed root identity is refused even when the changing folders are known");
+        // A root without an ID (0, or all bits set on ReFS) cannot be compared, but a known ID must not get lost.
+        ScanOutcome Rooted(ulong id){var next=Example(200);next.Scan.Root.ObservedId=id;return next;}
+        foreach(ulong none in new ulong[]{0,ulong.MaxValue})
+        {
+            Check(await Replaces(()=>Rooted(none),()=>Rooted(11),Scope),"A root whose ID was missing before accepts a result with one");
+            Check(!await Replaces(()=>Rooted(11),()=>Rooted(none),Scope),"A root that had an ID does not accept a result without one");
+        }
         // Two roots: C:\ is healthy, D:\ gave no measurement.
         ScanOutcome Pair(bool absent,Action<ScanResult>? edit=null)
         {

@@ -37,7 +37,7 @@ internal static class ObservationAggregate
                 token.ThrowIfCancellationRequested();
                 folder.LogicalBytes += file.Size;
                 long allocation = file.Allocated ?? 0;
-                if (file.Id != 0 && (file.Allocated.HasValue || !file.Unverified))
+                if (FileIdentity.IsKnown(file.Id) && (file.Allocated.HasValue || !file.Unverified))
                 {
                     var key = (file.Volume, file.Id);
                     if (!result.PhysicalLinks.TryAdd(key, new(folder, allocation, file.Name, file.Size, file.HardLinked, file.Allocated.HasValue)))

@@ -344,7 +344,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                     var metadata = NativeMetadata.Read(handle, namedStreams, out var own);
                     if ((metadata.Attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
                         throw new ScopeChangedException(L.T("Dosya açılış sırasında bağlantı / bulut yer tutucusuna dönüştü."));
-                    if (entry.Id != 0 && metadata.Id != entry.Id)
+                    if (FileIdentity.IsKnown(entry.Id) && metadata.Id != entry.Id)
                         throw new ScopeChangedException(L.T("Dosya kimliği tarama sırasında değişti; yeni dosya izlenmedi."));
                     size = metadata.Size; frame.Own = own;
                     volume = metadata.Volume; id = metadata.Id;
@@ -359,7 +359,12 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                         if (policy != null) { unverified = true; folder.Measurement = MeasurementState.Partial; RememberUnsafe(folder, entryPath); }
                     }
                     hardLinked = metadata.Links > 1;
-                    if (hardLinked && policy == null)
+                    if (FileIdentity.SharingUnknown(hardLinked, metadata.Id))
+                    {
+                        Interlocked.Increment(ref result.UnknownAllocation);
+                        hint += L.T(" Dosya kimliği yok: aynı verinin başka adları ayırt edilemedi; ayrılan alan birden çok kez sayılmış olabilir.");
+                    }
+                    else if (hardLinked && policy == null)
                     {
                         // Physical space of a hard-linked file is counted once, at the first name any
                         // worker reaches; with several workers that folder can differ between scans.

@@ -741,6 +741,7 @@
     "Tüm seçili alanlardaki en büyük farklar": "Largest differences across all selected areas",
     "Hata": "Error",
     "Hatayı kapat": "Close the error",
+    " Dosya kimliği yok: aynı verinin başka adları ayırt edilemedi; ayrılan alan birden çok kez sayılmış olabilir.": " No file ID: other names of the same data could not be told apart; the allocated space may have been counted more than once.",
     "Rapor kaydediliyor…": "Saving the report…",
     "Rapor kaydedildi · {0:t} · {1}": "Report saved · {0:t} · {1}",
     "Rapor kaydedildi: {0}": "Report saved: {0}",

@@ -9,7 +9,7 @@
         @{ Name='RefreshPlannerNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=13; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('HardLink','Junction') }
         @{ Name='RefreshIndex'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=40; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='RefreshIndexNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=20; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('HardLink','Junction','Streams') }
-        @{ Name='Remeasure'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=77; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
+        @{ Name='Remeasure'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=85; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='RemeasureUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=39; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ScanProfiles'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=77; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ScanProfilesUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=34; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
@@ -46,6 +46,7 @@
         @{ Name='ExclusionsNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=9; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('HardLink','Junction','Acl') }
         @{ Name='Application'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=69; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='Summary'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=41; ResultKind='Directory'; Success='^SUMMARY CHECKS PASSED \(\d+\)$'; Capabilities=@() }
+        @{ Name='FileIdentity'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=42; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='IdentityCapacity'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=10; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='Review'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=140; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ReviewUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=19; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }

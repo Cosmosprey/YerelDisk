@@ -242,7 +242,7 @@ internal sealed class NativeDirectory : IDisposable
         SafeFileHandle handle = OpenRelative(name, true, enumerate);
         try
         {
-            if (expectedId.HasValue && expectedId != 0 && NativeMetadata.Identity(handle).Id != expectedId.Value)
+            if (expectedId is { } expected && FileIdentity.IsKnown(expected) && NativeMetadata.Identity(handle).Id != expected)
                 throw new ScopeChangedException(L.T("Klasör kimliği tarama sırasında değişti; yeni hedef izlenmedi."));
             return new NativeDirectory(handle, ExpectedPath + "\\" + name);
         }

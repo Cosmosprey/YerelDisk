@@ -35,7 +35,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | RefreshPlannerNative | Native | 13 | Real alias creation, exclusions, multi-root scope, unknown junctions and root replacement |
 | RefreshIndex | Normal | 40 | Opt-in defaults, immutable pages/slices, budgets, incomplete inputs, cancellation and long-name accounting |
 | RefreshIndexNative | Native | 20 | Real metadata capture, links/streams, exclusions, parity, privacy boundaries and cancellation |
-| Remeasure | Normal | 77 | Original-scope transaction, old result preservation, personal notes, cancellation, failures, which partial results may replace the shown one, query/report generations and native fixtures |
+| Remeasure | Normal | 85 | Original-scope transaction, old result preservation, personal notes, cancellation, failures, which partial results may replace the shown one, query/report generations and native fixtures |
 | RemeasureUi | Normal | 39 | Actual action, old rows/cards during replacement, controls, rollback, navigation and bindings |
 | ScanProfiles | Normal | 77 | Bounded profiles, opt-in persistence, conflicts and multi-process merges, corrupt/locked storage |
 | ScanProfilesUi | Normal | 34 | Profile editing/reuse, remember choice, conflict actions, themes and compact layouts |
@@ -70,6 +70,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | ExclusionsNative | Native | 9 | Excluded links/junctions/ACL targets, physical totals and content preservation |
 | Application | Normal | 69 | UI-independent scan/query/selection/report/cancel flows, single-pass request, labels, CSV mode and comparison lock, and small real fixtures |
 | Summary | Normal | 41 | Phase timing, local repair, cancellation, multi-root summary and report fields |
+| FileIdentity | Normal | 42 | Files and folders without a usable 64-bit ID (0, and all bits set on ReFS) in totals, hard links, moved items, opening, index, planner and execution; real NTFS IDs stay strict |
 | IdentityCapacity | Normal | 10 | Bounded identity reservation, growth, null/zero allocation and early stop |
 | Review | Normal | 140 | Rule evidence, scope, SDK markers, type risks, filters/CSV and negative examples |
 | ReviewUi | Normal | 19 | Long paths, themes, compact/large layouts, F6 and clues |

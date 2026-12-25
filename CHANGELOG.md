@@ -25,6 +25,10 @@
 - **Remeasure all** and the full-scope fallback of a folder refresh accept such a partial result, and also one where a
   root was missing both before and now. They refused both after a complete scan. A changed root or disk, a change at an
   unknown place and a root that is worse off than before are still refused.
+- **ReFS / Dev Drive:** Windows gives every file whose ID does not fit into 64 bits the same value. Such files were taken for
+  one single file: almost all of them were missing from the totals, each with a false warning about a moved file. That value now
+  counts as "no ID", like 0. Names of a hard-linked file cannot be matched without an ID, so its allocated space may be counted
+  more than once; the file says so and counts as an incomplete measurement. Tested only with simulated IDs.
 - The scan no longer mistakes its own effect for a change. Opening a file makes NTFS refresh the size and date in the
   folder listing, so files with several hard links and files that another program keeps open caused needless rounds.
 

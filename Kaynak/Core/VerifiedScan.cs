@@ -78,7 +78,7 @@ internal static class VerifiedScan
                 if (expectedRoots != null)
                 {
                     var expected = expectedRoots.Single(root => root.Path == state.Path);
-                    if (expected.Id == 0 || expected.VolumeId is null || expected.VolumeId == Guid.Empty
+                    if (!FileIdentity.IsKnown(expected.Id) || expected.VolumeId is null || expected.VolumeId == Guid.Empty
                         || state.Identity != (expected.Volume, expected.Id) || state.VolumeId != expected.VolumeId)
                         throw new RootScopeChangedException(L.T("Beklenen kök kimliği değişti; yeni hedef taranmadı."));
                 }

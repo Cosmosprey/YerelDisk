@@ -108,6 +108,10 @@ an index accounting budget, not a process-RAM limit.
 - Network/UNC/device roots are rejected. Subst drives are not scanned (the app says
   so; choose the real folder path instead) and short 8.3 names may be rejected by
   canonical-location checks.
+- On ReFS (for example a Dev Drive) Windows cannot give every file a 64-bit ID. Hard links
+  among such files are not recognized: each name adds the allocated space again, and the
+  files count as incomplete measurements. A folder refresh measures the whole scope there.
+  This was tested with simulated IDs, not on a real ReFS volume.
 - Exclusions ignore letter case. Inside Windows case-sensitive folders (for example WSL
   style) a sibling that differs only by case is excluded too; check the totals there.
 - Very deep folder trees (hundreds of levels) scan slowly; time grows roughly with the

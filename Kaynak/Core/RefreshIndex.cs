@@ -74,7 +74,7 @@ internal sealed class RefreshIndex
             foreach (var root in scope)
             {
                 if (token.IsCancellationRequested) return Failed(RefreshIndexState.Cancelled);
-                if (root.Id == 0 || root.VolumeId is null || root.VolumeId == Guid.Empty) return Failed(RefreshIndexState.IdentityUnavailable);
+                if (!FileIdentity.IsKnown(root.Id) || root.VolumeId is null || root.VolumeId == Guid.Empty) return Failed(RefreshIndexState.IdentityUnavailable);
                 if (!b.Budget.Text(root.Path) || !b.Roots.Add(root)) return Failed(RefreshIndexState.BudgetExceeded);
             }
             if (b.Roots.Count == 0) return Failed(RefreshIndexState.MissingMetadata);
@@ -112,7 +112,7 @@ internal sealed class RefreshIndex
                         if (token.IsCancellationRequested) return Failed(RefreshIndexState.Cancelled);
                         var file = entries.Current.File;
                         if (!CanonicalName(file.Name)) return Failed(RefreshIndexState.InconsistentMetadata);
-                        b.Uncertain |= file.Unverified || !file.Allocated.HasValue || file.Id == 0;
+                        b.Uncertain |= file.Unverified || !file.Allocated.HasValue || !FileIdentity.IsKnown(file.Id);
                         if (!b.Budget.Text(file.Name) || !b.Budget.Text(file.Note) || !b.Files.Add(file)) return Failed(RefreshIndexState.BudgetExceeded);
                         pending = entries.MoveNext();
                     }

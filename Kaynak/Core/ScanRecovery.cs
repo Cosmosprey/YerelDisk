@@ -86,8 +86,8 @@ internal sealed partial class ScanRun
         var directories = new HashSet<ulong>(); var files = new HashSet<(uint Volume, ulong Id)>();
         foreach (var node in refreshed)
         {
-            if (node.Folder.ObservedId != 0) directories.Add(node.Folder.ObservedId);
-            foreach (var file in node.Files) if (file.Id != 0 && !file.HardLinked) files.Add((file.Volume, file.Id));
+            if (FileIdentity.IsKnown(node.Folder.ObservedId)) directories.Add(node.Folder.ObservedId);
+            foreach (var file in node.Files) if (FileIdentity.IsKnown(file.Id) && !file.HardLinked) files.Add((file.Volume, file.Id));
         }
         var sources = new List<ScanNode>();
         if (refreshed.Count == 0) return sources;
@@ -95,7 +95,7 @@ internal sealed partial class ScanRun
         {
             if (refreshed.Contains(node)) continue;
             if (directories.Contains(node.Folder.ObservedId)) sources.Add(node.Parent ?? node);
-            else if (files.Count > 0 && node.Files.Any(file => file.Id != 0 && !file.HardLinked && files.Contains((file.Volume, file.Id)))) sources.Add(node);
+            else if (files.Count > 0 && node.Files.Any(file => FileIdentity.IsKnown(file.Id) && !file.HardLinked && files.Contains((file.Volume, file.Id)))) sources.Add(node);
         }
         return sources;
     }
@@ -273,7 +273,7 @@ internal sealed partial class ScanRun
             result.Issues.AddRange(node.ScanIssues.Concat(node.ValidationIssues).Take(ScanResult.IssueLimit - result.Issues.Count));
             result.UnverifiedPaths.UnionWith(node.ScanUnsafe); result.UnverifiedPaths.UnionWith(node.ValidationUnsafe);
             if (!node.OwnStreams.StreamsKnown) result.UnknownAllocation++;
-            result.UnknownAllocation += node.Files.Count(file => file.Unverified || !file.Allocated.HasValue);
+            result.UnknownAllocation += node.Files.Count(file => file.Unverified || !file.Allocated.HasValue || FileIdentity.SharingUnknown(file.HardLinked, file.Id));
         }
     }
     // A folder whose list changed is blocked together with everything below it, unless the last round ended normally and confirmed

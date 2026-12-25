@@ -151,7 +151,7 @@ internal sealed partial class WorkspaceViewModel
                 && (next.RootVolumeIds?.TryGetValue(root, out var current) != true || current != volume))
                 throw new IOException(L.T("Bir kökün disk kimliği değişti veya doğrulanamadı."));
             var before = ReplacementRules.RootFolder(previous, root); var after = ReplacementRules.RootFolder(next, root);
-            if (before?.ObservedId is > 0 && before.ObservedId != after?.ObservedId)
+            if (before != null && FileIdentity.IsKnown(before.ObservedId) && before.ObservedId != after?.ObservedId)
                 throw new IOException(L.T("Bir kök klasörün kimliği değişti veya doğrulanamadı."));
         }
         // Ordinary inaccessible descendants remain explicitly partial, just as
