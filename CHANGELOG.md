@@ -54,6 +54,10 @@
 
 - **Small and scaled screens:** at 150% on a 1920x1080 screen the Settings page lay behind the language button. The pages in
   the sidebar now scroll, and the main window opens maximized where it would be lower than its design.
+- **Widths that were dragged stay:** the details panel jumped back to its usual width at the next search, sort, folder or change of
+  the window, and the columns at the next page or measurement. Both keep their width now, the columns for each list, also when the
+  language changes. They are kept until the application is closed and are not written to the disk; *Restore defaults* resets them.
+  The panel always leaves the list 600 units, about the room it had so far in the narrowest window that shows both.
 - **Keyboard browsing:** opening a folder lost the keyboard focus, and the way back to the list took about twenty Tab
   presses. The focus now goes to the first row, marked by two lines and not selected, so that Refresh folder and File
   structure still mean the open folder. Going up selects and focuses the folder that was left. Sorting and opening a

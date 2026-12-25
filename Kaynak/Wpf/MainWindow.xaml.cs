@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -28,6 +29,11 @@ public partial class MainWindow : Window
     // Claude 1.31.0 (language branch): language + colour theme are the only remembered preferences (see AppearancePreferences).
     // A window created without a store keeps them in memory only, so tests and tools never touch %LocalAppData%.
     readonly AppearancePreferences preferences;
+    // Widths that the user has dragged. They live as long as the application and are never written to the disk.
+    sealed class SessionWidths { internal double Details = DefaultDetailsWidth; internal readonly Dictionary<(WorkspaceView, bool, string), DataGridLength> Columns = []; }
+    SessionWidths widths = new();
+    const double DefaultDetailsWidth = 310, MinimumDetailsWidth = 240, MinimumListWidth = 600;
+    double fittedDetailsWidth = DefaultDetailsWidth;
     public MainWindow() : this(new WorkspaceViewModel(), AppearancePreferences.LoadDefault()) { }
     internal MainWindow(WorkspaceViewModel model, AppearancePreferences? preferences = null)
     {
@@ -56,6 +62,8 @@ public partial class MainWindow : Window
         TreemapChart.SetTheme(dark);
         TreemapChart.UpdateModel(Model.Treemap, Model.SelectedRow);
         ResultsGrid.RowStyle = Spoken<DataGridRow>(SpokenTextConverter.Row);
+        ResultsGrid.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(ColumnResized), handledEventsToo: true);
+        ResultsArea.SizeChanged += (_, _) => FitDetails();
         ConfigureColumns();
         WindowPlacement.Attach(this, maximizeOnSmallScreen: true);
     }
@@ -150,6 +158,18 @@ public partial class MainWindow : Window
                 break;
         }
         if (ResultsGrid.Columns.Count > 0) ResultsGrid.Columns[0].CellStyle = Spoken<DataGridCell>(SpokenTextConverter.Row);
+        foreach (var column in ResultsGrid.Columns) if (widths.Columns.TryGetValue(WidthKey(column), out var width)) column.Width = width;
+    }
+
+    (WorkspaceView, bool, string) WidthKey(DataGridColumn column) => (Model.View, Model.IsUnrecognized, column.SortMemberPath);
+    // A column that gets wider takes the room from its neighbours, which keep their old width as a wish. All widths are therefore kept
+    // as they are seen after the drag; a column that fills the rest keeps its share.
+    void ColumnResized(object sender, DragCompletedEventArgs e)
+    {
+        if (e.Canceled || e.OriginalSource is not Thumb { TemplatedParent: DataGridColumnHeader }) return;
+        ResultsGrid.UpdateLayout();
+        foreach (var column in ResultsGrid.Columns) widths.Columns[WidthKey(column)] = new(column.ActualWidth, column.Width.IsStar ? DataGridLengthUnitType.Star : DataGridLengthUnitType.Pixel);
+        foreach (var column in ResultsGrid.Columns) column.Width = widths.Columns[WidthKey(column)];
     }
 
     void ChooseRoots(object sender, RoutedEventArgs e)
@@ -403,6 +423,7 @@ public partial class MainWindow : Window
             WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = ShowActivated, ShowInTaskbar = ShowInTaskbar,
             MinWidth = MinWidth, MinHeight = MinHeight, Left = Left, Top = Top, Width = Width, Height = Height, WindowState = WindowState
         };
+        FitDetails(); next.widths = widths; // First the width of a drag that was not followed by anything else.
         next.referenceLibrary = referenceLibrary; next.scanProfiles = scanProfiles;
         if (remember) preferences.SetLanguage(language);
         next.SetTheme(dark);
@@ -429,6 +450,7 @@ public partial class MainWindow : Window
     async void ResetSettings(object sender, RoutedEventArgs e)
     {
         if (Model.IsRemeasuring) return;
+        FitDetails(); widths = new(); FitDetails(); // The first call takes over the last drag, which would otherwise count as a new one.
         Model.Inventory.Forget();
         Model.Workers = 0; Model.FileLimit = 100_000; Model.RefreshCacheMiB = 0; Model.SinglePass = false; Model.FullFolderPath = false; Model.TechnicalColumns = false; SetTheme(false); ConfigureColumns(); await Model.RefreshAsync();
         // Language and theme are back to their defaults too (Windows display language, light), and the preference file is removed.
@@ -440,12 +462,11 @@ public partial class MainWindow : Window
     {
         // At narrow widths details have a dedicated F6 dialog rather than squeezing
         // the table and explaining risks inside an unreadably small panel.
-        bool side = ActualWidth >= 1220;
+        bool side = ShowsDetails;
         DetailsCard.Visibility = side ? Visibility.Visible : Visibility.Collapsed;
         CompactSelectionActions.Visibility = side ? Visibility.Collapsed : Visibility.Visible;
         DetailSplitter.Visibility = side ? Visibility.Visible : Visibility.Collapsed;
-        Workspace.ColumnDefinitions[1].Width = new GridLength(side ? 12 : 0);
-        Workspace.ColumnDefinitions[2].Width = new GridLength(side ? 310 : 0);
+        FitDetails();
         bool compact = ActualHeight < 790;
         // Claude 1.30.2: at the smallest heights the version card was cut off by the bottom sidebar panel; the version is in the title bar.
         VersionCard.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
@@ -465,6 +486,20 @@ public partial class MainWindow : Window
             labels[1].FontSize = compact ? 22 : 26;
             labels[2].Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         }
+    }
+    bool ShowsDetails => ActualWidth >= 1220;
+    // The details are as wide as the user made them, but never so wide that the list becomes too narrow to read.
+    void FitDetails()
+    {
+        var details = Workspace.ColumnDefinitions[2];
+        // The splitter writes into the column, with the mouse and with the arrow keys: a width that was not set here comes from the user.
+        if (details.Width.Value != fittedDetailsWidth) widths.Details = details.Width.Value;
+        bool side = ShowsDetails; double splitter = side ? 12 : 0;
+        double room = ResultsArea.ActualWidth > 0 ? Math.Max(MinimumDetailsWidth, ResultsArea.ActualWidth - splitter - MinimumListWidth) : double.PositiveInfinity;
+        fittedDetailsWidth = side ? Math.Clamp(widths.Details, MinimumDetailsWidth, room) : 0;
+        // The splitter respects only the limits of the column that it changes, not a minimum of the list.
+        details.MinWidth = side ? MinimumDetailsWidth : 0; details.MaxWidth = room;
+        Workspace.ColumnDefinitions[1].Width = new GridLength(splitter); details.Width = new GridLength(fittedDetailsWidth);
     }
     void WindowKeyDown(object sender, KeyEventArgs e)
     {
