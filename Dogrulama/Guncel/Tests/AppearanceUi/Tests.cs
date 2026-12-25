@@ -31,7 +31,7 @@ internal static class AppearanceUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<Task> test in new Func<Task>[] { MainButtons, TitleBars })
+            foreach (Func<Task> test in new Func<Task>[] { MainButtons, TitleBars, TextSizes })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { await test(); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }

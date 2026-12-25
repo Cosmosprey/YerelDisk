@@ -66,7 +66,7 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | PlacementUi | Normal | 168 | Drawn lines between the headers of every table in both themes; widths of the details and the columns kept for the session, also with columns near their minimum in a 1536x824 window, room for the list in small and scaled windows; Sidebar pages reachable by mouse and keyboard in window sizes of 1920x1080 at 100%, 125%, 150% and 175% and 1366x768; main window maximized on small screens; every secondary window fitted to the work area |
 | Exclusions | Normal | 61 | Path boundaries, roots, moves/repair/cancel, review scope, CSV and bounded setup |
 | ExportUi | Normal | 43 | Saving the CSV report from the main window: notice, disabled button, closing meanwhile, file errors in the interface language; the error box in both themes, by keyboard and in the smallest window |
-| AppearanceUi | Normal | 2 | Contrast of the main buttons in every state and both themes; title bars of all windows in both themes |
+| AppearanceUi | Normal | 3 | Contrast of the main buttons in every state and both themes; title bars and text size of all windows |
 | ScreenReaderUi | Normal | 31 | What Windows tells a screen reader: rows and cells of every list, symbol buttons, boxes and their choices, everything that takes the keyboard focus in every page and window, in both languages |
 | ExclusionsUi | Normal | 69 | Actual scope editor, a path left in the box, folders that cover each other or are excluded, errors, summary and F6 across themes/sizes |
 | ExclusionsNative | Native | 9 | Excluded links/junctions/ACL targets, physical totals and content preservation |

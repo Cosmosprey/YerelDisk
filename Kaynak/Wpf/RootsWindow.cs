@@ -36,7 +36,7 @@ internal sealed class RootsWindow : Window
         Closed += (_, _) => closed = true;
         Title = L.T("Tarama kapsamı"); Width = 760; Height = 600; MinWidth = 540; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        SetResourceReference(BackgroundProperty, "Canvas"); SetResourceReference(ForegroundProperty, "Ink"); FontFamily = new FontFamily("Segoe UI");
+        SetResourceReference(BackgroundProperty, "Canvas"); SetResourceReference(ForegroundProperty, "Ink"); FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
         foreach (string root in roots) IncludedList.Items.Add(root);
         foreach (string path in excluded ?? []) ExcludedList.Items.Add(path);
         var panel = new DockPanel { Margin = new Thickness(24) }; Content = panel;

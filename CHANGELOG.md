@@ -142,6 +142,7 @@
   pressing one is visible, and so is the keyboard focus on it.
 - **Dark title bars:** in the dark theme the title bars stayed light. They follow the theme now in every window, also when it changes
   while a window is open.
+- The scope window wrote in a smaller size than all others.
 
 ## 1.31.0 — 2026-12-15
 
