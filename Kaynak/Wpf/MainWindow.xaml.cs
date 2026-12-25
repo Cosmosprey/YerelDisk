@@ -42,9 +42,7 @@ public partial class MainWindow : Window
         this.preferences = preferences ?? AppearancePreferences.None();
         InitializeComponent();
         if (this.preferences.Dark) SetTheme(true);
-        // Claude 1.31.0 (language pilot): the version card carries the live version number, so its text is built in code.
-        if (VersionCard.Child is TextBlock card && typeof(MainWindow).Assembly.GetName().Version is { } version)
-            card.Text = L.F("YERELDİSK\nSürüm {0}", $"{version.Major}.{version.Minor}.{version.Build}");
+        Title = "YerelDisk " + App.Version; VersionText.Text = L.F("YERELDİSK\nSürüm {0}", App.Version);
         DataContext = Model;
         // A window in the other language shows the same messages again, but they are no news.
         announcedErrors = Model.ErrorsShown; announcedReports = Model.ReportsSaved;

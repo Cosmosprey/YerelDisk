@@ -1,5 +1,5 @@
 <Window x:Class="YerelDisk.Wpf.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:YerelDisk.Wpf"
-        Title="YerelDisk 1.31.0" Width="1480" Height="940" MinWidth="940" MinHeight="680" WindowStyle="SingleBorderWindow" ResizeMode="CanResize" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen" SizeChanged="WindowSizeChanged" Closing="WindowClosing" PreviewKeyDown="WindowKeyDown" KeyDown="WindowKeyDownAfterControls">
+        Title="YerelDisk" Width="1480" Height="940" MinWidth="940" MinHeight="680" WindowStyle="SingleBorderWindow" ResizeMode="CanResize" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen" SizeChanged="WindowSizeChanged" Closing="WindowClosing" PreviewKeyDown="WindowKeyDown" KeyDown="WindowKeyDownAfterControls">
   <Grid Background="{DynamicResource Canvas}">
     <Grid.ColumnDefinitions><ColumnDefinition Width="196" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
     <Border Background="{DynamicResource Side}">
@@ -28,7 +28,7 @@
           <Button x:Name="ComparisonButton" ToolTipService.ShowOnDisabled="True" Content="{local:Loc '↕   Tarama farkı'}" AutomationProperties.Name="{local:Loc 'Tarama farkı'}" Click="ShowComparison" Margin="18,9,18,0" Padding="9,6" HorizontalContentAlignment="Left" Background="#243452" Foreground="#DAE2F3" BorderThickness="0" IsEnabled="{Binding CanCompareMeasurements}" ToolTip="{Binding ComparisonHint}" />
           <Border Height="1" Background="#30405D" Margin="24,18" />
           <RadioButton x:Name="SettingsNav" GroupName="Navigation" Style="{StaticResource Nav}" Content="{local:Loc '⚙   Ayarlar'}" AutomationProperties.Name="{local:Loc 'Ayarlar'}" Tag="Settings" Click="Navigate" />
-          <Border x:Name="VersionCard" CornerRadius="8" Background="#202E4A" Padding="13" Margin="18,28,18,0"><TextBlock Text="YERELDİSK&#10;Sürüm 1.31.0" Foreground="{StaticResource SideMuted}" FontSize="11" LineHeight="20" /></Border>
+          <Border x:Name="VersionCard" CornerRadius="8" Background="#202E4A" Padding="13" Margin="18,28,18,0"><TextBlock x:Name="VersionText" Foreground="{StaticResource SideMuted}" FontSize="11" LineHeight="20" /></Border>
         </StackPanel>
         </ScrollViewer>
       </DockPanel>

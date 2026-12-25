@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Resources;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -31,7 +32,7 @@ internal static class AppearanceUiTests
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<Task> test in new Func<Task>[] { MainButtons, TitleBars, TextSizes, LanguageButton })
+            foreach (Func<Task> test in new Func<Task>[] { MainButtons, TitleBars, TextSizes, LanguageButton, OneVersion })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { await test(); } catch (Exception ex) { failures++; log.Add("FAIL " + test.Method.Name + ": " + ex); }
@@ -129,6 +130,17 @@ internal static class AppearanceUiTests
 
     static T Shown<T>(T window) where T : Window
     { window.WindowStartupLocation = WindowStartupLocation.Manual; window.Left = -24000; window.Top = 0; window.ShowInTaskbar = false; window.ShowActivated = false; window.Show(); return window; }
+    static readonly System.Text.RegularExpressions.Regex AssemblyIdentity = new(@"Version=[\d.]+"); // Written by the compiler.
+    // The number is written in the project file only. A page that repeats it would keep the old one after the next release.
+    static async Task OneVersion()
+    {
+        var product = typeof(MainWindow).Assembly; string version = product.GetName().Version!.ToString(3); using var model = new WorkspaceViewModel(new Fake()); var window = await Scanned(model);
+        Check(window.Title == "YerelDisk " + version && ((TextBlock)window.VersionCard.Child).Text.EndsWith(" " + version), $"The title and the sidebar show the version of the program ({window.Title})"); window.Close();
+        var repeated = new List<string>(); int pages = 0;
+        using var resources = new ResourceReader(product.GetManifestResourceStream("YerelDisk.g.resources")!);
+        foreach (System.Collections.DictionaryEntry page in resources) if (page.Value is Stream content) { using var bytes = new MemoryStream(); content.CopyTo(bytes); pages++; if (AssemblyIdentity.Replace(System.Text.Encoding.UTF8.GetString(bytes.ToArray()), "").Contains(version)) repeated.Add((string)page.Key); }
+        Check(pages > 5 && repeated.Count == 0, $"No page repeats the number ({pages} pages; {string.Join(", ", repeated)})");
+    }
     static async Task<MainWindow> Scanned(WorkspaceViewModel model) { var window = Shown(new MainWindow(model)); model.Roots.Add(@"C:\example"); await model.ScanAsync(); await Idle(); return window; }
     static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
     {

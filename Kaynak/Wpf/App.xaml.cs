@@ -5,6 +5,9 @@ namespace YerelDisk.Wpf;
 
 public partial class App : Application
 {
+    // Written in the project file and nowhere else.
+    internal static string Version { get; } = typeof(App).Assembly.GetName().Version!.ToString(3);
+
     protected override void OnStartup(StartupEventArgs e)
     {
         // Claude 1.31.0 (language pilot): the Windows display language picks Turkish or English; one culture
