@@ -31,6 +31,10 @@ internal sealed partial class WorkspaceViewModel
         var request = new ScanRequest(previous.RootPaths, workers, fileLimit, previous.ExcludedPaths, RefreshIndexBudget, verifyDirectories: !singlePass);
         var previousMeasuredAt = MeasurementCompletedAt;
         var previousIndexState = previous.RefreshIndex?.State;
+        // "No index" and "not enough verified information" do not say what was wrong with the old result; its first obstacle does.
+        string? obstacle = RefreshOutlook.Obstacles(previous, refreshCacheMiB, fileLimit).FirstOrDefault();
+        string Explain(RefreshReason reason) => reason is RefreshReason.MissingIndex or RefreshReason.UnsafeEvidence && obstacle != null
+            ? obstacle : FullRefreshExplanation(reason, previousIndexState, previous.VerificationSkipped);
         string fullRefreshExplanation = "";
         IPreparedRefresh? refreshLease = null;
         var previousView = view;
@@ -51,7 +55,7 @@ internal sealed partial class WorkspaceViewModel
         var progress = new Progress<ScanProgress>(p =>
         {
             if (disposed || !remeasuring || source.IsCancellationRequested || version != scanVersion) return;
-            if (p.FullRefreshReason is { } reason) fullRefreshExplanation = FullRefreshExplanation(reason, previousIndexState, previous.VerificationSkipped);
+            if (p.FullRefreshReason is { } reason) fullRefreshExplanation = Explain(reason);
             string operation = fullRefreshExplanation.Length == 0 ? L.T("Yeniden ölçülüyor") : L.T("Tüm mevcut kapsam ölçülüyor · Neden: ") + fullRefreshExplanation;
             status = L.F("{0} · {1} · {2} · {3:N0} dosya · Eski sonuç gösteriliyor · {4}", operation, ScanSummary.PhaseName(p.Phase), ScanSummary.Duration(p.Elapsed), p.Files, p.Current);
             Notify(nameof(Status));
@@ -98,7 +102,7 @@ internal sealed partial class WorkspaceViewModel
             FileCount = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : scan.Root.FileCount.ToString("N0");
             RefreshDecisionNotice = refreshTarget == null ? "" : scan.HasMixedMeasurementTimes
                 ? L.T("Yalnız hedef klasör ölçüldü: ") + refreshTarget.Path
-                : L.T("Tüm mevcut kapsam ölçüldü · Neden: ") + FullRefreshExplanation(refreshLease!.Reason, previousIndexState, previous.VerificationSkipped);
+                : L.T("Tüm mevcut kapsam ölçüldü · Neden: ") + Explain(refreshLease!.Reason);
             status = scan.HasMixedMeasurementTimes ? L.T("Klasör yenilendi · Karma ölçüm; dış alanlar önceki ölçümünü korur · ") + refreshTarget!.Path
                 : L.F("Yeniden ölçüldü · {0}{1} · {2:N2} sn · {3:N0} klasör · {4:N0} uyarı", (refreshTarget == null ? "" : RefreshDecisionNotice + " · "), ResultStatus(scan), scan.Elapsed.TotalSeconds, scan.Folders, scan.IssueCount);
             Inventory.Bind(scan); // Drops old hints only after the replacement succeeded.

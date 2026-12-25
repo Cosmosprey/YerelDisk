@@ -9,7 +9,7 @@ static class Tests
     static async Task<int> Main(string[] args)
     {
         Directory.CreateDirectory(args[0]);
-        try { await Workflow(); await SinglePass(); await Rollback(); await Lifetime(); await Native(args[0]); await NativeNotes(args[0]); Provenance(); log.Add($"ALL CHECKS PASSED ({log.Count})"); return 0; }
+        try { await Workflow(); await SinglePass(); await Outlook(); await Rollback(); await Lifetime(); await Native(args[0]); await NativeNotes(args[0]); Provenance(); log.Add($"ALL CHECKS PASSED ({log.Count})"); return 0; }
         catch (Exception ex) { log.Add("FAIL " + ex); return 1; }
         finally { File.WriteAllLines(Path.Combine(args[0], "results.txt"), log); foreach (string line in log) Console.WriteLine(line); }
     }
@@ -69,6 +69,74 @@ static class Tests
         await model.ScanAsync(); model.Scan!.VerificationSkipped = true; refresh.Next = () => new LeaseFake(Data.Outcome(12), reason: RefreshReason.MissingIndex); await model.RefreshSelectedAsync();
         Check(refresh.Calls == 1 && model.RefreshDecisionNotice.Contains("tek geçişliydi"), "A refresh after a single-pass scan names that scan as the reason for measuring the whole scope");
     }
+    // What Settings says about a finished scan: whether refreshing one folder can be fast for it, and otherwise every reason at once.
+    static async Task Outlook()
+    {
+        const long MiB = 1 << 20;
+        static string N(long number) => number.ToString("N0", L.Culture);
+        static RefreshNeed Need(long mib, long files = 200_000, long badFiles = 0, long badFolders = 0) => new(mib * MiB, files / 3, files, 200, badFiles, badFolders);
+        static async Task<WorkspaceViewModel> Scanned(int budget, Action<ScanResult> change, RefreshFake? refresh = null)
+        {
+            var service = new ScanFake { Next = () => { var outcome = Data.Outcome(); change(outcome.Scan); return outcome; } };
+            var model = new WorkspaceViewModel(service, new InventoryFake(), refresh ?? new RefreshFake()); model.Roots.Add(@"C:\scope"); model.RefreshCacheMiB = budget; await model.ScanAsync(); return model;
+        }
+        static async Task<string> Status(int budget, Action<ScanResult> change) { using var model = await Scanned(budget, change); return model.RefreshCacheStatus; }
+        static void Keep(ScanResult scan)
+        {
+            FolderEntry[] folders = [scan.Root, .. scan.Root.Children];
+            scan.RefreshDirectoryCandidates = folders.Select(f => (f, new RefreshDirectoryData(f.Path, f.Parent?.Path, f.ObservedId, new(0, 0, 1, 1, f.ObservedId, FileAttributes.Directory, 0, 0, true, ""), new(1, 2, 3, 4, 5), MeasurementState.Measured, true, f.LogicalBytes, f.AllocatedBytes, f.FileCount, 0)));
+            scan.FileCandidates = scan.Root.Children.Select((f, i) => (f, new FileObservation("one.bin", 10, 4096, default, 1, (ulong)i + 10, false, 0, 0, false, "")));
+            RefreshRoot[] scope = [new(scan.Root.Path, 1, 1, Data.Volume)];
+            scan.RefreshIndex = RefreshIndex.Capture([scan], scope, scan.ExcludedPaths, 64 * MiB); scan.RefreshNeed = RefreshIndex.Measure([scan], scope, scan.ExcludedPaths);
+            if (scan.RefreshIndex is not { Captured: true }) throw new Exception("Fixture without an index");
+        }
+        const string blocked = "Hızlı yenileme bu sonuçta kullanılamaz", retry = "Sonraki taramada bu durum değişebilir";
+
+        using (var fresh = new WorkspaceViewModel(new ScanFake(), new InventoryFake(), new RefreshFake()))
+            Check(!fresh.RefreshCacheChoices.Any(choice => choice.Label.Contains("önerilen")) && fresh.RefreshCacheChoices[2].Label.StartsWith("128 MiB"), "No index budget is recommended without knowing the size of the scan");
+        string drive = await Status(0, scan => scan.RefreshNeed = Need(558, 1_390_000));
+        Check(drive.StartsWith("İndeks kapalı.") && drive.Contains(N(1_390_000)) && drive.Contains(PresentationText.Size(558 * MiB)) && drive.Contains(blocked) && drive.Contains("en yüksek ayar olan 128 MiB"), "Before the index is turned on, a large drive already shows its size and that no setting is enough");
+        Check(!drive.Contains(retry) && !drive.Contains("seçip yeniden tarayın"), "A size that no setting can hold is not presented as something that another scan could change");
+        drive = await Status(128, scan => scan.RefreshNeed = Need(558, 1_390_000));
+        Check(drive.Contains(blocked) && drive.Contains("en yüksek ayar olan 128 MiB") && !drive.Contains("Sonraki tarama"), "With the highest setting the next scan is not promised to prepare the index");
+        Check((await Status(0, scan => scan.RefreshNeed = Need(30))).Contains("64 MiB seçip yeniden tarayın") && (await Status(0, scan => scan.RefreshNeed = Need(40))).Contains("128 MiB seçip yeniden tarayın"), "A scope that fits names the budget that holds the old and the new records of any folder");
+        string low = await Status(64, scan => scan.RefreshNeed = Need(100));
+        Check(low.Contains(blocked) && low.Contains("seçili 64 MiB") && low.Contains("128 MiB seçip yeniden tarayın"), "A budget that is too low names the one that is enough");
+        string unread = await Status(64, scan => { Keep(scan); scan.RefreshNeed = scan.RefreshNeed! with { UnusableFiles = 485, UnusableFolders = 2 }; });
+        Check(!unread.Contains("İndeks hazır") && unread.Contains(blocked) && unread.Contains("485 dosyanın ölçümü eksik") && unread.Contains("2 klasörün") && unread.Contains(retry), "An index that a file without a measurement makes useless is not called ready");
+        string changing = await Status(64, scan => { scan.NeedsRetry = true; scan.ChangingFolders.Add(@"C:\scope\a"); scan.UnverifiedPaths.Add(@"C:\scope\a"); scan.Root.Measurement = MeasurementState.Partial; scan.RefreshNeed = Need(1, 2); });
+        Check(changing.Contains(blocked) && changing.Contains("1 klasör tarama sırasında değişmeye devam etti") && changing.Contains(retry) && !changing.Contains("sığmıyor"), "A folder that kept changing is named as the reason instead of the size");
+        string all = await Status(128, scan => { scan.NeedsRetry = true; scan.ChangingFolders.Add(@"C:\scope\a"); scan.UnverifiedPaths.Add(@"C:\scope\a"); scan.RefreshNeed = Need(558, 1_390_000, 485); });
+        Check(all.Contains("en yüksek ayar") && all.Contains("485 dosyanın") && all.Contains("1 klasör") && all.Split('\n').Count(line => line.StartsWith("• ")) == 3, "All reasons are listed at once, one per line");
+        Check((await Status(64, scan => { scan.VerificationSkipped = true; scan.RefreshNeed = Need(1, 2); })).Contains("tek geçişliydi"), "A result without verification names the single pass");
+        Check((await Status(64, scan => { scan.Failed = true; scan.Root.Measurement = MeasurementState.Partial; })).Contains("kök ölçülemedi"), "A root that could not be measured is named, also without a size");
+        using (var model = await Scanned(128, scan => scan.RefreshNeed = Need(90, 300_000)))
+        {
+            Check(!model.RefreshCacheStatus.Contains(blocked), "The recommended list limit leaves enough working memory for this scope");
+            var notified = new HashSet<string?>(); model.PropertyChanged += (_, change) => notified.Add(change.PropertyName); model.FileLimit = 500_000;
+            Check(model.RefreshCacheStatus.Contains(blocked) && model.RefreshCacheStatus.Contains("çalışma belleği") && model.RefreshCacheStatus.Contains("listesi sınırı") && notified.Contains(nameof(model.RefreshCacheStatus)), "A long file list that takes the working memory of the refresh is named, and the note follows that setting");
+        }
+        using (var model = await Scanned(64, Keep))
+        {
+            model.SelectedRow = model.Rows.OfType<FolderEntry>().Single(f => f.Name == "a");
+            Check(model.RefreshCacheStatus.StartsWith("İndeks hazır") && !model.RefreshCacheStatus.Contains(blocked) && model.RefreshCacheStatus.Contains(PresentationText.Size(64 * MiB - model.Scan!.RefreshNeed!.IndexBytes)), "A usable index is called ready and shows the room that is left for the folder to be refreshed");
+            Check(!model.RefreshSelectionHint.Contains("hazır indeks yok") && !model.RefreshSelectionHint.Contains(blocked), "The hint of the button has nothing to warn about then");
+            model.Scan!.RefreshNeed = model.Scan.RefreshNeed! with { UnusableFiles = 1 };
+            Check(model.RefreshSelectionHint.Contains(blocked) && model.RefreshSelectionHint.Contains("1 dosyanın"), "The hint of the button tells before the click that the whole scope will be measured, and why");
+        }
+        var refresh = new RefreshFake(); using (var model = await Scanned(64, scan => { scan.NeedsRetry = true; scan.ChangingFolders.Add(@"C:\scope\a"); scan.UnverifiedPaths.Add(@"C:\scope\a"); scan.RefreshNeed = Need(1, 2); }, refresh))
+        {
+            refresh.Next = () => new LeaseFake(Data.Outcome(12), reason: RefreshReason.MissingIndex); await model.RefreshSelectedAsync();
+            Check(refresh.Calls == 1 && model.RefreshDecisionNotice.Contains("1 klasör tarama sırasında değişmeye devam etti"), "After the refresh the notice names the real reason instead of a missing index");
+        }
+        L.Use("en");
+        try
+        {
+            string english = await Status(128, scan => { scan.NeedsRetry = true; scan.ChangingFolders.Add(@"C:\scope\a"); scan.UnverifiedPaths.Add(@"C:\scope\a"); scan.RefreshNeed = Need(558, 1_390_000, 1); });
+            Check(english.Contains("1,390,000 files") && english.Contains("1 folder kept changing") && english.Contains("1 file ") && !L.MissingKeys.Any(key => key.Contains("ndeks") || key.Contains("yenileme")), "The note is complete in English");
+        }
+        finally { L.Use("tr"); }
+    }
     static async Task Rollback()
     {
         foreach (bool cancel in new[] { false, true })
@@ -102,10 +170,12 @@ static class Tests
         File.WriteAllBytes(Path.Combine(a, "one.pst"), new byte[10]); File.WriteAllBytes(Path.Combine(b, "two.bin"), new byte[20]); File.WriteAllBytes(Path.Combine(skip, "canary.bin"), new byte[999]);
         using var model = new WorkspaceViewModel(new NativeScanService(), new InventoryFake()); model.RefreshCacheMiB = 64; model.Roots.Add(root); model.Exclusions.Add(skip); await model.ScanAsync(); var old = model.Scan!; var time = model.MeasurementCompletedAt;
         Check(old.RefreshIndex is { Captured: true } && old.Root.LogicalBytes == 30, "Opt-in native UI scan captures an index while respecting exclusions");
+        Check(old.RefreshNeed is { UnusableFiles: 0, UnusableFolders: 0, Files: 2 } need && need.IndexBytes == old.RefreshIndex!.MetadataBytes && model.RefreshCacheStatus.StartsWith("İndeks hazır"), "The counted size of a real scan is the size of its index");
         model.SelectedRow = model.Rows.OfType<FolderEntry>().Single(f => f.Path == a); File.WriteAllBytes(Path.Combine(a, "one.pst"), new byte[12]); File.WriteAllBytes(Path.Combine(b, "two.bin"), new byte[30]); model.Roots.Clear(); model.Roots.Add(Path.Combine(output, "never-selected"));
         await model.RefreshSelectedAsync();
         Check(!model.HasError && model.Scan!.Root.LogicalBytes == 32 && model.HasMixedMeasurements && old.Root.LogicalBytes == 30, "Real selected service updates only the target and atomically preserves older outside observations");
         Check(model.MeasurementCompletedAt == time && !model.CanCompareMeasurements && model.Scan!.RefreshIndex is { Captured: true }, "Real native mixed result keeps baseline time and its reusable index");
+        Check(model.Scan!.RefreshNeed is { UnusableFiles: 0, Files: 2 } merged && merged.IndexBytes == model.Scan.RefreshIndex!.MetadataBytes, "The numbers of the merged result are counted again");
         var mixedRows = model.Rows; model.RefreshCacheMiB = 0;
         Check(model.HasMixedMeasurements && model.Scan!.RefreshIndex == null && !model.CanCompareMeasurements && ReferenceEquals(model.Rows, mixedRows), "Dropping an active cache cannot relabel hybrid measurements as one fresh scan");
         model.RefreshCacheMiB = 64; await model.RemeasureAsync();

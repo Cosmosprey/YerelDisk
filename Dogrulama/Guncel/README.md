@@ -27,13 +27,13 @@ The minimum column is the runner's floor; suites can legitimately report more.
 | Suite | Group | Minimum checks | Scope |
 |---|---|---:|---|
 | AccountingOracle | Normal | 84 | Independent declared-value accounting, 64 seeded cases, alias/volume/unknown-allocation/top-K checks, cancellation and bounded reservations |
-| SelectedRefresh | Normal | 55 | Session index preference, texts that depend on single pass, frozen result scope, personal notes inside and outside the refreshed folder, lease/commit/rollback, mixed times, CSV, native service flow |
-| SelectedRefreshUi | Normal | 54 | Actual controls and table cells, target labels, fallback reasons, locks, mixed-time details and theme/size checks |
+| SelectedRefresh | Normal | 75 | Session index preference, the note on whether a fast refresh is possible and all reasons against it, texts that depend on single pass, frozen result scope, personal notes inside and outside the refreshed folder, lease/commit/rollback, mixed times, CSV, native service flow |
+| SelectedRefreshUi | Normal | 58 | The Settings note about a drive that no index budget can hold, actual controls and table cells, target labels, fallback reasons, locks, mixed-time details and theme/size checks |
 | RefreshExecution | Normal | 45 | Real selected scans, cloned generations, top-K refill, cancellation, final identity checks, fallback, folders that keep changing and growth limits |
 | RefreshExecutionNative | Native | 20 | Hard links, streams, junctions, multi-root replay, boundary moves and full-scan parity |
 | RefreshPlanner | Normal | 52 | Two-stage decisions, scope/identity/index consistency, single-pass results as an unusable base, prefix siblings, cross-boundary IDs, budgets and OOM policy |
 | RefreshPlannerNative | Native | 13 | Real alias creation, exclusions, multi-root scope, unknown junctions and root replacement |
-| RefreshIndex | Normal | 40 | Opt-in defaults, immutable pages/slices, budgets, incomplete inputs, cancellation and long-name accounting |
+| RefreshIndex | Normal | 56 | The counted size of an index and what rules out a fast refresh, opt-in defaults, immutable pages/slices, budgets, incomplete inputs, cancellation and long-name accounting |
 | RefreshIndexNative | Native | 20 | Real metadata capture, links/streams, exclusions, parity, privacy boundaries and cancellation |
 | Remeasure | Normal | 85 | Original-scope transaction, old result preservation, personal notes, cancellation, failures, which partial results may replace the shown one, query/report generations and native fixtures |
 | RemeasureUi | Normal | 39 | Actual action, old rows/cards during replacement, controls, rollback, navigation and bindings |

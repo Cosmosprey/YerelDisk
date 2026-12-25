@@ -80,6 +80,7 @@ internal sealed class ScanResult(FolderEntry root)
     internal IEnumerable<(FolderEntry Owner, FileObservation File)>? FileCandidates;
     internal ObservedFileEvidence? ObservedEvidence;
     internal RefreshIndex? RefreshIndex;
+    internal RefreshNeed? RefreshNeed;
     internal IReadOnlyList<RefreshAreaMeasurement> RefreshedAreas { get; set; } = Array.Empty<RefreshAreaMeasurement>();
     internal bool HasMixedMeasurementTimes => RefreshedAreas.Count > 0;
     internal IEnumerable<(FolderEntry Owner, RefreshDirectoryData Data)>? RefreshDirectoryCandidates;

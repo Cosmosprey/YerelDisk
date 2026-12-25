@@ -174,14 +174,15 @@ internal static class VerifiedScan
 
     static ScanResult Merge(RootState[] states, int fileLimit, TimeSpan elapsed, ScanExclusions exclusions, long refreshIndexBudgetBytes, CancellationToken token)
     {
-        RefreshIndex? CaptureIndex() => refreshIndexBudgetBytes == 0 ? null : RefreshIndex.Capture(
-            states.Select(state => state.Result!),
-            states.Select(state => new RefreshRoot(state.Path, state.Identity.Volume, state.Identity.Id, state.VolumeId)),
-            exclusions.Paths, refreshIndexBudgetBytes, token);
+        var scope = states.Select(state => new RefreshRoot(state.Path, state.Identity.Volume, state.Identity.Id, state.VolumeId));
+        RefreshIndex? CaptureIndex() => refreshIndexBudgetBytes == 0 ? null
+            : RefreshIndex.Capture(states.Select(state => state.Result!), scope, exclusions.Paths, refreshIndexBudgetBytes, token);
+        RefreshNeed? CountIndex() => RefreshIndex.Measure(states.Select(state => state.Result!), scope, exclusions.Paths, token);
         if (states.Length == 1)
         {
             var single = states[0].Result!;
             single.RefreshIndex = CaptureIndex();
+            single.RefreshNeed = CountIndex();
             single.ObservedEvidence = ObservedFileEvidence.Capture([single], exclusions);
             single.PhysicalLinks.Clear(); single.PhysicalLinks.TrimExcess(); single.FileCandidates = null; single.RefreshDirectoryCandidates = null; single.Elapsed = elapsed;
             single.VerificationHistory.AddRange(states[0].History);
@@ -232,10 +233,12 @@ internal static class VerifiedScan
         foreach (var part in refill) RefillCandidates(part, stalePaths, fileLimit);
         var observedEvidence = ObservedFileEvidence.Capture(states.Select(state => state.Result!), exclusions);
         var refreshIndex = CaptureIndex();
+        var refreshNeed = CountIndex();
         foreach (var state in states) { state.Result!.FileCandidates = null; state.Result.RefreshDirectoryCandidates = null; }
         var combined = new ScanResult(new FolderEntry(L.F("Seçilen klasörler ({0})", states.Length), null)) { RetainedFileLimit = fileLimit, Elapsed = elapsed };
         combined.ObservedEvidence = observedEvidence;
         combined.RefreshIndex = refreshIndex;
+        combined.RefreshNeed = refreshNeed;
         if (states.Any(s => s.Result!.Timings != null))
             combined.Timings = new(
                 TimeSpan.FromTicks(states.Sum(s => s.Result!.Timings?.InitialScan.Ticks ?? 0)),

@@ -75,7 +75,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         minimumChoices = [new(L.T("Boyut sınırı yok"), 0), new(L.T("En az 10 MiB"), 10 * 1024 * 1024), new(L.T("En az 100 MiB"), 100 * 1024 * 1024), new(L.T("En az 1 GiB"), 1024 * 1024 * 1024)];
         kindChoices = [new(L.T("Tüm türler"), 0), new(L.T("Önbellek / geçici alan"), 1), new(L.T("Kullanımına bağlı"), 2), new(L.T("Elle silmeyin"), 3)];
         reviewCollectionChoices = [new(L.T("Kural eşleşmeleri"), 0), new(L.T("Diğer büyük alanlar"), 1)];
-        refreshCacheChoices = [new(L.T("Kapalı · varsayılan"), 0), new(L.T("64 MiB · düşük indeks bütçesi"), 64), new(L.T("128 MiB · hızlı yenileme için önerilen"), 128)];
+        refreshCacheChoices = [new(L.T("Kapalı · varsayılan"), 0), new(L.T("64 MiB · düşük indeks bütçesi"), 64), new(L.T("128 MiB · en yüksek indeks bütçesi"), 128)];
         feedbackChoices = [new("Değerlendirilmedi", L.T("Değerlendirilmedi")), new("Faydalı aday", L.T("Faydalı aday")), new("Yanlış eşleşme", L.T("Yanlış eşleşme")), new("Tutacağım", L.T("Tutacağım"))];
         choicesLanguage = L.Language;
     }
@@ -166,7 +166,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public string SinglePassHint => singlePass
         ? L.T("Doğrulama adımı atlanır; ilk tarama bitince sonuç hemen gösterilir. Tarama sırasında değişen dosyalar yeniden ölçülmez; referans karşılaştırması ve hızlı klasör yenileme için doğrulamalı tarama gerekir. Yalnız bu oturumda geçerlidir.")
         : L.T("Varsayılan: doğrulamalı tarama. İlk taramadan sonra klasörler yeniden kontrol edilir ve tarama sırasında değişen alanlar hedefli olarak tekrar ölçülür.");
-    public int FileLimit { get => fileLimit; set { if (Set(ref fileLimit, value)) Notify(nameof(LimitHint)); } }
+    public int FileLimit { get => fileLimit; set { if (!Set(ref fileLimit, value)) return; Notify(nameof(LimitHint)); Notify(nameof(RefreshCacheStatus)); Notify(nameof(RefreshSelectionHint)); } }
     public bool FullFolderPath { get => fullPath; set { if (!remeasuring) Set(ref fullPath, value); } }
     public bool TechnicalColumns { get => technical; set => Set(ref technical, value); }
     public int ReviewMinimum { get => reviewMinimum; set { if (!remeasuring && Set(ref reviewMinimum, value)) FiltersChanged(); } }

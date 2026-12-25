@@ -63,6 +63,7 @@ static class Tests
                 await window.NavigateAsync(WorkspaceView.Settings); window.RefreshCacheSelector.SelectedValue = 0; await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(model.RefreshCacheMiB == 0 && !model.CanRefreshSelected, "Actual selector can disable cache retention again");
                 Screenshot(window, Path.Combine(output, "settings.png"));
+                await LargeScope(window, model, scan, output);
                 await ActionClarity(window, model, scan, refresh, output);
                 await ReviewTimes(window, model, refresh, output);
                 PresentationTraceSources.DataBindingSource.Flush(); Check(errors.ToString().Length == 0, "No WPF binding errors in selected refresh and settings flow");
@@ -72,6 +73,25 @@ static class Tests
             finally { File.WriteAllLines(Path.Combine(output, "results.txt"), log); foreach (string line in log) Console.WriteLine(line); }
         };
         return app.Run();
+    }
+    // The note about a drive that no index budget can hold, as it appears in the real Settings page.
+    static async Task LargeScope(MainWindow window, WorkspaceViewModel model, ScanFake scan, string output)
+    {
+        scan.Next = () =>
+        {
+            var outcome = Data.Outcome(); outcome.Scan.NeedsRetry = true; outcome.Scan.ChangingFolders.Add(@"C:\scope\a"); outcome.Scan.UnverifiedPaths.Add(@"C:\scope\a");
+            outcome.Scan.RefreshNeed = new(558L << 20, 460_000, 1_390_000, 240, 485, 0); return outcome;
+        };
+        await model.ScanAsync(); await window.NavigateAsync(WorkspaceView.Settings);
+        foreach (bool dark in new[] { false, true })
+        {
+            window.Width = 940; window.Height = 680; window.SetTheme(dark); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+            var note = Descendants<TextBlock>(window).Single(text => text.Text == model.RefreshCacheStatus);
+            Check(note.IsVisible && note.TextWrapping == TextWrapping.Wrap && note.Text.Split('\n').Length >= 5 && note.ActualHeight >= 5 * 15 && Inside(note, (FrameworkElement)window.Content), "Settings shows the size of the index and all reasons in the smallest window dark=" + dark);
+            Check(!window.RefreshCacheSelector.Items.Cast<Choice>().Any(choice => choice.Label.Contains("önerilen")), "The list of budgets recommends none dark=" + dark);
+            Screenshot(window, Path.Combine(output, "settings-large-" + (dark ? "dark" : "light") + ".png"));
+        }
+        window.SetTheme(false); scan.Next = () => Data.Outcome(); await model.ScanAsync();
     }
     static async Task ActionClarity(MainWindow window, WorkspaceViewModel model, ScanFake scan, RefreshFake refresh, string output)
     {

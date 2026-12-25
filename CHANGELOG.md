@@ -58,6 +58,11 @@
   the window, and the columns at the next page or measurement. Both keep their width now, the columns for each list, also when the
   language changes. They are kept until the application is closed and are not written to the disk; *Restore defaults* resets them.
   The panel always leaves the list 600 units, about the room it had so far in the narrowest window that shows both.
+- **Fast refresh, said honestly:** Settings recommended the 128 MiB index "for fast refresh" and called an index ready that could
+  not be used. A drive with 1.4 million files needs over 500 MiB, and a single file without a complete measurement rules out the
+  fast way as well, so that every folder refresh measured the whole drive. After a scan, Settings now shows the size of the index
+  that this result needs and lists all reasons against a fast refresh: size, working memory, folders that kept changing, files
+  without a complete measurement. The button hint shows the same, and the notice after a refresh names the actual reason.
 - **Keyboard browsing:** opening a folder lost the keyboard focus, and the way back to the list took about twenty Tab
   presses. The focus now goes to the first row, marked by two lines and not selected, so that Refresh folder and File
   structure still mean the open folder. Going up selects and focuses the folder that was left. Sorting and opening a

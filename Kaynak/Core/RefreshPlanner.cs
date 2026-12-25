@@ -187,18 +187,19 @@ internal static class RefreshPlanner
                     || dir.Data.IssueCount!=0 || !string.IsNullOrEmpty(dir.Data.OwnStreams.StreamError))return false;
                 selectedCount+=dir.FileCount;
             }
-            else if(dir.Data.Measurement is MeasurementState.Unknown or MeasurementState.Previous || !dir.Data.Enumerated)
-            {
-                // A known skipped zero-observation row can stay explicitly
-                // unknown outside the refreshed area; it is never followed.
-                if(dir.FileCount!=0 || dir.Data.FileCount!=0 || dir.Data.LogicalBytes!=0 || dir.Data.AllocatedBytes!=0)return false;
-            }
-            else if(!dir.Data.OwnStreams.StreamsKnown)return false;
+            else if(!IsUsableOutside(dir.Data) || (IsUnseen(dir.Data) && dir.FileCount!=0))return false;
         }
         foreach(var file in index.Files)
-        {if(token.IsCancellationRequested || file.Unverified || !FileIdentity.IsKnown(file.Id) || !file.Allocated.HasValue)return false;}
+        {if(token.IsCancellationRequested || !IsUsable(file))return false;}
         return true;
     }
+    // The two rules that a scan has to meet as a whole. RefreshIndex.Measure counts what breaks them, so that Settings gives the same
+    // reasons as this plan.
+    internal static bool IsUsable(in FileObservation file)=>!file.Unverified && FileIdentity.IsKnown(file.Id) && file.Allocated.HasValue;
+    // A known skipped zero-observation row can stay explicitly unknown outside the refreshed area; it is never followed.
+    internal static bool IsUsableOutside(in RefreshDirectoryData folder)=>IsUnseen(folder)
+        ? folder.FileCount==0 && folder.LogicalBytes==0 && folder.AllocatedBytes==0 : folder.OwnStreams.StreamsKnown;
+    static bool IsUnseen(in RefreshDirectoryData folder)=>folder.Measurement is MeasurementState.Unknown or MeasurementState.Previous || !folder.Enumerated;
     static IEnumerable<(RefreshDirectory Owner,FileObservation File)> Entries(RefreshIndex index)
     {
         using var files=index.Files.GetEnumerator();int position=0;

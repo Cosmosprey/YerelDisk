@@ -97,7 +97,9 @@ Worker, list and in-memory index options explain their costs in Settings. More
 workers do not guarantee a speedup. Auto or 4–6 workers is a reasonable comparison
 starting point for a directory-rich SSD workload; test the same scope on your
 hardware. The optional 64/128 MiB index is session-only and defaults off. This is
-an index accounting budget, not a process-RAM limit.
+an index accounting budget, not a process-RAM limit. After a scan, Settings says
+whether a folder of this result can be refreshed quickly at all, and otherwise why
+not. A whole system drive normally does not fit the highest budget.
 
 ## Known limits
 
