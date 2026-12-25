@@ -292,7 +292,9 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     }
 
     public void CancelScan() => scanCancellation?.Cancel();
-    public void ShowError(string message) { error = message; Notify(nameof(Error)); Notify(nameof(HasError)); }
+    // Counted, because a second attempt can fail with the same text and is news all the same.
+    internal int ErrorsShown { get; private set; }
+    public void ShowError(string message) { error = message; ErrorsShown++; Notify(nameof(Error)); Notify(nameof(HasError)); }
     public void ClearError() { error = ""; Notify(nameof(Error)); Notify(nameof(HasError)); }
     public async Task GoUpAsync() { if (CanGoUp) await BrowseAsync(folder!.Parent!, leaving: folder); }
     internal async Task<bool> InspectComparisonFolderAsync(ScanResult expectedScan, string path)

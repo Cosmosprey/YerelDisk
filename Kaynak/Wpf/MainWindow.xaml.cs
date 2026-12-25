@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -45,6 +46,8 @@ public partial class MainWindow : Window
         if (VersionCard.Child is TextBlock card && typeof(MainWindow).Assembly.GetName().Version is { } version)
             card.Text = L.F("YERELDİSK\nSürüm {0}", $"{version.Major}.{version.Minor}.{version.Build}");
         DataContext = Model;
+        // A window in the other language shows the same messages again, but they are no news.
+        announcedErrors = Model.ErrorsShown; announcedReports = Model.ReportsSaved;
         initialized = true;
         Model.PropertyChanged += ModelChanged;
         DistributionChart.SelectionRequested += Model.SelectDistributionSegment;
@@ -349,8 +352,20 @@ public partial class MainWindow : Window
     internal PopulationWindow? CreatePopulationWindow()
         => Model.CanAnalyzePopulation && Model.Scan is { } scan && Model.PopulationTarget is { } target
             ? new(scan, target) { Owner = this } : null;
+    int announcedErrors, announcedReports;
+    // These messages appear away from the focus, where a screen reader does not notice them. Each one is announced once, however often
+    // the texts are bound again.
+    void AnnounceMessages()
+    {
+        if (announcedErrors != Model.ErrorsShown) { announcedErrors = Model.ErrorsShown; Announce(ErrorText); }
+        if (announcedReports != Model.ReportsSaved && !Model.IsExporting) { announcedReports = Model.ReportsSaved; Announce(ReportNoticeText); }
+    }
+    // After the layout: a message in a box that was hidden until now cannot be read before.
+    void Announce(TextBlock text) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+    { if (text.IsVisible && text.Text.Length > 0) UIElementAutomationPeer.CreatePeerForElement(text)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged); });
     void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is null or nameof(WorkspaceViewModel.Error) or nameof(WorkspaceViewModel.ReportNotice)) AnnounceMessages();
         if (e.PropertyName is null or nameof(WorkspaceViewModel.IsDistribution) or nameof(WorkspaceViewModel.IsTreemap) or nameof(WorkspaceViewModel.IsVisualPresentation) or nameof(WorkspaceViewModel.HasError)) FitWorkspace();
         if (e.PropertyName is null or nameof(WorkspaceViewModel.Treemap) or nameof(WorkspaceViewModel.IsTreemap))
         {

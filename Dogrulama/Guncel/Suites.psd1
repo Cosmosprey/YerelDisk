@@ -42,7 +42,7 @@
         @{ Name='PlacementUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=168; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='Exclusions'; Group='Normal'; Assembly='YerelDisk.Application.Tests'; MinimumPass=61; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ExportUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=43; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
-        @{ Name='ScreenReaderUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=31; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
+        @{ Name='ScreenReaderUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=37; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='AppearanceUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=6; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ExclusionsUi'; Group='Normal'; Assembly='YerelDisk.Wpf.Tests'; MinimumPass=82; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@() }
         @{ Name='ExclusionsNative'; Group='Native'; Assembly='YerelDisk.Application.Tests'; MinimumPass=9; ResultKind='Directory'; Success='^ALL CHECKS PASSED \(\d+\)$'; Capabilities=@('HardLink','Junction','Acl') }

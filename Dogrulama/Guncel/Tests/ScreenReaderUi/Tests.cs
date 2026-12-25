@@ -1,10 +1,14 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using YerelDisk;
@@ -16,21 +20,23 @@ using YerelDisk.Wpf;
 internal static class ScreenReaderUiTests
 {
     static readonly List<string> log = [];
+    static string output = "";
     static void Check(bool ok, string label) { if (!ok) throw new Exception(label); log.Add("PASS " + label); }
     static async Task Idle() { await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); }
 
     [STAThread]
     static int Main(string[] args)
     {
+        if (args is ["--listen", var handle]) { int code = 1; var thread = new Thread(() => code = Listen(nint.Parse(handle, CultureInfo.InvariantCulture))); thread.SetApartmentState(ApartmentState.MTA); thread.Start(); thread.Join(); return code; }
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
-        string output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
+        output = Path.GetFullPath(args[0]); Directory.CreateDirectory(output);
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/YerelDisk;component/Theme.xaml") });
         var errors = new StringWriter(); PresentationTraceSources.DataBindingSource.Listeners.Add(new TextWriterTraceListener(errors)); PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
         app.Startup += async (_, _) =>
         {
             int failures = 0;
-            foreach (Func<Task> test in new Func<Task>[] { FolderRows, EveryView, ScrolledRows, ButtonsAndBoxes, EverythingFocusable, LanguageSwitch })
+            foreach (Func<Task> test in new Func<Task>[] { FolderRows, EveryView, ScrolledRows, ButtonsAndBoxes, EverythingFocusable, LanguageSwitch, Announcements })
             {
                 if (args.Length > 1 && !args[1].Split(',').Contains(test.Method.Name)) continue;
                 try { L.Use("tr"); await test(); }
@@ -188,6 +194,39 @@ internal static class ScreenReaderUiTests
         var back = english.SwitchLanguage("tr")!; await back.NavigateAsync(WorkspaceView.Folders); await Idle(); Check(Rows(back.ResultsGrid)[0].Row == "Oyunlar. Boyut: 8,00 GiB" && Name(back.FoldersNav) == "Klasörler", "Back in Turkish the names are Turkish again");
         back.Close();
     }
+    // Messages that appear away from the focus. A screen reader is a program of its own, so the listener is one too, and it uses the same
+    // interface of Windows. Within one process every announcement arrives twice, and the listener of .NET can hold them back for a while.
+    static async Task Announcements()
+    {
+        using var model = new WorkspaceViewModel(new Fake()); var window = await Scanned(model); string folder = Directory.CreateDirectory(Path.Combine(output, "own-fixtures")).FullName, missing = Path.Combine(folder, "yok", "rapor.csv"), report = Path.Combine(folder, "rapor.csv");
+        var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 };
+        foreach (string value in new[] { typeof(ScreenReaderUiTests).Assembly.Location, "--listen", new WindowInteropHelper(window).Handle.ToString(CultureInfo.InvariantCulture) }) start.ArgumentList.Add(value);
+        using var listener = Process.Start(start)!; var heard = new ConcurrentQueue<string>(); var ready = new TaskCompletionSource<string>();
+        listener.OutputDataReceived += (_, e) => { if (!ready.TrySetResult(e.Data ?? "") && e.Data != null) heard.Enqueue(e.Data); }; listener.BeginOutputReadLine();
+        // Waits for the first announcement if one is due, and then long enough to notice one too many.
+        async Task<string[]> Heard(Func<Task> action, bool due) { heard.Clear(); await action(); for (int i = 0; due && heard.IsEmpty && i < 100; i++) await Task.Delay(50); await Idle(); await Task.Delay(600); return [.. heard]; }
+        try
+        {
+            string first = await ready.Task.WaitAsync(TimeSpan.FromSeconds(30)); if (first != "listening") throw new Exception("No listener: " + first);
+            for (int i = 0; i < 100 && !AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged); i++) await Task.Delay(50);
+            var error = await Heard(() => window.ExportAsync(missing), true); Check(error.Length == 1 && error[0] == model.Error && model.Error.StartsWith("Rapor kaydedilemedi"), $"An error is announced once ({string.Join(" | ", error)})");
+            var again = await Heard(() => window.ExportAsync(missing), true); Check(again.Length == 1 && again[0] == model.Error, $"The same error of a second attempt is announced again ({again.Length})");
+            var quiet = await Heard(async () => { await model.SortAsync("Name"); await window.NavigateAsync(WorkspaceView.Files); await window.NavigateAsync(WorkspaceView.Folders); window.SetTheme(true); window.SetTheme(false); model.SelectedRow = model.Rows[0]; }, false); Check(quiet.Length == 0, $"It is not read again while the user goes on working ({string.Join(" | ", quiet)})");
+            var closed = await Heard(() => { window.ErrorCloseButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); return Task.CompletedTask; }, false); Check(closed.Length == 0 && !model.HasError, "Closing the box says nothing");
+            var saved = await Heard(() => window.ExportAsync(report), true); Check(saved.Length == 1 && saved[0] == model.ReportNotice && saved[0].StartsWith("Rapor kaydedildi"), $"A saved report is announced once ({string.Join(" | ", saved)})");
+            quiet = await Heard(async () => { await model.SortAsync("Size"); await window.NavigateAsync(WorkspaceView.Issues); await window.NavigateAsync(WorkspaceView.Folders); }, false); Check(quiet.Length == 0, $"This is not repeated either ({string.Join(" | ", quiet)})");
+        }
+        finally { listener.StandardInput.Close(); if (!listener.WaitForExit(5000)) listener.Kill(); window.Close(); }
+    }
+    static int Listen(nint window)
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        var windows = (IUIAutomation)Activator.CreateInstance(Type.GetTypeFromCLSID(new("ff48dba4-60ef-4201-aa87-54103eef594e"))!)!; const int name = 30005, liveRegionChanged = 20024, subtree = 7;
+        var withName = windows.CreateCacheRequest(); withName.AddProperty(name); var hear = new Hearing(name);
+        windows.AddAutomationEventHandler(liveRegionChanged, windows.ElementFromHandle(window), subtree, withName, hear);
+        Console.WriteLine("listening"); Console.In.ReadToEnd(); windows.RemoveAllEventHandlers(); return 0;
+    }
+    sealed class Hearing(int name) : IUIAutomationEventHandler { public void HandleAutomationEvent(IUIAutomationElement sender, int eventId) => Console.WriteLine(sender.GetCachedPropertyValue(name)); }
     static async Task<MainWindow> Scanned(WorkspaceViewModel model) { var window = Open(model); model.Roots.Add(@"C:\demo"); await model.ScanAsync(); await Idle(); window.UpdateLayout(); return window; }
     static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
     {
@@ -212,3 +251,19 @@ internal static class ScreenReaderUiTests
         }
     }
 }
+
+// The part of the interface of Windows (UIAutomationClient.h) that the listener needs. The numbered members only keep the places.
+[ComImport, Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IUIAutomation
+{
+    void _1(); void _2(); void _3(); IUIAutomationElement ElementFromHandle(nint window); void _5(); void _6(); void _7(); void _8(); void _9(); void _10(); void _11(); void _12(); void _13(); void _14(); void _15(); void _16(); void _17();
+    IUIAutomationCacheRequest CreateCacheRequest(); void _19(); void _20(); void _21(); void _22(); void _23(); void _24(); void _25(); void _26(); void _27(); void _28(); void _29();
+    void AddAutomationEventHandler(int eventId, IUIAutomationElement element, int scope, IUIAutomationCacheRequest cacheRequest, IUIAutomationEventHandler handler); void _31(); void _32(); void _33(); void _34(); void _35(); void _36(); void _37(); void _38();
+    void RemoveAllEventHandlers();
+}
+[ComImport, Guid("d22108aa-8ac5-49a5-837b-37bbb3d7591e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IUIAutomationElement { void _1(); void _2(); void _3(); void _4(); void _5(); void _6(); void _7(); void _8(); void _9(); object GetCachedPropertyValue(int property); }
+[ComImport, Guid("b32a92b5-bc25-4078-9c08-d7ee95c48e03"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IUIAutomationCacheRequest { void AddProperty(int property); }
+[ComImport, Guid("146c3c17-f12e-4e22-8c27-f894b9b79c69"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IUIAutomationEventHandler { void HandleAutomationEvent(IUIAutomationElement sender, int eventId); }

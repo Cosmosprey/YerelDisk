@@ -64,7 +64,7 @@
           <DockPanel>
             <Button x:Name="ErrorCloseButton" DockPanel.Dock="Right" Content="{local:Loc 'Kapat'}" Click="CloseError" VerticalAlignment="Top" MinHeight="28" Padding="10,4" Margin="12,0,0,0" AutomationProperties.Name="{local:Loc 'Hatayı kapat'}" />
             <TextBlock DockPanel.Dock="Left" Text="{local:Loc 'Hata'}" FontWeight="SemiBold" Foreground="{DynamicResource ErrorInk}" Margin="0,0,12,0" />
-            <TextBlock Text="{Binding Error}" TextWrapping="Wrap" />
+            <TextBlock x:Name="ErrorText" Text="{Binding Error}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
           </DockPanel>
         </Border>
         <Border x:Name="ScopeNoticeCard" Background="{DynamicResource WarningSurface}" BorderBrush="{DynamicResource WarningLine}" BorderThickness="1" CornerRadius="7" Padding="12,8" Margin="0,0,0,10" Visibility="{Binding ShowScopeNotice, Converter={StaticResource Visible}}">
@@ -194,7 +194,7 @@
       </Grid>
       <StackPanel Grid.Row="5" Margin="0,12,0,0"><ProgressBar Height="3" IsIndeterminate="{Binding IsBusy}" Maximum="1" Value="0" Foreground="{DynamicResource Accent}" Background="{DynamicResource Line}" BorderThickness="0" />
         <DockPanel Margin="0,9,0,0">
-          <TextBlock x:Name="ReportNoticeText" DockPanel.Dock="Right" Text="{Binding ReportNotice}" ToolTip="{Binding ReportNoticeDetail}" FontSize="11" FontWeight="SemiBold" MaxWidth="360" TextTrimming="CharacterEllipsis" Margin="12,0,0,0" />
+          <TextBlock x:Name="ReportNoticeText" AutomationProperties.LiveSetting="Polite" DockPanel.Dock="Right" Text="{Binding ReportNotice}" ToolTip="{Binding ReportNoticeDetail}" FontSize="11" FontWeight="SemiBold" MaxWidth="360" TextTrimming="CharacterEllipsis" Margin="12,0,0,0" />
           <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis"><TextBlock.ToolTip><StackPanel MaxWidth="700"><TextBlock Text="{Binding Status}" TextWrapping="Wrap" /><TextBlock Text="{Binding ScopeText}" TextWrapping="Wrap" Margin="0,8,0,0" /></StackPanel></TextBlock.ToolTip></TextBlock>
         </DockPanel>
       </StackPanel>

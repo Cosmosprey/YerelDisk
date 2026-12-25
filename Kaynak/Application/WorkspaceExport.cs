@@ -8,6 +8,7 @@ internal sealed partial class WorkspaceViewModel
     bool exporting;
     (DateTime Time, string Path)? savedReport;
     public bool IsExporting => exporting;
+    internal int ReportsSaved { get; private set; }
     // Has a place of its own next to the status, which goes on telling how the scan ended. Built when read, so it follows the language.
     public string ReportNotice => exporting ? L.T("Rapor kaydediliyor…")
         : savedReport is { } saved ? L.F("Rapor kaydedildi · {0:t} · {1}", saved.Time, Path.GetFileName(saved.Path)) : "";
@@ -24,7 +25,7 @@ internal sealed partial class WorkspaceViewModel
         try
         {
             await Task.Run(() => report.Write(filename));
-            savedReport = (DateTime.Now, Path.GetFullPath(filename));
+            savedReport = (DateTime.Now, Path.GetFullPath(filename)); ReportsSaved++;
         }
         catch (Exception ex) { if (!disposed) ShowError(L.F("Rapor kaydedilemedi. {0}", PresentationText.FileError(ex))); }
         finally { exporting = false; if (!disposed) ReportChanged(); }

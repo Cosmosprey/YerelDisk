@@ -151,6 +151,8 @@
   *Use this scope*.
 - **Space distribution by keyboard:** opening a folder with its arrow lost the keyboard focus. It goes to the first arrow of the new
   folder, and going up returns to the bar of the folder that was left, as in the table and the treemap.
+- A screen reader now announces the error box and the "Report saved" message when they appear, each of them once. Until now they
+  appeared silently, away from the keyboard focus.
 
 ## 1.31.0 — 2026-12-15
 
