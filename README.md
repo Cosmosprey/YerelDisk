@@ -11,7 +11,7 @@ Download a new portable package to update it.
 
 ## Download and run
 
-1. Download **YerelDisk-1.31.0-win-x64.zip** from Releases. GitHub's **Source code**
+1. Download **YerelDisk-1.32.0-win-x64.zip** from Releases. GitHub's **Source code**
    ZIP is for developers and requires a build.
 2. Extract the **entire ZIP** to a folder.
 3. Open **YerelDisk.exe**, choose folders, and start a scan.
@@ -31,14 +31,19 @@ download integrity and does not establish publisher identity.
 - Select multiple local roots and exclude specific subfolders.
 - Browse folders and retained large files with search, sorting, light/dark themes,
   and a disk-space distribution view. Unknown sizes stay below measured sizes.
+- See the largest subfolders as a **treemap**. The area of a tile is the percentage
+  that it shows; folders of unknown size are marked instead of guessed.
 - Switch the interface between Turkish and English with the **TR / EN** button in
   the sidebar (the first start follows the Windows display language). The switch
   keeps the scan result, selection and session lists. The English text is a
   translation of the Turkish original and has not been reviewed by a native speaker.
 - Scan metadata in parallel, with bounded verification and targeted repair of
-  changes discovered during a scan.
+  changes discovered during a scan. An optional **single-pass scan** skips the
+  verification; its result says so and cannot be used as a comparison reference.
 - Save a compressed folder-measurement reference and compare a later scan of the
   same scope. Manage recent references and optionally remember a default folder.
+  Large folders that only one of the two scans has seen are listed as **newly seen**
+  or **no longer seen**, with the note that their absence was not verified.
   Comparisons track folder logical-size changes; they are not file-content diffs
   or a continuous background monitor.
 - Reuse scan profiles containing roots and exclusions; remembering them is optional.
@@ -53,6 +58,8 @@ download integrity and does not establish publisher identity.
 - Inspect limited local application records on request for installation-path clues.
 
 ![Folders and sample measurements](docs/screenshots/folders.png)
+
+![Treemap of the same sample folders](docs/screenshots/treemap.png)
 
 ![Experimental review clues using sample data](docs/screenshots/review.png)
 
@@ -118,8 +125,8 @@ band) and the WindowsDesktop references. The ready-to-run package needs no SDK.
 
 Normal builds/tests disable external package sources. The explicit publish
 command downloads Microsoft's runtime packs from nuget.org when missing.
-Development downloads are separate from app activity. Local source runs passed 1,732 Normal and
-213 Native checks (1,945 across 51 suites); CI runs the 1,732 Normal checks against the
+Development downloads are separate from app activity. Local source runs passed 2,491 Normal and
+262 Native checks (2,753 across 59 suites); CI runs the 2,491 Normal checks against the
 published DLLs. Counts describe checks, not independent use cases or real-world accuracy.
 [Coverage and limits](Dogrulama/Guncel/README.md).
 

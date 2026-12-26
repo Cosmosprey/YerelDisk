@@ -12,8 +12,8 @@ empty. User app startup does not run these developer tests.
 .\Kaynak\Dogrula.cmd -All -KeepFixtures
 ```
 
-The latest local main-build run recorded 1,732 Normal + 213 Native = 1,945 passing
-assertions in 51 suites. Counts include related checks and theme/size repetitions;
+The latest local main-build run recorded 2,491 Normal + 262 Native = 2,753 passing
+assertions in 59 suites. Counts include related checks and theme/size repetitions;
 they are not independent bug scenarios, an accuracy score or a coverage percentage.
 The package must be verified against its own published DLLs as described in
 [development](../../docs/DEVELOPMENT.md). Normal includes some real filesystem
@@ -116,7 +116,7 @@ accuracy. Historical local audits and personal run reports are not included.
 
 ## Optional developer tools
 
-PowerShell 7: `Dogrulama/Guncel/Mutasyon/Run.ps1` checks ten curated semantic
+PowerShell 7: `Dogrulama/Guncel/Mutasyon/Run.ps1` checks eleven curated semantic
 faults in separate source copies, after an unchanged baseline passes. A mapped
 expected assertion must reject each fault; a crash, build error or timeout does
 not count. [Mutation scope](Mutasyon/README.md). It is not run automatically on

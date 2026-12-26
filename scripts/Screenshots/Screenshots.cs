@@ -28,13 +28,15 @@ static class Screenshots
                 window.Show(); model.Roots.Add(@"D:\SampleDisk"); await model.ScanAsync();
                 await window.NavigateAsync(WorkspaceView.Folders); window.SetTheme(false);
                 await Capture(window, output, "folders.png");
+                await model.SetFolderPresentationAsync(FolderPresentation.Treemap);
+                await Capture(window, output, "treemap.png");
                 await model.SetDistributionModeAsync(true); window.SetTheme(true);
                 await Capture(window, output, "distribution.png");
                 model.ReviewMinimum = 0; await window.NavigateAsync(WorkspaceView.Review); await model.RefreshAsync();
                 if (model.Rows.Count == 0) throw new Exception("Example review fixture produced no rows.");
                 model.SelectedRow = model.Rows[0];
                 await Capture(window, output, "review.png");
-                Console.WriteLine("Generated 3 screenshots from synthetic metadata only.");
+                Console.WriteLine("Generated 4 screenshots from synthetic metadata only.");
                 window.Close(); app.Shutdown(0);
             }
             catch (Exception error) { Console.Error.WriteLine(error); window.Close(); app.Shutdown(1); }
