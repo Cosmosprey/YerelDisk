@@ -4,12 +4,12 @@ internal sealed record PopulationTypeRow(string Extension, long Count, long Byte
 {
     public string CountText => Count.ToString("N0");
     public string SizeText => PresentationText.Size(Bytes);
-    // Gemini 1.30.3: use shared boundary-aware share formatting.
+    // Use shared boundary-aware share formatting.
     public string ShareText => PresentationText.Share(Fraction);
 }
 internal readonly record struct PopulationAreaRow(string Path, string? Caption, long? Count, long? Bytes, bool Partial, double Fraction = 0)
 {
-    // Gemini 1.30.3: keep drive root text (e.g. D:\) when GetFileName returns empty.
+    // Keep drive root text (e.g. D:\) when GetFileName returns empty.
     public string Name => Caption ?? (System.IO.Path.GetFileName(Path.TrimEnd('\\')) is { Length: > 0 } name ? name : Path);
     public string CountText => Count is { } n ? n.ToString("N0") + (Partial ? L.T(" · kısmi") : "") : L.T("Ölçülemedi");
     public string SizeText => Bytes is { } b ? PresentationText.Size(b) : "—";

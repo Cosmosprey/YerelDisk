@@ -27,7 +27,7 @@ public partial class MainWindow : Window
     object? lastSelection;
     ReferenceLibrary? referenceLibrary;
     Lazy<ScanProfiles> scanProfiles = new(ScanProfiles.LoadDefault);
-    // Claude 1.31.0 (language branch): language + colour theme are the only remembered preferences (see AppearancePreferences).
+    // Language + colour theme are the only remembered preferences (see AppearancePreferences).
     // A window created without a store keeps them in memory only, so tests and tools never touch %LocalAppData%.
     readonly AppearancePreferences preferences;
     // Widths that the user has dragged. They live as long as the application and are never written to the disk.
@@ -191,7 +191,7 @@ public partial class MainWindow : Window
     async void StartScan(object sender, RoutedEventArgs e)
     {
         if (Model.IsSettings) await NavigateAsync(WorkspaceView.Folders);
-        // Gemini 1.30.3: window close during NavigateAsync disposes the model before ScanAsync runs.
+        // Window close during NavigateAsync disposes the model before ScanAsync runs.
         if (closing || allowClose || Model.IsDisposed) return;
         await Model.ScanAsync(); ConfigureColumns();
         if (Model.View == WorkspaceView.Folders) FoldersNav.IsChecked = true;
@@ -200,14 +200,14 @@ public partial class MainWindow : Window
     async void Remeasure(object sender, RoutedEventArgs e)
     {
         if (Model.IsSettings) await NavigateAsync(WorkspaceView.Folders);
-        // Gemini 1.30.3: window close during NavigateAsync disposes the model before RemeasureAsync runs.
+        // Window close during NavigateAsync disposes the model before RemeasureAsync runs.
         if (closing || allowClose || Model.IsDisposed) return;
         await Model.RemeasureAsync(); ConfigureColumns();
         if (Model.View == WorkspaceView.Folders) FoldersNav.IsChecked = true;
     }
     async void RefreshSelected(object sender, RoutedEventArgs e)
     {
-        // Gemini 1.30.3: match StartScan/Remeasure close guard before calling RefreshSelectedAsync.
+        // Match StartScan/Remeasure close guard before calling RefreshSelectedAsync.
         if (closing || allowClose || Model.IsDisposed) return;
         await Model.RefreshSelectedAsync(); ConfigureColumns();
     }
@@ -254,9 +254,9 @@ public partial class MainWindow : Window
             return;
 
         // Keep fractional touchpad deltas and combine bursts before applying the offset.
-        // Claude 1.21.1: follow Windows' "lines per notch" setting (Settings > Mouse). Page mode (-1)
-        // moves one viewport per notch. Claude 1.30.1: 12 px per line (36 px at the default three lines,
-        // about one row per notch); it was 8 px (24 px, 0.6 row), which felt slow on long lists.
+        // Follow Windows' "lines per notch" setting (Settings > Mouse). Page mode (-1)
+        // moves one viewport per notch. 12 px per line (36 px at the default three lines,
+        // about one row per notch); 8 px (24 px, 0.6 row) felt slow on long lists.
         int lines = SystemParameters.WheelScrollLines;
         double perNotch = lines < 0 ? viewer.ViewportHeight : 12d * lines;
         pendingWheelDistance -= e.Delta * (perNotch / Mouse.MouseWheelDeltaForOneLine);
@@ -387,7 +387,7 @@ public partial class MainWindow : Window
         if (closing || allowClose || Model.IsDisposed || !Model.CanExport) return;
         var dialog = new SaveFileDialog { Filter = L.T("CSV raporu (*.csv)|*.csv"), FileName = "YerelDisk-rapor.csv", AddExtension = true, DefaultExt = ".csv", OverwritePrompt = true };
         if (dialog.ShowDialog(this) != true) return;
-        // Gemini 1.30.3: window close while SaveFileDialog is open must not touch a disposed model.
+        // Window close while SaveFileDialog is open must not touch a disposed model.
         if (closing || allowClose || Model.IsDisposed || !Model.CanExport) return;
         await ExportAsync(dialog.FileName);
     }
@@ -426,7 +426,7 @@ public partial class MainWindow : Window
     void ToggleTheme(object sender, RoutedEventArgs e) { SetTheme(!dark); preferences.SetDark(dark); }
     void ToggleLanguage(object sender, RoutedEventArgs e) => SwitchLanguage(L.Language == "tr" ? "en" : "tr");
 
-    // Claude 1.31.0 (language pilot): XAML text is resolved when a window loads, so a language change builds a
+    // XAML text is resolved when a window loads, so a language change builds a
     // new window for the SAME WorkspaceViewModel. Scan result, selection, filters and the session-only profile and
     // reference lists move with it; the old window lets go of the model's PropertyChanged event and closes
     // WITHOUT disposing the model (allowClose is already true, so WindowClosing does nothing). Only while idle.
@@ -492,7 +492,7 @@ public partial class MainWindow : Window
         DetailSplitter.Visibility = side ? Visibility.Visible : Visibility.Collapsed;
         FitDetails();
         bool compact = ActualHeight < 790;
-        // Claude 1.30.2: at the smallest heights the version card was cut off by the bottom sidebar panel; the version is in the title bar.
+        // At the smallest heights the version card was cut off by the bottom sidebar panel; the version is in the title bar.
         VersionCard.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         bool compactReview = compact && Model.IsReview;
         ResultsPathRow.Visibility = compactReview ? Visibility.Collapsed : Visibility.Visible;
@@ -530,7 +530,7 @@ public partial class MainWindow : Window
         if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && Model.CanSearch) { SearchBox.Focus(); SearchBox.SelectAll(); e.Handled = true; }
         else if (e.Key == Key.F6) { ShowDetails(this, new RoutedEventArgs()); e.Handled = true; }
     }
-    // Claude 1.7.2: Alt+Up and Esc run after the focused control (bubbling KeyDown), so an open
+    // Alt+Up and Esc run after the focused control (bubbling KeyDown), so an open
     // drop-down closes on Esc first. With Alt held WPF reports Key.System; the key is in SystemKey.
     // Handled is set before awaiting: routing has finished by the time an await resumes.
     async void WindowKeyDownAfterControls(object sender, KeyEventArgs e)

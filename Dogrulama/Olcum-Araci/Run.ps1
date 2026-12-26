@@ -4,7 +4,7 @@ param([ValidateRange(1,5)][int]$Rounds=3,[ValidateRange(1,100)][int]$FilesPerDir
     [ValidateRange(1,500000)][int]$FileLimit=100000,[string[]]$Operations,[ValidateSet(1,4,8)][int[]]$Workers=@(1,4,8),
     [ValidateSet('many','sparse')][string[]]$Workloads=@('many','sparse'),[string]$ExistingFixtureRun,[switch]$KeepFixtures)
 $ErrorActionPreference='Stop'
-# Claude 1.30.0: Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
+# Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
 $CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }
 $cases=@(foreach($workload in @('many','sparse')){foreach($worker in @(1,4,8)){foreach($cache in @(0,128)){[pscustomobject]@{Workload=$workload;Operation='scan';Workers=$worker;Cache=$cache}}}})
 $cases+=@(foreach($operation in @('selected-small','selected-half','whole','missing','remeasure')){[pscustomobject]@{Workload='many';Operation=$operation;Workers=4;Cache=128}})

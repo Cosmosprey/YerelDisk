@@ -49,9 +49,9 @@ internal sealed class ScanResult(FolderEntry root)
     public bool ScopeChanged;
     public TimeSpan Elapsed;
     internal ScanTimings? Timings;
-    public int Workers = 1; // Claude 1.3.0: worker threads used by the scan.
+    public int Workers = 1; // Worker threads used by the scan.
     public int RetainedFileLimit = FileLimit;
-    // Claude 1.3.1: stopped early by a root-level error (root not readable, root check failed,
+    // Stopped early by a root-level error (root not readable, root check failed,
     // or a selected root that could not be scanned): the result is partial.
     public bool Failed;
     public List<string> RootPaths { get; } = [root.Path];
@@ -73,7 +73,7 @@ internal sealed class ScanResult(FolderEntry root)
     public int RetryCount;
     public long RefreshedFolders, VerifiedFolders;
     public int VerificationRounds;
-    // Gemini 1.31.1: true when the user chose single-pass fast scan (directory re-verification skipped).
+    // True when the user chose single-pass fast scan (directory re-verification skipped).
     public bool VerificationSkipped;
     internal bool NeedsRetry;
     internal Dictionary<FileKey, LinkAllocation> PhysicalLinks { get; } = [];
@@ -104,7 +104,7 @@ internal sealed class ScanResult(FolderEntry root)
     public const int IssueLimit = 10_000;
 }
 
-// Claude 1.9.1: Size and Linked (Links > 1 when observed) tell a real hard link from a stale
+// Size and Linked (Links > 1 when observed) tell a real hard link from a stale
 // observation of a file that was moved: one name each time means the earlier name is gone.
 internal sealed record LinkAllocation(FolderEntry Owner, long Bytes, string? Name = null, long Size = 0, bool Linked = true, bool AllocationKnown = true);
 internal sealed record ScanPolicy((uint Volume, ulong Id) RootIdentity, bool VerifyDirectories = true);
@@ -142,7 +142,7 @@ internal static class DiskScanner
         int fileLimit = ScanResult.FileLimit)
         => ScanCore(input, progress, token, fileLimit, []);
 
-    // Claude 1.3.0: the traversal moved to ScanRun, which runs it on one or more worker threads.
+    // The traversal is in ScanRun, which runs it on one or more worker threads.
     // workers: 0 = automatic (VolumeInfo.ScanWorkers); tests pass an explicit count.
     internal static ScanResult ScanCore(string input, IProgress<ScanProgress>? progress, CancellationToken token,
         int fileLimit, HashSet<(uint Volume, ulong Id)> seenLinks, int workers = 0)
@@ -237,7 +237,7 @@ internal static class NativeMetadata
         bool streamsKnown = true;
         string streamError = "";
         bool hasBaseTotals = directory;
-        // Gemini 1.30.3: query FileStandardInfo only when named streams are disabled or FileStreamInfo cannot supply totals.
+        // Query FileStandardInfo only when named streams are disabled or FileStreamInfo cannot supply totals.
         void ReadStandard()
         {
             if (hasBaseTotals) return;

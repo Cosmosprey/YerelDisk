@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace YerelDisk;
 
-// Claude 1.31.0 (language pilot, branch dil-ingilizce): the Turkish source text IS the key, so Turkish
+// The Turkish source text IS the key, so Turkish
 // behaviour and every existing test stay unchanged. English comes from one catalog embedded in this
 // assembly (Localization/en.json); it is never fetched from anywhere. A missing English entry falls back
 // to the Turkish text and is recorded in MissingKeys so tests can fail on untranslated strings.

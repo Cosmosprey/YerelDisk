@@ -12,7 +12,7 @@ internal static class PresentationText
         double number = bytes;
         int unit = 0;
         while (number >= 1024 && unit < units.Length - 1) { number /= 1024; unit++; }
-        // Gemini 1.30.3: promote to the next unit when N2 rounding would display 1024.00.
+        // Promote to the next unit when N2 rounding would display 1024.00.
         if (unit > 0 && unit < units.Length - 1 && Math.Round(number, 2, MidpointRounding.AwayFromZero) >= 1024)
         { number /= 1024; unit++; }
         return number.ToString(unit == 0 ? "N0" : "N2", CultureInfo.CurrentCulture) + " " + units[unit];
@@ -29,8 +29,8 @@ internal static class PresentationText
         _ => ex.Message
     };
 
-    // Gemini 1.30.3: shared percentage label; keeps lower threshold at 0.001 and avoids rounding <100% shares to %100,0.
-    // Claude 1.31.0 (language pilot): the percent sign follows the language ("%12,3" / "12.3%"); thresholds are unchanged.
+    // Shared percentage label; keeps lower threshold at 0.001 and avoids rounding <100% shares to %100,0.
+    // The percent sign follows the language ("%12,3" / "12.3%"), the thresholds do not.
     internal static string Share(double share)
     {
         string Number(double percent) => percent.ToString("N1", CultureInfo.CurrentCulture);

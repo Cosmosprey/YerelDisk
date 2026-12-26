@@ -94,7 +94,7 @@ internal static class Tests
                     double twoRows = dialog.Changes.ColumnHeaderHeight + 2 * dialog.Changes.RowHeight;
                     Check(dialog.Changes.ActualHeight >= twoRows && dialog.Navigation.ActualWidth > 0,
                         $"Usable grid in {(dark ? "compact dark" : "wide light")} ({dialog.Changes.ActualHeight:N0} px)");
-                    // Claude 1.21.1: implicit Window styles skip derived windows; the dialog sets its own theme brushes.
+                    // Implicit Window styles skip derived windows; the dialog sets its own theme brushes.
                     var themed = new ReferenceLibraryWindow(library)
                     {
                         Owner = dialog, WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, ShowActivated = false
@@ -136,7 +136,7 @@ internal static class Tests
                 await dialog.OpenReferenceAsync(corrupt);
                 Check(dialog.Feedback.Text.Contains("okunamadı") && dialog.Changes.Items.Count == 3, "Malformed reference leaves previous results visible");
                 Check(library.Recent.All(item => item.Path != corrupt && item.Path != differentVolume), "Failed comparisons do not enter the history");
-                // Claude 1.20.1: Windows file errors, gzip damage and busy closing show Turkish guidance.
+                // Windows file errors, gzip damage and busy closing show Turkish guidance.
                 string locked = Path.Combine(output, "locked.yereldisk");
                 File.Copy(compact, locked, true);
                 byte[] lockedBytes = File.ReadAllBytes(locked);
@@ -299,7 +299,6 @@ internal static class Tests
         Check(v.Focused == Root + @"\k-07\a", "Enter opens the focused row, not the selected one");
     }
 
-    // Enter on a row without subfolders must not move on to the next row: a second Enter would open that one.
     // WPF reports a double-click of every button. Only the left one opens something.
     static async Task OtherButtons(View v)
     {
@@ -308,6 +307,7 @@ internal static class Tests
         await DoubleClick(MouseButton.Right); await DoubleClick(MouseButton.Middle); Check(v.Window.Location.Text == before, "Only the left button opens a folder with a double-click");
         await DoubleClick(MouseButton.Left); await v.Settle(folder); Check(v.Window.Location.Text == folder, "The left one still does");
     }
+    // Enter on a row without subfolders must not move on to the next row: a second Enter would open that one.
     static async Task EnterOnALeaf(View v)
     {
         await v.Open(Tree(1), Tree(5));

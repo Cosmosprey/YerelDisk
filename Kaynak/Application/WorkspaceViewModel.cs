@@ -62,7 +62,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public Choice[] MinimumChoices { get { EnsureChoices(); return minimumChoices; } }
     public Choice[] KindChoices { get { EnsureChoices(); return kindChoices; } }
     public Choice[] ReviewCollectionChoices { get { EnsureChoices(); return reviewCollectionChoices; } }
-    // Claude 1.31.0 dil: choice lists carry translated labels, so they are rebuilt whenever the language L uses changes.
+    // Choice lists carry translated labels, so they are rebuilt whenever the language L uses changes.
     // A frozen `{ get; } = [...]` would keep the language of the first window after a TR/EN switch (the model is reused).
     string choicesLanguage = "";
     Choice[] workerChoices = [], limitChoices = [], minimumChoices = [], kindChoices = [], reviewCollectionChoices = [], refreshCacheChoices = [];
@@ -101,7 +101,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public long MaximumVisibleSize { get; private set; }
     public bool IsBusy => busy;
     public bool IsRefreshing => refreshing;
-    // Gemini 1.30.3: expose disposal state for async-void UI handlers returning from navigation.
+    // Expose disposal state for async-void UI handlers returning from navigation.
     internal bool IsDisposed => disposed;
     public bool CanScan => !disposed && !busy && Roots.Count > 0;
     public bool CanStop => busy;
@@ -136,7 +136,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public bool IsEmpty => rows.Count == 0;
     public bool HasError => error.Length > 0;
     public string Error => error;
-    // Claude 1.31.0 (language pilot): Turkish text is the catalog key (see Core/Localization.cs).
+    // Turkish text is the catalog key (see Core/Localization.cs).
     public string RootsLabel => (Roots.Count switch { 0 => L.T("Henüz bir konum seçilmedi"), 1 => Roots[0], _ => L.F("{0} klasör seçildi · listeyi düzenleyebilirsiniz", Roots.Count) })
         + (Exclusions.Count > 0 ? L.P(Exclusions.Count, " · sonraki taramada {0} hariç tutma") : "");
     public string Title => view switch { WorkspaceView.Folders => L.T("Alan nerede kullanılıyor?"), WorkspaceView.Files => L.T("En büyük dosyalar"), WorkspaceView.Review when IsUnrecognized => L.T("Diğer büyük alanlar"), WorkspaceView.Review => L.T("İnceleme adayları"), WorkspaceView.Issues => L.T("Tarama uyarıları"), _ => L.T("Kullanımınıza göre ayarlayın") };
@@ -195,7 +195,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public object? SelectedRow { get => selection; set { if (!remeasuring && Set(ref selection, value)) SelectionChanged(); } }
     public string SelectionTitle => selection switch { FolderEntry f => f.Name, FileEntry f => f.Name, ReviewCandidate c => Path.GetFileName(c.Path.TrimEnd('\\')), ScanIssue => L.T("Tarama uyarısı"), _ => L.T("Bir kayıt seçin") };
     public string? SelectedPath => selection switch { FolderEntry f => f.Path, FileEntry f => f.Path, ReviewCandidate c => c.Path, ScanIssue i => i.Path, _ => null };
-    // Claude 1.31.0 dil: the model stores and returns the stable Turkish key ("Değerlendirilmedi" / "Faydalı aday" / "Yanlış eşleşme" /
+    // The model stores and returns the stable Turkish key ("Değerlendirilmedi" / "Faydalı aday" / "Yanlış eşleşme" /
     // "Tutacağım"); the visible text comes from FeedbackChoices[].Label and L.T(key), so a TR/EN switch never empties or freezes the ComboBox.
     public string Feedback
     {
@@ -425,8 +425,8 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     {
         foreach (string name in new[] { nameof(IsBusy), nameof(IsRemeasuring), nameof(IsRefreshing), nameof(CanRemeasure), nameof(RemeasureHint), nameof(CanRefreshSelected), nameof(RefreshSelectionHint), nameof(RefreshActionLabel), nameof(RefreshTargetNotice), nameof(ShowRefreshTarget), nameof(CanCompareMeasurements), nameof(ComparisonHint), nameof(CanScan), nameof(CanStop), nameof(CanSwitchLanguage), nameof(LanguageHint), nameof(CanConfigure), nameof(CanSearch), nameof(CanExport), nameof(CanUseSelection), nameof(CanGoUp), nameof(ListCaption), nameof(ListCaptionDetail), nameof(HasReviewFilters), nameof(CanClearReviewFilters), nameof(EmptyMessage), nameof(CanSwitchPresentation), nameof(CanUseDistribution), nameof(CanUseTreemap), nameof(CanAnalyzePopulation), nameof(PopulationActionHint) }) Notify(name);
     }
-    // Claude 1.31.0 (language pilot): rebuild every computed text in the language L now uses.
-    // Gemini 1.32.0 (audit): also rebuild live Summary, metric labels, Distribution and Treemap so TR/EN switch leaves no stale language.
+    // Rebuild every computed text in the language L now uses.
+    // Also rebuild live Summary, metric labels, Distribution and Treemap so TR/EN switch leaves no stale language.
     internal void LanguageChanged()
     {
         if (disposed) return;

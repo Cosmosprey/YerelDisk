@@ -3,7 +3,7 @@ using System.Globalization;
 using YerelDisk;
 using YerelDisk.Presentation;
 
-// Gemini 1.32.0: pure math, bounds, non-overlap, honesty and bounded-scale checks for the squarified treemap.
+// Pure math, bounds, non-overlap, honesty and bounded-scale checks for the squarified treemap.
 internal static class TreemapTests
 {
     static readonly List<string> log = [];

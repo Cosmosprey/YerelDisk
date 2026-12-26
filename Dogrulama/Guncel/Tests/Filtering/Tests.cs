@@ -24,7 +24,7 @@ internal static class FilteringTests
             var query=new ViewQuery(WorkspaceView.Review,root,"",false,0,0,"Size",true);
             var all=ResultQuery.Execute(scan,candidates,query,default);
             Check(all.Counts is{Available:3,Hidden:0}&&all.Rows.Count==3,"Unfiltered counts describe eligible candidates, not all tree nodes");
-            // Claude 1.30.x (mutations C19, C20): cache/temporary kind filter and letter-case-insensitive search.
+            // Cache/temporary kind filter and letter-case-insensitive search.
             var kindRoot=new FolderEntry(@"C:\Kind-Fixture",null);var temporary=Add(kindRoot,"Temp",700);var cached=Add(kindRoot,"Cache",600);var kept=Add(kindRoot,"Keep",800);
             var kindScan=new ScanResult(kindRoot);var kindCandidates=new[]{Candidate(temporary,ReviewKind.Temporary),Candidate(cached,ReviewKind.Cache),Candidate(kept,ReviewKind.Conditional)};
             var kindQuery=new ViewQuery(WorkspaceView.Review,kindRoot,"",false,0,1,"Size",true);

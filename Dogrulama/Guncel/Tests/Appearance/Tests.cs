@@ -1,7 +1,7 @@
 using System.Text;
 using YerelDisk;
 
-// Claude 1.31.0 (language branch): the language + theme preference file. Only these two values are remembered; start-up never writes;
+// The language + theme preference file. Only these two values are remembered; start-up never writes;
 // every failure is silent; a corrupt file means the defaults; the file never holds a path or scan data.
 internal static class Tests
 {

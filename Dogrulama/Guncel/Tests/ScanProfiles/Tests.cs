@@ -60,7 +60,7 @@ try
     Check(!corrupted.Remember && corrupted.LoadWarning!=null && File.ReadAllBytes(broken).SequenceEqual(bad),"Malformed preference data produces a warning without rewriting the file");
     corrupted.Save("Session stays usable",[@"C:\"],[]);corrupted.SetRemember(true);
     Check(corrupted.Persist()!=null && File.ReadAllBytes(broken).SequenceEqual(bad),"Explicit save cannot silently overwrite an unreadable existing store");
-    // Gemini 1.30.3 (K8): opting out when the saved file was corrupted mid-session removes the file cleanly.
+    // Opting out when the saved file was corrupted mid-session removes the file cleanly.
     string midCorrupt=Path.Combine(fixtures,"mid-corrupt.json");var optOutCorrupt=new ScanProfiles(midCorrupt);
     optOutCorrupt.Save("Active",[@"C:\"],[]);optOutCorrupt.SetRemember(true);
     Check(optOutCorrupt.Persist()==null && File.Exists(midCorrupt),"Mid-session corruption fixture writes initial profile store");

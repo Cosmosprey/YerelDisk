@@ -136,7 +136,6 @@ internal static class ExclusionUiTests
         finally { L.Use("tr"); }
     }
 
-    // The list shows what will be scanned. A folder that the scope would leave out does not get into it, or leaves it at once, and the window says so.
     // The keys that every dialog answers, sent the way the keyboard sends them: to the element that has the focus.
     static void Keys(string output)
     {
@@ -165,6 +164,7 @@ internal static class ExclusionUiTests
         Case("There is a button to leave without a change", w => { w.AddFolders([@"D:\Oyunlar"]); w.UpdateLayout(); Screenshot((FrameworkElement)w.Content, Path.Combine(output, "scope-540-keys.png")); bool seen = w.CancelButton.IsVisible && Equals(w.CancelButton.Content, "İptal"); if (seen) Click(w.CancelButton); return seen && !w.IsVisible; }, w => w.DialogResult != true);
         Case("Escape does the same", w => { Press(w, w.PathInput, Key.Escape); return !w.IsVisible; }, Kept);
     }
+    // The list shows what will be scanned. A folder that the scope would leave out does not get into it, or leaves it at once, and the window says so.
     static void ListedFolders(string output)
     {
         const string drive = @"C:\", covered = @"C:\ bu klasörü zaten kapsıyor. Yalnızca bu klasörü taramak için C:\ yolunu listeden çıkarın.";

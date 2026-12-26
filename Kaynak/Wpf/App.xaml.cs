@@ -11,7 +11,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         UnexpectedError.Attach(this);
-        // Claude 1.31.0 (language pilot): the Windows display language picks Turkish or English; one culture
+        // The Windows display language picks Turkish or English; one culture
         // pair per language (tr-TR or en-US). The saved choice (language + theme only, nothing else) wins; without one the Windows
         // language decides. Start-up only reads; the file is written when the user changes language or theme.
         var preferences = AppearancePreferences.LoadDefault();

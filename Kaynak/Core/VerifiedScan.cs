@@ -202,7 +202,7 @@ internal static class VerifiedScan
                 var key = link.Key with { Copy = copy };
                 if (seenLinks.TryAdd(key, link.Value)) continue;
                 var first = seenLinks[key];
-                // Claude 1.9.1: roots are measured one after another. A file with one link at both
+                // Roots are measured one after another. A file with one link at both
                 // observations was moved after the earlier root finished; that observation is stale.
                 // Remove it from the earlier root's totals and list, and mark that folder unverified.
                 if (!first.Linked && !link.Value.Linked && first.Name != null)

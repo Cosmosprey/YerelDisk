@@ -32,7 +32,7 @@ static class Tests
             Check(second.IsIncremental && twice.Root.LogicalBytes == 700, "A second selected refresh can replay the newly rebuilt index");
             Check(twice.RefreshedAreas.Count == 1 && twice.RefreshedAreas[0].MeasuredAt >= next.RefreshedAreas[0].MeasuredAt, "Same-area provenance is replaced without unbounded growth");
             Check(Digest(old) == digest && next.Root.LogicalBytes == 600, "Repeated refresh never mutates either earlier generation");
-            // Gemini 1.30.3 (K11): incremental refreshes carry cumulative verification and round counters.
+            // Incremental refreshes carry cumulative verification and round counters.
             Check(old.VerifiedFolders == 3 && next.VerifiedFolders == 4 && next.VerificationRounds == 2
                 && twice.VerifiedFolders == 5 && twice.VerificationRounds == 3,
                 "Incremental refreshes accumulate verification folder and round counters");
@@ -132,7 +132,7 @@ static class Tests
                 })))
                 Check(expanded && bounded.Action == RefreshAction.MeasureScope && bounded.Reason == RefreshReason.MetadataBudget
                     && bounded.ValidateForCommit().Root.FileCount == 203, "Unexpected selected growth cancels the fast scan at a progress boundary and falls back to full scope");
-            // Gemini 1.30.3 (K11): prior retry and refreshed-folder counts survive incremental merges.
+            // Prior retry and refreshed-folder counts survive incremental merges.
             var counters = Tree(output, "counters"); var prior = Scan([counters.Root]); prior.RetryCount = 2; prior.RefreshedFolders = 3;
             using (var carry = RefreshExecution.Prepare(prior, Find(prior, counters.A), 1, 1, Limits))
             {

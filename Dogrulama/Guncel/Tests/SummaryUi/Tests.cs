@@ -57,7 +57,7 @@ internal static class UiTests
                             && window.ResultsGrid.ActualHeight >= window.ResultsGrid.ColumnHeaderHeight + 3 * window.ResultsGrid.RowHeight,
                             $"Usable table: {label} (table {window.ResultsGrid.ActualHeight:N0}, window {window.ActualHeight:N0}, metrics {window.Metrics.ActualHeight:N0}, warning {window.ScopeNoticeCard.ActualHeight:N0}, visible {window.ResultsGrid.IsVisible})");
                         Check(window.ScopeNoticeCard.IsVisible, "Scope warnings stay visible: " + label);
-                        // Claude 1.30.2: the version card yields below 790 DIP instead of being cut off by the bottom panel.
+                        // The version card yields below 790 DIP instead of being cut off by the bottom panel.
                         Check(window.VersionCard.Visibility == (window.ActualHeight < 790 ? Visibility.Collapsed : Visibility.Visible),
                             "Sidebar version card is shown only when it fits: " + label + $" (height {window.ActualHeight:N0})");
                         Check(window.Metrics.IsVisible, "Existing metrics stay visible: " + label);
@@ -86,9 +86,9 @@ internal static class UiTests
                 for (int i = 0; i < 4; i++)
                     window.ResultsGrid.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -30) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                // Claude 1.21.1: the step follows Windows' lines-per-notch setting; 1.30.1: 12 px per line (3 lines = 36 px).
+                // The step follows Windows' lines-per-notch setting: 12 px per line (3 lines = 36 px).
                 double notch = SystemParameters.WheelScrollLines < 0 ? viewer.ViewportHeight : 12d * SystemParameters.WheelScrollLines;
-                // Claude 1.30.2: the offset is applied by a Background-priority callback and a layout pass; under load a single
+                // The offset is applied by a Background-priority callback and a layout pass; under load a single
                 // idle yield was occasionally too early (one flaky failure). Wait a bounded time for the expected offset.
                 for (int attempt = 0; attempt < 40 && Math.Abs(viewer.VerticalOffset - Math.Min(notch, viewer.ScrollableHeight)) >= 1; attempt++)
                 { await Task.Delay(25); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); }
@@ -102,12 +102,12 @@ internal static class UiTests
                 Check(window.ScopeNoticeCard.IsVisible, "Warning remains available in issues");
                 fake.Outcome.Scan.Cancelled = true; await model.ScanAsync(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(window.ScopeNoticeText.Text.Contains("Durduruldu"), "Cancelled status reaches the scope warning");
-                // Gemini 1.30.3 (K3): CSV tooltip discloses filter-independent header paths.
+                // CSV tooltip discloses filter-independent header paths.
                 var csvButton = Descendants<Button>(window).Single(b => Equals(b.Content, "CSV kaydet"));
                 string csvTip = csvButton.ToolTip?.ToString() ?? "";
                 Check(csvTip.Contains("tarama kökleri") && csvTip.Contains("hariç") && csvTip.Contains("doğrulanamayan") && csvTip.Contains("filtreden bağımsız"),
                     "CSV button tooltip discloses filter-independent header paths");
-                // Gemini 1.30.3 (K1): closing a window while StartScan/Remeasure awaits NavigateAsync from Settings must not throw ObjectDisposedException.
+                // Closing a window while StartScan/Remeasure awaits NavigateAsync from Settings must not throw ObjectDisposedException.
                 foreach (bool remeasure in new[] { false, true })
                 {
                     var closeFake = new FakeService();
@@ -136,7 +136,7 @@ internal static class UiTests
                         remeasure ? "Closing during Remeasure navigation from Settings does not throw ObjectDisposedException"
                             : "Closing during StartScan navigation from Settings does not throw ObjectDisposedException");
                 }
-                // Gemini 1.30.3: RefreshSelected on a closed/disposed window must not throw unhandled ObjectDisposedException.
+                // RefreshSelected on a closed/disposed window must not throw unhandled ObjectDisposedException.
                 {
                     var closedFake = new FakeService();
                     using var closedModel = new WorkspaceViewModel(closedFake);
@@ -157,7 +157,7 @@ internal static class UiTests
                     finally { app.DispatcherUnhandledException -= handler; }
                     Check(refreshUnhandled == null, "RefreshSelected on a closed window does not throw ObjectDisposedException");
                 }
-                // Gemini 1.31.1: SinglePass checkbox in Settings toggles model state, disables Comparison on single-pass results, and resets with Restore defaults.
+                // SinglePass checkbox in Settings toggles model state, disables Comparison on single-pass results, and resets with Restore defaults.
                 {
                     var spService = new FakeService();
                     using var spModel = new WorkspaceViewModel(spService);

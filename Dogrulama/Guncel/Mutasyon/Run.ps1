@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param([string[]]$Only, [switch]$KeepWork, [ValidateRange(10,600)][int]$TimeoutSeconds=120)
 $ErrorActionPreference='Stop'
-# Claude 1.30.0: Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
+# Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
 $CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }
 . (Join-Path $PSScriptRoot 'Evidence.ps1')
 . (Join-Path $PSScriptRoot '../FixtureCleanup.ps1')

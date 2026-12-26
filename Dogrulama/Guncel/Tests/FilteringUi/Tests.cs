@@ -21,7 +21,7 @@ internal static class FilteringUiTests
     {var dpi=VisualTreeHelper.GetDpi(area);var bitmap=new RenderTargetBitmap((int)Math.Ceiling(area.ActualWidth*dpi.DpiScaleX),(int)Math.Ceiling(area.ActualHeight*dpi.DpiScaleY),dpi.PixelsPerInchX,dpi.PixelsPerInchY,PixelFormats.Pbgra32);bitmap.Render(area);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(path);png.Save(stream);}
     static void PressKey(FrameworkElement element,Key key)
     {element.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(element)!,Environment.TickCount,key){RoutedEvent=Keyboard.PreviewKeyDownEvent});}
-    // Gemini 1.31.1 (bakim): bounded wait matching SummaryUi/LocalizationUi so WPF dispatcher scheduling under load does not cause flaky failures.
+    // Bounded wait matching SummaryUi/LocalizationUi so WPF dispatcher scheduling under load does not cause flaky failures.
     static async Task WaitUntil(Func<bool> ready)
     {for(int i=0;i<40&&!ready();i++){await Task.Delay(25);await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);}}
     [STAThread]static int Main(string[] args)

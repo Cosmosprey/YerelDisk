@@ -257,7 +257,7 @@ public partial class ComparisonWindow : Window
     void WindowClosing(object? sender, CancelEventArgs e)
     {
         if (!busy) return;
-        // Claude 1.20.1: say why the window stays open instead of ignoring the request.
+        // Say why the window stays open instead of ignoring the request.
         e.Cancel = true;
         Feedback.Text = L.T("İşlem sürüyor. Bitince pencereyi kapatabilirsiniz.");
     }

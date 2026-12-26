@@ -89,7 +89,7 @@ internal static class RefreshRebuild
         {
             Folders = folders.Count, RetainedFileLimit = fileLimit, Workers = fresh.Workers,
             UnknownAllocation = previous.UnknownAllocation, Timings = fresh.Timings,
-            // Gemini 1.30.3 (K11): carry cumulative verification and refresh counters across incremental refreshes.
+            // Carry cumulative verification and refresh counters across incremental refreshes.
             VerifiedFolders = previous.VerifiedFolders + fresh.VerifiedFolders,
             VerificationRounds = previous.VerificationRounds + fresh.VerificationRounds,
             RetryCount = previous.RetryCount + fresh.RetryCount,

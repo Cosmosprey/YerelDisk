@@ -49,7 +49,7 @@ internal static class ReviewGuidance
             "BROWSER-CACHE" => L.T("Tarayıcının kendi tarama verisi temizleme ekranında yalnız önbellek seçeneğini incele. Profil, parola, çerez ve geçmişi aynı şey sayma; bu öneri profilin tamamını kaldırmaya yönelik değildir."),
             _ => L.T("Klasörün hangi uygulama veya çalışmaya ait olduğunu önce kendin doğrula. Amaç ve kaldırma etkisi belirlenemediği için bu kayda dayanarak kaldırma kararı verme.")
         };
-        // Claude 1.30.3 dil: "already starts with the manual-deletion warning" is decided from the rule (Turkish source), never from the
+        // "Already starts with the manual-deletion warning" is decided from the rule (Turkish source), never from the
         // translated text, so the warning is added exactly once in every language.
         bool warnsAlready = c.RuleId is "WINDOWS-OLD" or "PACKAGE-CACHE" or "WINDOWS-INSTALLER" or "WINDOWS-COMPONENTS";
         if (c.Kind == ReviewKind.Protected && !warnsAlready)

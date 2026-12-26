@@ -23,7 +23,7 @@ try
     var current = FolderMeasurements.Capture(second, timestamp.AddHours(1));
     var comparison = new FolderComparison(reference, current);
     Check(comparison.Largest is [{ Path: safe, Difference: 120 }], "Verified child ranks under a partial ancestor");
-    // Claude 1.30.x (mutation C07): the sign shown next to a change must match its direction.
+    // The sign shown next to a change must match its direction.
     var growth = comparison.Largest[0].DifferenceText;
     var shrinking = new FolderComparison(current, reference);
     var shrinkText = shrinking.Largest[0].DifferenceText;
@@ -50,7 +50,7 @@ try
     Reject(()=>new FolderComparison(overlapping,overlapping),"Case-insensitive nested roots are rejected");
     var duplicateRoot=current with {Exclusions=[],Roots=[root,root.ToLowerInvariant()],Folders=[new(root,10,true),new(root.ToLowerInvariant(),10,true)]};
     Reject(()=>new FolderComparison(duplicateRoot,duplicateRoot),"Case-insensitive duplicate roots are rejected");
-    // Gemini 1.30.3 (K4): root casing mismatch message explains that root comparison is case-sensitive.
+    // Root casing mismatch message explains that root comparison is case-sensitive.
     string? rootCaseError = null;
     try { _ = new FolderComparison(reference with { Exclusions = [], Folders = [new(root, 10, true)] }, current with { Exclusions = [], Roots = [root.ToLowerInvariant()], Folders = [new(root.ToLowerInvariant(), 10, true)] }); }
     catch (InvalidDataException ex) { rootCaseError = ex.Message; }
@@ -198,7 +198,7 @@ try
     reopened.SetDefaultFolder(oldFolder);
     Directory.Delete(oldFolder);
     Check(reopened.PickerDirectory() == "", "Unavailable default falls back to the regular file picker");
-    // Claude 1.21.1: one file with different letter case is one history entry.
+    // One file with different letter case is one history entry.
     string historyUpper = Path.Combine(fixtures, "HARF.yereldisk"), historyLower = Path.Combine(fixtures, "harf.yereldisk");
     reopened.Record(historyUpper, timestamp, 1);
     reopened.Record(historyLower, timestamp, 2);
@@ -207,7 +207,7 @@ try
     reopened.Remove(historyUpper);
     Check(reopened.Recent.All(item => !string.Equals(item.Path, historyLower, StringComparison.OrdinalIgnoreCase)),
         "Removing with different letter case removes the entry");
-    // Claude 1.21.1: two open instances keep each other's references instead of last-writer-wins.
+    // Two open instances keep each other's references instead of last-writer-wins.
     string sharedPath = Path.Combine(fixtures, "ortak-referanslar.json");
     var opener = ReferenceLibrary.Load(sharedPath);
     opener.SetRemember(true);
@@ -223,7 +223,7 @@ try
     Check(merged.Recent.Any(item => item.Path.EndsWith("birinci.yereldisk")) && merged.Recent.Any(item => item.Path.EndsWith("ikinci.yereldisk"))
         && merged.Recent.All(item => !item.Path.EndsWith("ilk.yereldisk")) && merged.Recent[0].Path.EndsWith("ikinci.yereldisk"),
         "Concurrent instances merge new entries and respect removals");
-    // Claude 1.30.x (mutation C27): a removal applies to the persist that carries it. An entry another
+    // A removal applies to the persist that carries it. An entry another
     // instance re-adds afterwards must survive this session's next persist.
     string revivedPath = Path.Combine(fixtures, "geri-gelen.yereldisk");
     var sessionC = ReferenceLibrary.Load(sharedPath);

@@ -117,7 +117,7 @@ try
     var emptyRoot=new FolderEntry(@"C:\empty-scope",null);
     var empty=FilePopulationAnalysis.Create(Snapshot(emptyRoot,[]),emptyRoot);
     Check(empty is {Count:0,Available:true,Complete:true} && empty.Explanation.Contains("dosya bulunmadı"), "A genuinely empty snapshot is distinguished from unavailable evidence");
-    // Gemini 1.30.3 (K5, K7): drive-root area names and share boundary rounding.
+    // Drive-root area names and share boundary rounding.
     Check(new PopulationAreaRow(@"D:\",null,1,1,false).Name==@"D:\" && new PopulationAreaRow(@"D:\sub",null,1,1,false).Name=="sub",
         "Drive-root population area row preserves drive path while child folders keep leaf name");
     Check(new PopulationTypeRow(".a",4,4,4.0/10_000).ShareText=="< %0,1" && new PopulationTypeRow(".b",9_996,9_996,9_996.0/10_000).ShareText=="> %99,9"

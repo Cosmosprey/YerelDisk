@@ -51,7 +51,7 @@ internal sealed partial class ScanRun
             result.VerificationHistory.Add(L.F("Hedefli yenileme {0}: ", validationPass) + string.Join(" | ", changed.Take(12)));
             Report(L.F("Değişen alanlar yeniden ölçülecek · {0:N0} klasör · {1}/{2}", changed.Length, validationPass + 1, VerifiedScan.MaxAttempts), force: true);
             if (stop.Token.WaitHandle.WaitOne(validationPass * 250)) break;
-            // Gemini 1.30.3: avoid O(|active| * |changed|) linear scan on array during refresh targeting.
+            // Avoid O(|active| * |changed|) linear scan on array during refresh targeting.
             var changedSet = new HashSet<string>(changed, StringComparer.OrdinalIgnoreCase);
             var dirty = active.Where(n => changedSet.Contains(n.Folder.Path)).ToHashSet();
             var navigation = new HashSet<ScanNode>();
@@ -71,7 +71,7 @@ internal sealed partial class ScanRun
             });
             PruneNodes();
             recheckPaths = navigation.Select(node => node.Folder.Path).Concat(refreshedPaths.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            // Claude 1.9.1: an item moved out of an already checked folder is seen only at its
+            // An item moved out of an already checked folder is seen only at its
             // destination. Re-check the source too, so it is refreshed instead of counted twice.
             foreach (var source in MovedAwaySources())
                 for (ScanNode? current = source; current != null; current = current.Parent) recheckPaths.Add(current.Folder.Path);
@@ -79,7 +79,7 @@ internal sealed partial class ScanRun
         validating = false;
         if (token.IsCancellationRequested) result.Cancelled = true;
     }
-    // Claude 1.9.1: folders that still hold a directory or a single-link file now observed in a
+    // Folders that still hold a directory or a single-link file now observed in a
     // freshly refreshed folder. Hard links (Links > 1 when observed) are legitimate and skipped.
     List<ScanNode> MovedAwaySources()
     {
@@ -219,7 +219,7 @@ internal sealed partial class ScanRun
                     string path = Path.Combine(node.Folder.Path, entry.Name);
                     if ((entry.Attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
                     {
-                        // Gemini 1.30.3: assign LastObservedBytes to the returned skipped child instead of Children[^1].
+                        // Assign LastObservedBytes to the returned skipped child instead of Children[^1].
                         var skipped = UnknownChild(temporaryFolder, path); Issue(temporaryFolder, path, L.T("Klasör bağlantısı / bulut yer tutucusu; izlenmedi."));
                         if (previous.TryGetValue(entry.Name, out var old)) skipped.LastObservedBytes = ObservedSize(old.Folder);
                         continue;

@@ -26,7 +26,7 @@ internal static class ApplicationTests
             await Lifetime();
             await Separators(output);
             await Native(output);
-            // Claude 1.30.2 (CA5392): native libraries are loaded from System32 only.
+            // Native libraries are loaded from System32 only (CA5392).
             Check(typeof(DiskScanner).Assembly.GetCustomAttribute<System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute>()?.Paths == System.Runtime.InteropServices.DllImportSearchPath.System32
                 && typeof(WorkspaceViewModel).Assembly.GetCustomAttribute<System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute>()?.Paths == System.Runtime.InteropServices.DllImportSearchPath.System32,
                 "Core and Application load native libraries from System32 only");
@@ -52,7 +52,7 @@ internal static class ApplicationTests
         Throws<ArgumentOutOfRangeException>(() => new ScanRequest([@"C:\x"], 17, 1), "Worker count rejects invalid requests");
         Throws<ArgumentOutOfRangeException>(() => new ScanRequest([@"C:\x"], 1, 0), "File limit rejects invalid requests");
         Throws<ArgumentException>(() => new ScanRequest([], 1, 1), "Empty root request rejected");
-        // Gemini 1.30.3 (K7): binary unit promotion prevents 1.024,00 KiB / MiB rounding artifacts.
+        // Binary unit promotion prevents 1.024,00 KiB / MiB rounding artifacts.
         Check(PresentationText.Size(1_048_570) == "1.023,99 KiB" && PresentationText.Size(1_048_571) == "1,00 MiB"
             && PresentationText.Size(1_048_575) == "1,00 MiB" && PresentationText.Size(1_073_741_823) == "1,00 GiB"
             && PresentationText.Size(1023) == "1.023 B", "Size formatting promotes rounding boundaries to the next binary unit");
@@ -188,7 +188,7 @@ internal static class ApplicationTests
         fake.Handler = (_, _) => late.Task;
         Task closing = model.ScanAsync(); bool activeBeforeDispose = !model.IsDisposed; model.Dispose(); late.SetResult(Example()); await closing;
         Check(model.Scan == null && !model.CanScan && !model.CanSearch, "Disposed session ignores a late scan completion");
-        // Gemini 1.30.3 (K1): IsDisposed tracks session disposal state.
+        // IsDisposed tracks session disposal state.
         Check(activeBeforeDispose && model.IsDisposed, "IsDisposed reflects session disposal state");
         Throws<ObjectDisposedException>(() => model.ScanAsync(), "Disposed session cannot start another scan");
         var failing = new FakeService { Handler = (_, _) => Task.FromException<ScanOutcome>(new IOException("örnek hata")) };
@@ -275,7 +275,7 @@ internal static class ApplicationTests
         using var token = new CancellationTokenSource(); token.Cancel();
         var cancelled = await native.ScanAsync(new([root], 1, 10), null, token.Token);
         Check(cancelled.Scan.Cancelled && !cancelled.Scan.ScopeChanged, "Native service preserves partial result for pre-cancelled requests");
-        // Gemini 1.30.3 (K9): atomic CSV replacement preserves existing file on mid-write failure or lock and cleans temp files.
+        // Atomic CSV replacement preserves existing file on mid-write failure or lock and cleans temp files.
         using var exportModel = new WorkspaceViewModel(new FakeService { Handler = (_, _) => Task.FromResult(Example()) });
         exportModel.Roots.Add(@"C:\demo"); await exportModel.ScanAsync();
         string csvPath = Path.Combine(root, "report.csv");
@@ -295,7 +295,7 @@ internal static class ApplicationTests
         }
         Check(lockRejected && File.ReadAllBytes(csvPath).SequenceEqual(originalCsv) && !Directory.EnumerateFiles(root, ".yereldisk-rapor-*.tmp").Any(),
             "Atomic CSV write preserves locked target and removes temp file");
-        // Gemini 1.31.1: single-pass fast scan skips directory verification, stays session-only, and labels every output honestly.
+        // Single-pass fast scan skips directory verification, stays session-only, and labels every output honestly.
         var spService = new FakeService { Handler = (req, _) => { var ex = Example(); ex.Scan.VerificationSkipped = !req.VerifyDirectories; ex.Scan.Timings = new(TimeSpan.FromSeconds(1), TimeSpan.Zero, TimeSpan.Zero); return Task.FromResult(ex); } };
         using var spModel = new WorkspaceViewModel(spService);
         spModel.Roots.Add(@"C:\demo");

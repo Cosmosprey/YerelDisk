@@ -7,7 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Claude 1.31.0 (language pilot): the English catalog ships inside this assembly; no extra file, no network. -->
+    <!-- The English catalog ships inside this assembly; no extra file, no network. -->
     <EmbeddedResource Include="Localization/en.json" LogicalName="YerelDisk.en.json" />
   </ItemGroup>
 </Project>

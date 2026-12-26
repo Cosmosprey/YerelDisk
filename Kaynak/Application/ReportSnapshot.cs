@@ -78,7 +78,7 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
         return new(metadata.ToArray(), model.Rows.ToArray(), model.View, feedback, query.Unrecognized, inventory);
     }
 
-    // Gemini 1.30.3 (K9): write to a sibling temporary file and replace atomically so interrupted exports never corrupt an existing CSV.
+    // Write to a sibling temporary file and replace atomically so interrupted exports never corrupt an existing CSV.
     internal void Write(string destination, char? separator = null)
     {
         string path = Path.GetFullPath(destination);

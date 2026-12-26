@@ -65,7 +65,7 @@ internal sealed class NativeDirectory : IDisposable
 
     static IOException Error(string operation) => new(operation + ": " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
 
-    // Claude 1.30.1: a SUBST drive (a folder presented as a drive letter) always fails the location checks
+    // A SUBST drive (a folder presented as a drive letter) always fails the location checks
     // below. Name the cause instead of reporting a link/cloud folder or a moved location.
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern uint QueryDosDeviceW(string deviceName, StringBuilder target, uint maximum);
@@ -126,7 +126,7 @@ internal sealed class NativeDirectory : IDisposable
         }
     }
 
-    // Claude 1.2.1: non-root close-out check. Re-open only the last path component, with the same
+    // Non-root close-out check. Re-open only the last path component, with the same
     // no-follow open, relative to the still-open parent, and compare identities. Outcomes match
     // VerifyBinding(strict: false): missing -> PathUnavailableException, other object -> fatal.
     // Each ancestor gets the same check when it closes and the root keeps the strict full-path
@@ -300,7 +300,7 @@ internal sealed class NativeDirectory : IDisposable
     public void Dispose() => Handle.Dispose();
 }
 
-// Claude 1.3.0: parallel metadata reads pay off on SSD / NVMe but can make a spinning disk seek.
+// Parallel metadata reads pay off on SSD / NVMe but can make a spinning disk seek.
 // Windows is only asked whether the disk under the volume has a seek penalty. The volume is
 // opened with no access rights, so nothing on it can be read; any failure keeps one worker.
 internal static class VolumeInfo
@@ -318,7 +318,7 @@ internal static class VolumeInfo
         out SeekPenaltyDescriptor output, int outputSize, out int returned, IntPtr overlapped);
 
     // Half the logical processors, at most 8: on a 12-thread NVMe machine 6 workers were ~3.9x and
-    // 8 ~4.3x faster than one, 12 no better than 8 (Dogrulama\Claude-1.3.0\sonuclar).
+    // 8 ~4.3x faster than one, 12 no better than 8.
     public static int ScanWorkers(string rootPath)
     {
         int workers = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);

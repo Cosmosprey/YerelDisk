@@ -17,7 +17,7 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
     const int MaxStoreBytes = 3 * 1024 * 1024;
     static readonly JsonSerializerOptions Json = new() { MaxDepth = 6, IgnoreReadOnlyProperties = true };
     readonly List<RecentReference> recent = [];
-    // Claude 1.21.1: entries this session took off the list; a merge must not bring them back.
+    // Entries this session took off the list; a merge must not bring them back.
     readonly HashSet<string> removed = new(StringComparer.OrdinalIgnoreCase);
     Guid consent;
     bool consentChanged, folderChanged;
@@ -40,7 +40,7 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
         try
         {
             string store = ValidatedStore(path);
-            // Claude 1.21.1: read under the writers' lock so a concurrent replace in another
+            // Read under the writers' lock so a concurrent replace in another
             // instance does not make this session start empty with remembering switched off.
             var saved = WithStoreLock(store, () => ReadSaved(store), required: false);
             if (saved == null) return library;
@@ -69,7 +69,7 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
         removed.Add(path);
     }
 
-    // Claude 1.21.1: Windows paths are case-insensitive; "A.yereldisk" and "a.yereldisk" are one file.
+    // Windows paths are case-insensitive; "A.yereldisk" and "a.yereldisk" are one file.
     static bool SamePath(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     void AddSaved(RecentReference?[]? entries)
@@ -170,7 +170,7 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
         FileAttributes attributes;
         try { attributes = File.GetAttributes(path); }
         catch (FileNotFoundException) { return false; }
-        // Claude 1.30.3: same cloud/recall attribute set as ScanProfiles (Offline | RecallOnOpen | RecallOnDataAccess).
+        // Same cloud/recall attribute set as ScanProfiles (Offline | RecallOnOpen | RecallOnDataAccess).
         if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | NativeDirectory.CloudFlags)) != 0)
             throw new InvalidDataException();
         return true;

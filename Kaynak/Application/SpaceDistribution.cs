@@ -5,7 +5,7 @@ internal sealed record DistributionSegment(string Title, long Bytes, double? Sha
     DistributionGroup Group, FolderEntry? Folder = null, bool CanEnter = false)
 {
     public string SizeLabel => PresentationText.Size(Bytes);
-    // Gemini 1.30.3: use shared boundary-aware share formatting.
+    // Use shared boundary-aware share formatting.
     public string ShareLabel => Share is not { } share ? L.T("Pay bilinmiyor") : PresentationText.Share(share);
     public double BarValue => (Share ?? 0) * 100;
     public bool HasFolder => Folder != null;

@@ -10,7 +10,7 @@ using YerelDisk;
 using YerelDisk.Presentation;
 using YerelDisk.Wpf;
 
-// Claude 1.31.0 (language pilot): the TR / EN switch replaces the window but keeps the model, the session-only
+// The TR / EN switch replaces the window but keeps the model, the session-only
 // lists and a clean event subscription; the main window, the column headers and the scope dialog follow the language.
 internal static class UiTests
 {

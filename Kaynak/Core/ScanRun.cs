@@ -5,9 +5,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace YerelDisk;
 
-// Claude 1.3.0: one scan of one root, run by one or more worker threads.
+// One scan of one root, run by one or more worker threads.
 //
-// The safety model of 1.2.1 is kept, per worker:
+// The safety model, per worker:
 // - Every lookup below the root is relative to an already open directory handle, never follows a
 //   reparse point and is checked against the enumerated FileId (NativeDirectory.OpenDirectory/OpenFile).
 // - A folder stays open until it and every folder below it are finished (ScanNode.Pending). Its
@@ -49,8 +49,8 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
     long heapFloor = -1, files, bytes, folders = 1, lastReport = -1000;
     int workerCount = 1;
     bool namedStreams, rootCompleted;
-    // Claude 1.3.1: every error that stopped the scan, from every worker (guarded by fatalLock).
-    // Keeping only the first one let an I/O error hide a later scope change (Codex 1.3.0 review).
+    // Every error that stopped the scan, from every worker (guarded by fatalLock).
+    // Keeping only the first one let an I/O error hide a later scope change.
     readonly List<Exception> fatalErrors = [];
     NativeDirectory anchor = null!;
     BlockingCollection<ScanNode> queue = null!;
@@ -110,8 +110,8 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
             anchor?.Dispose(); // Also closes a root rejected before its ScanNode was registered.
         }
 
-        // Claude 1.3.1: classify all stop errors, not just the first. A programming error is still
-        // rethrown (as in 1.2.1, so no result with stale paths reaches the UI). Otherwise any scope
+        // Classify all stop errors, not just the first. A programming error is still
+        // rethrown, so no result with stale paths reaches the UI. Otherwise any scope
         // change marks the result, which keeps stale-path actions disabled, and every root-level
         // I/O error is listed and marks the result as stopped by an error.
         Exception? unexpected = fatalErrors.Find(ex => ex is not ScopeChangedException && !DiskScanner.IsFileError(ex));
@@ -200,7 +200,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         finally { while (stack.TryPop(out Frame? frame)) frame.Entries.Dispose(); }
     }
 
-    // One unit of work on the folder at the top of this worker's stack (the 1.2.1 loop body).
+    // One unit of work on the folder at the top of this worker's stack.
     void Step(Stack<Frame> stack, ref long localTick)
     {
         stop.Token.ThrowIfCancellationRequested();
@@ -216,7 +216,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         }
         // Location checks are costly. Each worker re-checks its own folder every 200 ms; the root
         // checks and the progress report run on a 200 ms tick shared by all workers. With a single
-        // worker both ticks coincide, which is the 1.2.1 order.
+        // worker both ticks coincide.
         bool tick = Tick(ref localTick);
         if (tick && Report(folder.Path)) VerifyAnchor();
         bool finished = false;
@@ -463,7 +463,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         {
             if (!node.SkipCloseCheck && !(policy != null && InvalidAncestor(node)))
             {
-                // Root: strict full-path re-resolution. Children: one-component link check (1.2.1).
+                // Root: strict full-path re-resolution. Children: one-component link check.
                 if (node.Parent is null) node.Directory!.VerifyBinding(node.Folder.Path);
                 else node.Directory!.VerifyLink(node.Parent.Directory!, node.Name);
             }
@@ -556,7 +556,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         folder.Measurement = MeasurementState.Partial;
         RememberUnsafe(folder, path); Issue(folder, path, L.T("Ölçüm doğrulanamadı: ") + reason);
     }
-    // Gemini 1.30.3: match case-sensitive sibling paths with Ordinal and return the target entry.
+    // Match case-sensitive sibling paths with Ordinal and return the target entry.
     FolderEntry UnknownChild(FolderEntry parent, string path)
     {
         var child = parent.Children.FirstOrDefault(f => f.Path.Equals(path, StringComparison.Ordinal));
@@ -659,7 +659,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
     }
 }
 
-// Claude 1.3.0: a folder being scanned. Pending = 1 for its own enumeration plus 1 for each child
+// A folder being scanned. Pending = 1 for its own enumeration plus 1 for each child
 // folder not yet finished; the worker that brings it to zero checks and closes the folder.
 internal sealed class ScanNode(FolderEntry folder, ScanNode? parent, NativeDirectory? directory, string name)
 {

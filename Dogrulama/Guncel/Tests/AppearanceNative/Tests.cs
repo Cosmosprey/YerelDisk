@@ -3,7 +3,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using YerelDisk;
 
-// Claude 1.31.0 (language branch): the appearance preference file follows the ScanProfiles safety line against links, placeholders and ACLs.
+// The appearance preference file follows the ScanProfiles safety line against links, placeholders and ACLs.
 internal static class Tests
 {
     static readonly List<string> log = [];

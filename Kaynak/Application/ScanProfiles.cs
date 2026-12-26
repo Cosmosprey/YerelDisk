@@ -160,7 +160,7 @@ internal sealed class ScanProfiles(string? storagePath = null)
                 Conflict = null;
                 if (!Remember)
                 {
-                    // Gemini 1.30.3: opt-out removes an unreadable store without parsing JSON,
+                    // Opt-out removes an unreadable store without parsing JSON,
                     // while keeping handle-anchored no-follow verification before File.Delete.
                     if (CanDeleteSaved(path)) File.Delete(path); // Only this application's explicit opt-out preference file.
                     consent = Guid.Empty; consentChanged = false; return (string?)null;
@@ -233,7 +233,7 @@ internal sealed class ScanProfiles(string? storagePath = null)
         if (!acquired) throw new IOException(L.T("Profil kaydı başka bir pencerede kullanılıyor."));
         try { return action(); } finally { mutex.ReleaseMutex(); }
     }
-    // Gemini 1.30.3: verify the store path without following links or parsing JSON before opt-out delete.
+    // Verify the store path without following links or parsing JSON before opt-out delete.
     static bool CanDeleteSaved(string path)
     {
         using var directory = NativeDirectory.OpenRoot(Path.GetDirectoryName(path)!, false);

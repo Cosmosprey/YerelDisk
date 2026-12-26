@@ -14,7 +14,7 @@ using YerelDisk;
 using YerelDisk.Presentation;
 using YerelDisk.Wpf;
 
-// Gemini 1.32.0: UI verification for TreemapView across themes, window sizes, mouse/keyboard interaction and TR/EN switching.
+// UI verification for TreemapView across themes, window sizes, mouse/keyboard interaction and TR/EN switching.
 internal static class TreemapUiTests
 {
     static readonly List<string> log = [];

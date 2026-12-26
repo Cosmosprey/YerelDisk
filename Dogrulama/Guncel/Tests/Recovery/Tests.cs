@@ -309,7 +309,7 @@ static class RecoveryTests
             }
         }
     }
-    // Gemini 1.30.3 (Opt-1): verify NTFS FileStreamInfo fast path and FileStandardInfo fallback agree across edge file/folder types.
+    // Verify NTFS FileStreamInfo fast path and FileStandardInfo fallback agree across edge file/folder types.
     static void MetadataStreamsAndFallback()
     {
         string root = Dir("metadata-streams");
@@ -452,7 +452,7 @@ static class RecoveryTests
         Check(result.Root.Children.Single(f => f.Path == child).LastObservedBytes == 17, "Unknown replacement retains the prior observed size without treating it as current");
         Check(result.CanUsePath(Path.Combine(root, "moved", "old.bin")) && !result.CanUsePath(child), "Only unverified junction path is blocked after successful restabilization");
     }
-    // Gemini 1.30.3 (K2): case-sensitive siblings keep distinct Unknown rows and preserve LastObservedBytes on the skipped sibling.
+    // Case-sensitive siblings keep distinct Unknown rows and preserve LastObservedBytes on the skipped sibling.
     static void CaseSensitiveSiblings()
     {
         // Always-run engine check (independent of fsutil availability): UnknownChild matches with Ordinal and returns the target child.
@@ -597,9 +597,7 @@ static class RecoveryTests
         result.Files.Add(new(@"C:\good\large.bin", 9000, 12288, DateTime.MinValue, false, ""));
         using var model = new WorkspaceViewModel(new FakeService(new(result, []))); model.Roots.Add(@"C:\fake"); await model.ScanAsync();
         Check(RowValues.Text(bad, "Size") == "Boyut bilinmiyor" && RowValues.Text(bad, "Count") == "Bilinmiyor" && RowValues.AllocatedOf(bad) == null, "Unknown folder has no fake zero size/count/allocation");
-        // Claude 1.21.1: since 1.20.2 unmeasured sizes stay last in both directions (DEGISIKLIKLER);
-        // the scope warning band is what keeps the unknown folder visible. This Native check still
-        // expected the pre-1.20.2 order because only Normal suites ran for 1.20.2–1.21.0.
+        // Unmeasured sizes stay last in both directions; the scope warning band is what keeps the unknown folder visible.
         Check(ReferenceEquals(model.Rows[^1], bad) && ReferenceEquals(model.Rows[0], good) && model.ShowScopeNotice
             && model.ScopeNotice.Contains("1 doğrulanamayan konum"), "Unknown folder stays last while the scope warning reports it");
         using (var writer = new StringWriter())

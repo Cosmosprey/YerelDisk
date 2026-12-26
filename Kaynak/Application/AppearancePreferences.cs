@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace YerelDisk;
 
-// Claude 1.31.0 (language branch): the ONLY two things remembered between runs are the interface language and the colour theme.
+// The ONLY two things remembered between runs are the interface language and the colour theme.
 // The file never holds a folder path, scan data, measurement or cache; profiles and reference measurements stay opt-in and separate.
 //   * Nothing is written at start-up. A write happens only when the user changes the language or the theme (or resets the settings).
 //   * Same safety line as ScanProfiles: canonical local path, handle based open without following links, cloud / recall attributes
