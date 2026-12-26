@@ -74,9 +74,9 @@ internal sealed class InventoryController(IInventoryProvider provider) : INotify
 internal sealed record InventoryExport(InventoryPathIndex Index)
 {
     // Invoked by the report writer, not on the UI capture path. No new reads.
-    internal void Write(TextWriter writer, IEnumerable<object> rows)
+    internal void Write(TextWriter writer, IEnumerable<object> rows, char separator)
     {
-        writer.WriteLine(PresentationText.Csv([L.T("Uygulama kaydı kapsamı"), Index.Snapshot.Coverage]));
+        writer.WriteLine(PresentationText.Csv(separator, [L.T("Uygulama kaydı kapsamı"), Index.Snapshot.Coverage]));
         int written = 0; const int maximumLinks = 4096;
         foreach (var row in rows)
         {
@@ -85,10 +85,10 @@ internal sealed record InventoryExport(InventoryPathIndex Index)
             foreach (var hit in Index.Matches(path))
             {
                 if (written >= maximumLinks)
-                { writer.WriteLine(PresentationText.Csv([L.T("Uygulama ipucu dışa aktarma sınırı"), L.T("4096 ilişki sınırı doldu; sonraki satır ipuçları yazılmadı. Ana tablo satırları korunur.")])); return; }
-                writer.WriteLine(PresentationText.Csv([L.T("Uygulama kaydı ipucu"), path, InventoryPathIndex.HitText(hit), L.T("Anlamı"), L.T("Yalnız kayıt/yol örtüşmesi; kurulu olma, güncel kullanım veya gereksizlik kanıtı değil.")])); written++;
+                { writer.WriteLine(PresentationText.Csv(separator, [L.T("Uygulama ipucu dışa aktarma sınırı"), L.T("4096 ilişki sınırı doldu; sonraki satır ipuçları yazılmadı. Ana tablo satırları korunur.")])); return; }
+                writer.WriteLine(PresentationText.Csv(separator, [L.T("Uygulama kaydı ipucu"), path, InventoryPathIndex.HitText(hit), L.T("Anlamı"), L.T("Yalnız kayıt/yol örtüşmesi; kurulu olma, güncel kullanım veya gereksizlik kanıtı değil.")])); written++;
             }
         }
-        writer.WriteLine(PresentationText.Csv([L.T("Yazılan uygulama ilişkisi"), written.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
+        writer.WriteLine(PresentationText.Csv(separator, [L.T("Yazılan uygulama ilişkisi"), written.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
     }
 }

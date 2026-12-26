@@ -6,9 +6,11 @@ using System.Runtime.CompilerServices;
 namespace YerelDisk.Presentation;
 
 internal enum WorkspaceView { Folders, Files, Review, Issues, Settings }
-internal sealed record Choice(string Label, int Value);
+internal enum FolderPresentation { Table, Distribution, Treemap }
+// A screen reader reads the choices of a box through ToString.
+internal sealed record Choice(string Label, int Value) { public override string ToString() => Label; }
 // Personal-note choice: Key is the stable (Turkish source) value stored in the model and compared in code; Label is shown.
-internal sealed record FeedbackChoice(string Key, string Label);
+internal sealed record FeedbackChoice(string Key, string Label) { public override string ToString() => Label; }
 
 // All scan/filter/sort state belongs here, not in the visual controls. Engine objects
 // are reused directly; there is no per-file UI wrapper or per-file notification object.
@@ -40,14 +42,18 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     string sortKey = "Size";
     bool descending = true;
     int workers, fileLimit = 100_000, reviewMinimum = 10 * 1024 * 1024, reviewKind;
-    bool fullPath, technical;
-    bool distributionMode;
+    bool fullPath, technical, singlePass;
+    FolderPresentation presentation;
     public bool IsFolderView => view == WorkspaceView.Folders;
-    public bool IsDistribution => IsFolderView && distributionMode;
-    public bool ShowTable => !IsDistribution;
+    public bool IsDistribution => IsFolderView && presentation == FolderPresentation.Distribution;
+    public bool IsTreemap => IsFolderView && presentation == FolderPresentation.Treemap;
+    public bool IsVisualPresentation => IsDistribution || IsTreemap;
+    public bool ShowTable => !IsVisualPresentation;
     public bool CanSwitchPresentation => CanSearch && !refreshing && IsFolderView;
     public bool CanUseDistribution => CanSwitchPresentation && IsDistribution;
+    public bool CanUseTreemap => CanSwitchPresentation && IsTreemap;
     public SpaceDistribution Distribution { get; private set; } = SpaceDistribution.Empty;
+    public TreemapModel Treemap { get; private set; } = TreemapModel.Empty;
 
     public ObservableCollection<string> Roots { get; } = [];
     public ObservableCollection<string> Exclusions { get; } = [];
@@ -56,7 +62,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public Choice[] MinimumChoices { get { EnsureChoices(); return minimumChoices; } }
     public Choice[] KindChoices { get { EnsureChoices(); return kindChoices; } }
     public Choice[] ReviewCollectionChoices { get { EnsureChoices(); return reviewCollectionChoices; } }
-    // Claude 1.31.0 dil: choice lists carry translated labels, so they are rebuilt whenever the language L uses changes.
+    // Choice lists carry translated labels, so they are rebuilt whenever the language L uses changes.
     // A frozen `{ get; } = [...]` would keep the language of the first window after a TR/EN switch (the model is reused).
     string choicesLanguage = "";
     Choice[] workerChoices = [], limitChoices = [], minimumChoices = [], kindChoices = [], reviewCollectionChoices = [], refreshCacheChoices = [];
@@ -69,7 +75,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         minimumChoices = [new(L.T("Boyut sınırı yok"), 0), new(L.T("En az 10 MiB"), 10 * 1024 * 1024), new(L.T("En az 100 MiB"), 100 * 1024 * 1024), new(L.T("En az 1 GiB"), 1024 * 1024 * 1024)];
         kindChoices = [new(L.T("Tüm türler"), 0), new(L.T("Önbellek / geçici alan"), 1), new(L.T("Kullanımına bağlı"), 2), new(L.T("Elle silmeyin"), 3)];
         reviewCollectionChoices = [new(L.T("Kural eşleşmeleri"), 0), new(L.T("Diğer büyük alanlar"), 1)];
-        refreshCacheChoices = [new(L.T("Kapalı · varsayılan"), 0), new(L.T("64 MiB · düşük indeks bütçesi"), 64), new(L.T("128 MiB · hızlı yenileme için önerilen"), 128)];
+        refreshCacheChoices = [new(L.T("Kapalı · varsayılan"), 0), new(L.T("64 MiB · düşük indeks bütçesi"), 64), new(L.T("128 MiB · en yüksek indeks bütçesi"), 128)];
         feedbackChoices = [new("Değerlendirilmedi", L.T("Değerlendirilmedi")), new("Faydalı aday", L.T("Faydalı aday")), new("Yanlış eşleşme", L.T("Yanlış eşleşme")), new("Tutacağım", L.T("Tutacağım"))];
         choicesLanguage = L.Language;
     }
@@ -85,7 +91,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         this.scanService = scanService;
         this.refreshService = refreshService ?? new NativeRefreshService();
         Inventory = new(inventoryProvider);
-        Inventory.PropertyChanged += (_, _) => { details = null; Notify(nameof(Details)); Notify(nameof(FullDetails)); Notify(nameof(DetailText)); Notify(nameof(CanRemeasure)); Notify(nameof(RemeasureHint)); Notify(nameof(CanRefreshSelected)); };
+        Inventory.PropertyChanged += (_, _) => { details = null; Notify(nameof(Details)); Notify(nameof(FullDetails)); Notify(nameof(DetailText)); Notify(nameof(CanRemeasure)); Notify(nameof(RemeasureHint)); Notify(nameof(CanRefreshSelected)); Notify(nameof(CanSwitchLanguage)); Notify(nameof(LanguageHint)); };
         Roots.CollectionChanged += (_, _) => { Notify(nameof(RootsLabel)); StateChanged(); };
         Exclusions.CollectionChanged += (_, _) => Notify(nameof(RootsLabel));
     }
@@ -95,32 +101,42 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public long MaximumVisibleSize { get; private set; }
     public bool IsBusy => busy;
     public bool IsRefreshing => refreshing;
-    // Gemini 1.30.3: expose disposal state for async-void UI handlers returning from navigation.
+    // Expose disposal state for async-void UI handlers returning from navigation.
     internal bool IsDisposed => disposed;
     public bool CanScan => !disposed && !busy && Roots.Count > 0;
     public bool CanStop => busy;
     public bool CanConfigure => !busy;
     public bool CanSearch => !disposed && !busy && scan != null && view != WorkspaceView.Settings;
-    public bool CanExport => CanSearch && !refreshing && AppliedQuery?.View == view;
+    public bool CanExport => CanSearch && !refreshing && !exporting && AppliedQuery?.View == view;
     public bool CanUseSelection => CanSearch && !refreshing && scan?.CanUsePath(SelectedPath) == true && selection != null && AppliedQuery?.View == view
         && selection is not FileEntry { Unverified: true } && selection is not FolderEntry { Measurement: MeasurementState.Unknown or MeasurementState.Previous };
     public bool CanGoUp => !disposed && !busy && !refreshing && folder?.Parent is { } parent && scan?.CanUsePath(parent.Path) == true && view == WorkspaceView.Folders;
     public bool IsReview => view == WorkspaceView.Review;
     public bool IsSettings => view == WorkspaceView.Settings;
     public bool IsResults => !IsSettings;
-    public bool ShowMetrics => view == WorkspaceView.Files || (view == WorkspaceView.Folders && !distributionMode);
+    // A language change builds a new window over the same state, so nothing may be running.
+    public bool CanSwitchLanguage => !disposed && !busy && !exporting && !Inventory.IsBusy;
+    public string LanguageHint => busy ? L.T("Dil, tarama sürerken değiştirilemez. Tarama bitince veya durdurulunca değiştirebilirsiniz.")
+        : exporting ? L.T("Dil, rapor kaydedilirken değiştirilemez. Kayıt bitince değiştirebilirsiniz.")
+        : Inventory.IsBusy ? L.T("Dil, uygulama kayıtları okunurken değiştirilemez. Okuma bitince veya durdurulunca değiştirebilirsiniz.")
+        : L.T("Arayüz dilini değiştir (Türkçe / English)");
+    public bool ShowMetrics => view == WorkspaceView.Files || (view == WorkspaceView.Folders && presentation == FolderPresentation.Table);
     public ScanSummary? Summary { get; private set; }
     public bool ShowSummary => !IsSettings && !busy && Summary != null;
-    public bool ShowScopeNotice => !IsSettings && !busy && scan != null && (scan.HasMixedMeasurementTimes || scan.ScopeChanged || scan.Failed || scan.Cancelled || scan.HasUnverified || scan.IssueCount > 0 || scan.UnknownAllocation > 0 || scan.ExcludedPaths.Count > 0);
-    public string ScopeNotice => scan == null ? "" : (HasMixedMeasurements ? MeasurementNotice + "\n" : "") + L.F("{0} · {1:N0} uyarı · {2:N0} doğrulanamayan konum · {3:N0} eksik alan / akış ölçümü. ", ResultStatus(scan), scan.IssueCount, scan.UnverifiedPaths.Count, scan.UnknownAllocation)
+    public bool ShowScopeNotice => !IsSettings && !busy && scan != null && (scan.HasMixedMeasurementTimes || scan.VerificationSkipped || scan.ScopeChanged || scan.Failed || scan.Cancelled || scan.HasUnverified || scan.IssueCount > 0 || scan.UnknownAllocation > 0 || scan.ExcludedPaths.Count > 0);
+    public string ScopeNotice => scan == null ? "" : (HasMixedMeasurements ? MeasurementNotice + "\n" : "")
+        + (scan.VerificationSkipped ? L.T("Tek geçişli tarama: doğrulama adımı atlandı; tarama sırasında değişen dosyalar yakalanmamış olabilir. ") : "")
+        + L.F("{0} · {1:N0} uyarı · {2:N0} doğrulanamayan konum · {3:N0} eksik alan / akış ölçümü. ", ResultStatus(scan, nameSinglePass: false), scan.IssueCount, scan.UnverifiedPaths.Count, scan.UnknownAllocation)
         + (scan.ExcludedPaths.Count > 0 ? L.F("{0:N0} yol bilerek hariç tutuldu; toplamlar bu alanları içermez. Hariç tutulan yollar F6 ve CSV'de listelenir. ", scan.ExcludedPaths.Count) : "")
         + L.T("Ölçüm uyarıları Uyarılar görünümünde ve F6 içindedir.");
     public bool HasRows => rows.Count > 0;
-    public string CompactScopeNotice => scan == null ? "" : (HasMixedMeasurements ? L.T("Karma ölçüm · Dış alanlar önceki ölçüm; referans için tümünü yeniden ölçün. ") : "") + L.F("Ölçüm: {0:N0} uyarı · {1:N0} doğrulanamayan · {2:N0} eksik alan/akış · {3:N0} hariç yol. Ayrıntı: F6 / Uyarılar.", scan.IssueCount, scan.UnverifiedPaths.Count, scan.UnknownAllocation, scan.ExcludedPaths.Count);
+    public string CompactScopeNotice => scan == null ? "" : (HasMixedMeasurements ? L.T("Karma ölçüm · Dış alanlar önceki ölçüm; referans için tümünü yeniden ölçün. ") : "")
+        + (scan.VerificationSkipped ? L.T("Tek geçişli · doğrulama atlandı. ") : "")
+        + L.F("Ölçüm: {0:N0} uyarı · {1:N0} doğrulanamayan · {2:N0} eksik alan/akış · {3:N0} hariç yol. Ayrıntı: F6 / Uyarılar.", scan.IssueCount, scan.UnverifiedPaths.Count, scan.UnknownAllocation, scan.ExcludedPaths.Count);
     public bool IsEmpty => rows.Count == 0;
     public bool HasError => error.Length > 0;
     public string Error => error;
-    // Claude 1.31.0 (language pilot): Turkish text is the catalog key (see Core/Localization.cs).
+    // Turkish text is the catalog key (see Core/Localization.cs).
     public string RootsLabel => (Roots.Count switch { 0 => L.T("Henüz bir konum seçilmedi"), 1 => Roots[0], _ => L.F("{0} klasör seçildi · listeyi düzenleyebilirsiniz", Roots.Count) })
         + (Exclusions.Count > 0 ? L.P(Exclusions.Count, " · sonraki taramada {0} hariç tutma") : "");
     public string Title => view switch { WorkspaceView.Folders => L.T("Alan nerede kullanılıyor?"), WorkspaceView.Files => L.T("En büyük dosyalar"), WorkspaceView.Review when IsUnrecognized => L.T("Diğer büyük alanlar"), WorkspaceView.Review => L.T("İnceleme adayları"), WorkspaceView.Issues => L.T("Tarama uyarıları"), _ => L.T("Kullanımınıza göre ayarlayın") };
@@ -152,7 +168,11 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
 
     public string Search { get => search; set { if (!remeasuring && Set(ref search, value)) { Notify(nameof(EmptyMessage)); FiltersChanged(); } } }
     public int Workers { get => workers; set { if (Set(ref workers, value)) Notify(nameof(WorkerHint)); } }
-    public int FileLimit { get => fileLimit; set { if (Set(ref fileLimit, value)) Notify(nameof(LimitHint)); } }
+    public bool SinglePass { get => singlePass; set { if (!disposed && !busy && Set(ref singlePass, value)) { Notify(nameof(SinglePassHint)); Notify(nameof(RefreshCacheStatus)); Notify(nameof(RefreshSelectionHint)); Notify(nameof(RemeasureHint)); } } }
+    public string SinglePassHint => singlePass
+        ? L.T("Doğrulama adımı atlanır; ilk tarama bitince sonuç hemen gösterilir. Tarama sırasında değişen dosyalar yeniden ölçülmez; referans karşılaştırması ve hızlı klasör yenileme için doğrulamalı tarama gerekir. Yalnız bu oturumda geçerlidir.")
+        : L.T("Varsayılan: doğrulamalı tarama. İlk taramadan sonra klasörler yeniden kontrol edilir ve tarama sırasında değişen alanlar hedefli olarak tekrar ölçülür.");
+    public int FileLimit { get => fileLimit; set { if (!Set(ref fileLimit, value)) return; Notify(nameof(LimitHint)); Notify(nameof(RefreshCacheStatus)); Notify(nameof(RefreshSelectionHint)); } }
     public bool FullFolderPath { get => fullPath; set { if (!remeasuring) Set(ref fullPath, value); } }
     public bool TechnicalColumns { get => technical; set => Set(ref technical, value); }
     public int ReviewMinimum { get => reviewMinimum; set { if (!remeasuring && Set(ref reviewMinimum, value)) FiltersChanged(); } }
@@ -175,7 +195,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     public object? SelectedRow { get => selection; set { if (!remeasuring && Set(ref selection, value)) SelectionChanged(); } }
     public string SelectionTitle => selection switch { FolderEntry f => f.Name, FileEntry f => f.Name, ReviewCandidate c => Path.GetFileName(c.Path.TrimEnd('\\')), ScanIssue => L.T("Tarama uyarısı"), _ => L.T("Bir kayıt seçin") };
     public string? SelectedPath => selection switch { FolderEntry f => f.Path, FileEntry f => f.Path, ReviewCandidate c => c.Path, ScanIssue i => i.Path, _ => null };
-    // Claude 1.31.0 dil: the model stores and returns the stable Turkish key ("Değerlendirilmedi" / "Faydalı aday" / "Yanlış eşleşme" /
+    // The model stores and returns the stable Turkish key ("Değerlendirilmedi" / "Faydalı aday" / "Yanlış eşleşme" /
     // "Tutacağım"); the visible text comes from FeedbackChoices[].Label and L.T(key), so a TR/EN switch never empties or freezes the ComboBox.
     public string Feedback
     {
@@ -244,7 +264,8 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         scanCancellation = source;
         int version = ++scanVersion, count = workers, limit = fileLimit;
         long indexBudget = RefreshIndexBudget;
-        busy = true; error = ""; scan = null; Summary = null; Distribution = SpaceDistribution.Empty; folder = null; candidates = []; unrecognizedAreas = null; feedback.Clear(); viewStates.Clear(); reviewStates.Clear(); preferredSelection = null; rows = Array.Empty<object>(); selection = null;
+        bool verify = !singlePass;
+        busy = true; error = ""; savedReport = null; scan = null; Summary = null; Distribution = SpaceDistribution.Empty; Treemap = TreemapModel.Empty; folder = null; candidates = []; unrecognizedAreas = null; feedback.Clear(); viewStates.Clear(); reviewStates.Clear(); preferredSelection = null; rows = Array.Empty<object>(); selection = null;
         if (view == WorkspaceView.Settings) view = WorkspaceView.Folders;
         sortKey = view == WorkspaceView.Issues ? "Path" : "Size";
         descending = view != WorkspaceView.Issues;
@@ -261,7 +282,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         });
         try
         {
-            var completed = await scanService.ScanAsync(new ScanRequest(roots, count, limit, excluded, indexBudget), progress, source.Token);
+            var completed = await scanService.ScanAsync(new ScanRequest(roots, count, limit, excluded, indexBudget, verify), progress, source.Token);
             if (disposed || version != scanVersion) return;
             ApplyOutcome(completed);
         }
@@ -271,9 +292,11 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     }
 
     public void CancelScan() => scanCancellation?.Cancel();
-    public void ShowError(string message) { error = message; Notify(nameof(Error)); Notify(nameof(HasError)); }
+    // Counted, because a second attempt can fail with the same text and is news all the same.
+    internal int ErrorsShown { get; private set; }
+    public void ShowError(string message) { error = message; ErrorsShown++; Notify(nameof(Error)); Notify(nameof(HasError)); }
     public void ClearError() { error = ""; Notify(nameof(Error)); Notify(nameof(HasError)); }
-    public async Task GoUpAsync() { if (CanGoUp) await BrowseAsync(folder!.Parent!); }
+    public async Task GoUpAsync() { if (CanGoUp) await BrowseAsync(folder!.Parent!, leaving: folder); }
     internal async Task<bool> InspectComparisonFolderAsync(ScanResult expectedScan, string path)
     {
         if (disposed || busy || !ReferenceEquals(scan, expectedScan)
@@ -281,7 +304,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         // A navigation request supersedes a pending search/filter publication.
         CancelRefresh();
         viewStates[view] = new(search, sortKey, descending, selection);
-        view = WorkspaceView.Folders; distributionMode = false;
+        view = WorkspaceView.Folders; presentation = FolderPresentation.Table;
         sortKey = "Size"; descending = true;
         ClearError();
         await BrowseAsync(target);
@@ -319,9 +342,11 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         preferredSelection = selection; selection = null; rows = Array.Empty<object>(); AppliedQuery = null; AppliedCounts = null; AppliedSearch = "";
         NotifyAll(); await RefreshAsync();
     }
-    async Task BrowseAsync(FolderEntry target)
+    // leaving: the folder that was open, to be selected in its parent. A folder that is entered starts without a selection, so that
+    // "Refresh folder" and "File structure" mean the open folder and not its first subfolder.
+    async Task BrowseAsync(FolderEntry target, FolderEntry? leaving = null)
     {
-        folder = target; selection = null; preferredSelection = null; Distribution = SpaceDistribution.Empty; search = ""; rows = Array.Empty<object>(); AppliedQuery = null; AppliedCounts = null; AppliedSearch = "";
+        folder = target; selection = null; preferredSelection = leaving; Distribution = SpaceDistribution.Empty; Treemap = TreemapModel.Empty; search = ""; rows = Array.Empty<object>(); AppliedQuery = null; AppliedCounts = null; AppliedSearch = "";
         NotifyAll(); await RefreshAsync();
     }
     public Task SortAsync(string key)
@@ -332,15 +357,23 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         return RefreshAsync();
     }
     public Task SetDistributionModeAsync(bool enabled)
+        => SetFolderPresentationAsync(enabled ? FolderPresentation.Distribution : FolderPresentation.Table);
+    public Task SetFolderPresentationAsync(FolderPresentation mode)
     {
-        if (!CanSwitchPresentation || distributionMode == enabled) return Task.CompletedTask;
-        distributionMode = enabled;
-        Notify(nameof(IsDistribution)); Notify(nameof(ShowTable)); Notify(nameof(ShowMetrics));
+        if (!CanSwitchPresentation || presentation == mode) return Task.CompletedTask;
+        presentation = mode;
+        Notify(nameof(IsDistribution)); Notify(nameof(IsTreemap)); Notify(nameof(IsVisualPresentation));
+        Notify(nameof(ShowTable)); Notify(nameof(ShowMetrics));
         return RefreshAsync();
     }
     public void SelectDistributionSegment(DistributionSegment segment)
     {
         if (CanUseDistribution && Distribution.Segments.Contains(segment) && segment.Folder is { } target
+            && rows.Any(row => ReferenceEquals(row, target))) SelectedRow = target;
+    }
+    public void SelectTreemapSegment(DistributionSegment segment)
+    {
+        if (CanUseTreemap && Treemap.Segments.Contains(segment) && segment.Folder is { } target
             && rows.Any(row => ReferenceEquals(row, target))) SelectedRow = target;
     }
 
@@ -349,7 +382,7 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         CancelRefresh();
         if (busy || disposed) return;
         var result = scan;
-        if (result == null || view == WorkspaceView.Settings) { rows = Array.Empty<object>(); selection = null; Distribution = SpaceDistribution.Empty; NotifyAll(); return; }
+        if (result == null || view == WorkspaceView.Settings) { rows = Array.Empty<object>(); selection = null; Distribution = SpaceDistribution.Empty; Treemap = TreemapModel.Empty; NotifyAll(); return; }
         var source = new CancellationTokenSource(); refreshCancellation = source;
         var token = source.Token;
         int version = refreshVersion;
@@ -360,18 +393,21 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
         try
         {
             if (debounce) await Task.Delay(200, token);
-            bool chart = IsDistribution;
+            bool chart = IsDistribution, map = IsTreemap;
             var prepared = await Task.Run(() =>
             {
                 var filtered = ResultQuery.Execute(result, sourceCandidates, query, token, sourceAreas);
                 var distribution = chart && query.Folder != null
                     ? SpaceDistribution.Create(result, query.Folder, filtered.Rows, query.Search.Length > 0, token) : SpaceDistribution.Empty;
-                return (Filtered: filtered, Distribution: distribution);
+                var treemap = map && query.Folder != null
+                    ? TreemapModel.Create(result, query.Folder, filtered.Rows, query.Search.Length > 0, token) : TreemapModel.Empty;
+                return (Filtered: filtered, Distribution: distribution, Treemap: treemap);
             }, token);
             if (token.IsCancellationRequested || version != refreshVersion || !ReferenceEquals(scan, result)) return;
             var filtered = prepared.Filtered;
             if (filtered.Areas != null) unrecognizedAreas = filtered.Areas;
             Distribution = prepared.Distribution;
+            Treemap = prepared.Treemap;
             object? current = selection ?? preferredSelection;
             rows = filtered.Rows; MaximumVisibleSize = filtered.Maximum; selection = current != null && filtered.Rows.Contains(current) ? current : null;
             preferredSelection = null;
@@ -379,7 +415,6 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
             NotifyAll();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (InvalidOperationException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { if (version == refreshVersion) ShowError(ex.Message); }
         finally { if (ReferenceEquals(refreshCancellation, source)) { refreshCancellation = null; refreshing = false; StateChanged(); } source.Dispose(); }
     }
@@ -388,14 +423,33 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     void SelectionChanged() { details = null; Notify(nameof(Details)); Notify(nameof(SelectionTitle)); Notify(nameof(SelectedPath)); Notify(nameof(DetailText)); Notify(nameof(FullDetails)); Notify(nameof(Feedback)); StateChanged(); }
     void StateChanged()
     {
-        foreach (string name in new[] { nameof(IsBusy), nameof(IsRemeasuring), nameof(IsRefreshing), nameof(CanRemeasure), nameof(RemeasureHint), nameof(CanRefreshSelected), nameof(RefreshSelectionHint), nameof(RefreshActionLabel), nameof(RefreshTargetNotice), nameof(ShowRefreshTarget), nameof(CanCompareMeasurements), nameof(ComparisonHint), nameof(CanScan), nameof(CanStop), nameof(CanConfigure), nameof(CanSearch), nameof(CanExport), nameof(CanUseSelection), nameof(CanGoUp), nameof(ListCaption), nameof(ListCaptionDetail), nameof(HasReviewFilters), nameof(CanClearReviewFilters), nameof(EmptyMessage), nameof(CanSwitchPresentation), nameof(CanUseDistribution), nameof(CanAnalyzePopulation), nameof(PopulationActionHint) }) Notify(name);
+        foreach (string name in new[] { nameof(IsBusy), nameof(IsRemeasuring), nameof(IsRefreshing), nameof(CanRemeasure), nameof(RemeasureHint), nameof(CanRefreshSelected), nameof(RefreshSelectionHint), nameof(RefreshActionLabel), nameof(RefreshTargetNotice), nameof(ShowRefreshTarget), nameof(CanCompareMeasurements), nameof(ComparisonHint), nameof(CanScan), nameof(CanStop), nameof(CanSwitchLanguage), nameof(LanguageHint), nameof(CanConfigure), nameof(CanSearch), nameof(CanExport), nameof(CanUseSelection), nameof(CanGoUp), nameof(ListCaption), nameof(ListCaptionDetail), nameof(HasReviewFilters), nameof(CanClearReviewFilters), nameof(EmptyMessage), nameof(CanSwitchPresentation), nameof(CanUseDistribution), nameof(CanUseTreemap), nameof(CanAnalyzePopulation), nameof(PopulationActionHint) }) Notify(name);
     }
-    // Claude 1.31.0 (language pilot): rebuild every computed text in the language L now uses.
+    // Rebuild every computed text in the language L now uses.
+    // Also rebuild live Summary, metric labels, Distribution and Treemap so TR/EN switch leaves no stale language.
     internal void LanguageChanged()
     {
         if (disposed) return;
-        // The idle placeholder carries a caption; swap it for the one in the new language (real results are rebuilt by the next action).
-        if (Distribution.Segments.Count == 0 && Distribution.Notice.Length == 0) Distribution = SpaceDistribution.Empty;
+        if (scan != null)
+        {
+            Summary = ScanSummary.Create(scan);
+            LogicalSize = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : PresentationText.Size(scan.Root.LogicalBytes);
+            AllocatedSize = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : PresentationText.Size(scan.Root.AllocatedBytes);
+            FileCount = scan.Root.Measurement == MeasurementState.Unknown ? L.T("Bilinmiyor") : scan.Root.FileCount.ToString("N0");
+            if (folder != null && IsDistribution)
+                Distribution = SpaceDistribution.Create(scan, folder, rows, AppliedSearch.Length > 0, CancellationToken.None);
+            else if (Distribution.Segments.Count == 0 && Distribution.Notice.Length == 0)
+                Distribution = SpaceDistribution.Empty;
+            if (folder != null && IsTreemap)
+                Treemap = TreemapModel.Create(scan, folder, rows, AppliedSearch.Length > 0, CancellationToken.None);
+            else if (Treemap.Segments.Count == 0 && Treemap.Notice.Length == 0)
+                Treemap = TreemapModel.Empty;
+        }
+        else
+        {
+            if (Distribution.Segments.Count == 0 && Distribution.Notice.Length == 0) Distribution = SpaceDistribution.Empty;
+            if (Treemap.Segments.Count == 0 && Treemap.Notice.Length == 0) Treemap = TreemapModel.Empty;
+        }
         NotifyAll();
     }
     void NotifyAll()
@@ -406,9 +460,13 @@ internal sealed partial class WorkspaceViewModel : INotifyPropertyChanged, IDisp
     }
     void Notify([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null) { if (EqualityComparer<T>.Default.Equals(field, value)) return false; field = value; Notify(name); return true; }
-    internal static string ResultStatus(ScanResult s) => s.ScopeChanged ? L.T("Kapsam değişti · kısmi sonuç") : s.Cancelled ? L.T("Durduruldu · kısmi sonuç")
-        : s.NeedsRetry ? L.T("Kararlı ölçüm alınamadı · son ölçüm · kısmi sonuç") : s.Failed ? L.T("Ölçülemeyen kök var · kısmi sonuç")
-        : s.HasUnverified ? L.T("Tamamlandı · doğrulanamayan alanlar var · kısmi sonuç")
+    // nameSinglePass: off where the skipped verification is explained right beside the status.
+    internal static string ResultStatus(ScanResult s, bool nameSinglePass = true) => s.ScopeChanged ? L.T("Kapsam değişti · kısmi sonuç") : s.Cancelled ? L.T("Durduruldu · kısmi sonuç")
+        : s.NeedsRetry && !s.ChangesLocated ? L.T("Kararlı ölçüm alınamadı · son ölçüm · kısmi sonuç") : s.Failed ? L.T("Ölçülemeyen kök var · kısmi sonuç")
+        : s.NeedsRetry ? L.F("Tamamlandı · {0:N0} klasör tarama sırasında değişmeye devam etti · kısmi sonuç", s.ChangingFolders.Count)
+        : s.HasUnverified ? s.VerificationSkipped && nameSinglePass ? L.T("Tek geçişli · doğrulama atlandı · doğrulanamayan alanlar var · kısmi sonuç") : L.T("Tamamlandı · doğrulanamayan alanlar var · kısmi sonuç")
+        : s.VerificationSkipped && nameSinglePass ? s.IssueCount > 0 || s.UnknownAllocation > 0 ? L.T("Tek geçişli · doğrulama atlandı · ölçüm uyarıları var")
+            : s.ExcludedPaths.Count > 0 ? L.T("Tek geçişli · doğrulama atlandı · hariç tutulan alanlar var") : L.T("Tek geçişli · doğrulama atlandı")
         : s.IssueCount > 0 || s.UnknownAllocation > 0 ? L.T("Tamamlandı · ölçüm uyarıları var")
         : s.RetryCount > 0 ? L.T("Yeniden doğrulanarak tamamlandı") : s.ExcludedPaths.Count > 0 ? L.T("Tamamlandı · hariç tutulan alanlar var") : L.T("Tamamlandı · atlanan alanlar olabilir");
     void ApplyOutcome(ScanOutcome outcome)

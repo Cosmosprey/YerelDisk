@@ -65,6 +65,8 @@ static class Tests
             Check(allocationPlan.Action==RefreshAction.KeepPrevious&&allocationPlan.Reason==RefreshReason.AllocationFailed,"Current fresh allocation failure stops instead of requesting a larger full scan");
             var uncachedFailure=Fixture.Old();uncachedFailure.Scan.RefreshIndex=null;
             Check(Fixture.Plan(uncachedFailure,allocationFailed).Action==RefreshAction.KeepPrevious,"Current allocation failure takes priority over a missing historical cache");
+            var singlePass=Fixture.Old();singlePass.Scan.VerificationSkipped=true;
+            Check(Fixture.Plan(singlePass).Action==RefreshAction.MeasureScope&&Fixture.Plan(singlePass).Reason==RefreshReason.UnsafeEvidence,"Single-pass unverified baseline requires full scope instead of incremental merge");
             var historical=Fixture.Old();historical.Scan.RefreshIndex=allocationFailed;
             Check(Fixture.Plan(historical).Action==RefreshAction.MeasureScope,"Historical unavailable cache does not permanently block a later deliberate measurement");
             using(var cancel=new CancellationTokenSource()){cancel.Cancel();Check(Fixture.Plan(t,token:cancel.Token).Action==RefreshAction.KeepPrevious,"Cancellation produces a nonexecuting keep-previous decision");}

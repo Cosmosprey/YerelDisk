@@ -17,10 +17,10 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
     const int MaxStoreBytes = 3 * 1024 * 1024;
     static readonly JsonSerializerOptions Json = new() { MaxDepth = 6, IgnoreReadOnlyProperties = true };
     readonly List<RecentReference> recent = [];
-    // Claude 1.21.1: entries this session took off the list; a merge must not bring them back.
+    // Entries this session took off the list; a merge must not bring them back.
     readonly HashSet<string> removed = new(StringComparer.OrdinalIgnoreCase);
     Guid consent;
-    bool consentChanged;
+    bool consentChanged, folderChanged;
 
     internal IReadOnlyList<RecentReference> Recent => recent;
     internal string? DefaultFolder { get; private set; }
@@ -40,7 +40,7 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
         try
         {
             string store = ValidatedStore(path);
-            // Claude 1.21.1: read under the writers' lock so a concurrent replace in another
+            // Read under the writers' lock so a concurrent replace in another
             // instance does not make this session start empty with remembering switched off.
             var saved = WithStoreLock(store, () => ReadSaved(store), required: false);
             if (saved == null) return library;
@@ -69,7 +69,7 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
         removed.Add(path);
     }
 
-    // Claude 1.21.1: Windows paths are case-insensitive; "A.yereldisk" and "a.yereldisk" are one file.
+    // Windows paths are case-insensitive; "A.yereldisk" and "a.yereldisk" are one file.
     static bool SamePath(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     void AddSaved(RecentReference?[]? entries)
@@ -84,7 +84,7 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
     }
 
     internal void SetDefaultFolder(string? folder)
-        => DefaultFolder = folder == null ? null : DiskScanner.ValidateRoot(folder);
+    { DefaultFolder = folder == null ? null : FolderMeasurements.LocalFolder(folder); folderChanged = true; }
 
     internal string PickerDirectory()
     {
@@ -109,21 +109,25 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
             // Serialize preference changes across application instances, including opt-out.
             return WithStoreLock(path, () =>
             {
-                var saved = consentChanged ? null : ReadSaved(path);
-                if (!consentChanged && saved?.Consent != consent)
-                {
-                    Remember = false;
-                    return L.T("Bu bilgisayardaki hatırlama ayarı başka bir oturumda değişti. Bu oturumun listesi bellekte kalacak.");
-                }
                 if (Remember)
                 {
-                    // Claude 1.21.1: keep references another open instance remembered meanwhile;
-                    // the last writer used to replace the whole list with its own.
+                    // Another window may have saved since this one was opened, also when remembering is switched on only now. What is there
+                    // is kept: its entries, its default folder unless this window chose one, and its consent, so that it goes on remembering.
+                    SavedLibrary? saved;
+                    try { saved = ReadSaved(path); }
+                    catch (Exception ex) when (ex is JsonException or InvalidDataException)
+                    { return L.T("Kayıtlı referans listesi okunamadığı için üzerine yazılmadı. Eski kaydı silmek için hatırlamayı kapatın."); }
+                    if (!consentChanged && saved?.Consent != consent)
+                    {
+                        Remember = false;
+                        return L.T("Bu bilgisayardaki hatırlama ayarı başka bir oturumda değişti. Bu oturumun listesi bellekte kalacak.");
+                    }
                     if (saved != null) AddSaved(saved.Recent);
-                    Guid nextConsent = consentChanged ? Guid.NewGuid() : consent;
+                    if (saved != null && !folderChanged) DefaultFolder = IsCanonicalLocal(saved.Folder) ? saved.Folder : null;
+                    Guid nextConsent = saved?.Consent ?? Guid.NewGuid();
                     WriteSaved(path, new(1, nextConsent, DefaultFolder, recent.ToArray()));
                     consent = nextConsent;
-                    removed.Clear();
+                    removed.Clear(); folderChanged = false;
                 }
                 else if (CheckStoreFile(path)) File.Delete(path);
                 consentChanged = false;
@@ -166,7 +170,7 @@ internal sealed class ReferenceLibrary(string? storagePath = null)
         FileAttributes attributes;
         try { attributes = File.GetAttributes(path); }
         catch (FileNotFoundException) { return false; }
-        // Claude 1.30.3: same cloud/recall attribute set as ScanProfiles (Offline | RecallOnOpen | RecallOnDataAccess).
+        // Same cloud/recall attribute set as ScanProfiles (Offline | RecallOnOpen | RecallOnDataAccess).
         if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | NativeDirectory.CloudFlags)) != 0)
             throw new InvalidDataException();
         return true;

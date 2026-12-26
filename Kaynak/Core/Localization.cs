@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace YerelDisk;
 
-// Claude 1.31.0 (language pilot, branch dil-ingilizce): the Turkish source text IS the key, so Turkish
+// The Turkish source text IS the key, so Turkish
 // behaviour and every existing test stay unchanged. English comes from one catalog embedded in this
 // assembly (Localization/en.json); it is never fetched from anywhere. A missing English entry falls back
 // to the Turkish text and is recorded in MissingKeys so tests can fail on untranslated strings.
@@ -26,7 +26,8 @@ internal static class L
     static readonly CultureInfo systemUi = CultureInfo.CurrentUICulture;
 
     internal static string Language => useEnglish ? "en" : "tr";
-    // One culture pair per language (tr-TR or en-US): numbers, percent, dates and search/sort all follow it.
+    // One culture pair per language (tr-TR or en-US): numbers, percent, dates and sort order all follow it. Search does not: it has to find
+    // English and Turkish names in both interface languages.
     internal static CultureInfo Culture => culture;
 
     internal static void Use(string language)

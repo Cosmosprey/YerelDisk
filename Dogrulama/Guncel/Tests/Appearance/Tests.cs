@@ -1,7 +1,7 @@
 using System.Text;
 using YerelDisk;
 
-// Claude 1.31.0 (language branch): the language + theme preference file. Only these two values are remembered; start-up never writes;
+// The language + theme preference file. Only these two values are remembered; start-up never writes;
 // every failure is silent; a corrupt file means the defaults; the file never holds a path or scan data.
 internal static class Tests
 {
@@ -70,6 +70,15 @@ internal static class Tests
             File.WriteAllText(store, "{bad");
             var repair = AppearancePreferences.Load(store); repair.SetDark(true);
             Check(AppearancePreferences.Load(store).Dark && Listing(fixtures).SequenceEqual(["ayarlar.json"]), "A later change replaces a corrupt file with a valid one");
+            fresh.Reset();
+
+            // --- what is written again is what the window shows, not the defaults
+            fresh.SetDark(true); File.WriteAllText(store, "{bad"); fresh.SetLanguage("en");
+            Check(AppearancePreferences.Load(store) is { Dark: true, Language: "en" }, "A language change over a corrupt file keeps the dark theme on the screen");
+            File.Delete(store); fresh.SetLanguage("tr");
+            Check(AppearancePreferences.Load(store) is { Dark: true, Language: "tr" }, "So does a language change after the file was deleted");
+            File.WriteAllText(store, "{bad"); fresh.SetDark(false);
+            Check(AppearancePreferences.Load(store) is { Dark: false, Language: "tr" }, "A theme change over a corrupt file keeps the chosen language");
             fresh.Reset();
 
             // --- silent failures: locked file, missing folder, non-canonical paths

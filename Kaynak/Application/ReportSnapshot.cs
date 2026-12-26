@@ -19,6 +19,8 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
             [L.T("Tarama kapsamı"), model.ScopeText],
             [L.T("Ölçüm sınırı"), ReviewText.Limits]
         ];
+        if (scan.VerificationSkipped)
+            metadata.Add([L.T("Tarama kipi"), L.T("Tek geçişli · doğrulama adımı atlandı")]);
         if (scan.HasMixedMeasurementTimes)
         {
             metadata.Add([L.T("Ölçüm zamanı niteliği"), MeasurementProvenance.Summary(scan, model.MeasurementCompletedAt)]);
@@ -31,11 +33,14 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
                 L.T("Hedefli yenileme / bekleme (saniye)"), phases.Refresh.TotalSeconds.ToString("F2", CultureInfo.InvariantCulture)]);
         foreach (string root in scan.RootPaths) metadata.Add([L.T("Tarama kökü"), root]);
         if (model.IsDistribution) metadata.Add([L.T("Görsel sunum"), L.T("Alan dağılımı"), L.T("CSV kapsamı"), L.T("Filtrelenmiş klasör tablosunun tüm satırları; çubuk grupları ayrı kayıt değildir.")]);
+        else if (model.IsTreemap) metadata.Add([L.T("Görsel sunum"), L.T("Kutu haritası"), L.T("CSV kapsamı"), L.T("Filtrelenmiş klasör tablosunun tüm satırları; kutu grupları ayrı kayıt değildir.")]);
         metadata.Add([L.T("Hariç tutulan yol sayısı"), scan.ExcludedPaths.Count.ToString(CultureInfo.InvariantCulture), L.T("Anlamı"), L.T("Kullanıcının kapsam tercihi; erişim hatası veya sıfır boyut değildir. Bu yolların varlığı / boyutu ölçülmedi; toplamlar içermez.")]);
         foreach (string path in scan.ExcludedPaths) metadata.Add([L.T("Hariç tutulan yol"), path, L.T("Durum"), L.T("Kapsam dışında; ölçülmedi")]);
         metadata.Add([L.T("Yeniden ölçüm sayısı"), scan.RetryCount.ToString(CultureInfo.InvariantCulture), L.T("Doğrulanamayan konum sayısı"), scan.UnverifiedPaths.Count.ToString(CultureInfo.InvariantCulture)]);
         metadata.Add([L.T("Yenilenen klasör sayısı"), scan.RefreshedFolders.ToString(CultureInfo.InvariantCulture), L.T("Kontrol edilen klasör (turlar toplamı)"), scan.VerifiedFolders.ToString(CultureInfo.InvariantCulture), L.T("Doğrulama turu"), scan.VerificationRounds.ToString(CultureInfo.InvariantCulture)]);
         foreach (string path in scan.UnverifiedPaths.Order(StringComparer.OrdinalIgnoreCase)) metadata.Add([L.T("Doğrulanamayan konum"), path, L.T("Not"), L.T("Ölçüm eksik veya güncelliği doğrulanamadı; sıfır boyut değildir.")]);
+        if (scan.ChangingFolders.Count > 0) metadata.Add([L.T("Son turda hâlâ değişen klasör sayısı"), scan.ChangingFolders.Count.ToString(CultureInfo.InvariantCulture)]);
+        foreach (string path in scan.ChangingFolders.Order(StringComparer.OrdinalIgnoreCase)) metadata.Add([L.T("Son turda hâlâ değişen klasör"), path, L.T("Not"), L.T("Ölçümü kısmidir. İçindeki dosyalar doğrulanmadı; aynı turda doğrulanan alt klasörler kullanılabilir.")]);
         foreach (string item in scan.VerificationHistory) metadata.Add([L.T("Doğrulama geçmişi"), item]);
         if (query.View == WorkspaceView.Folders && query.Folder is { } folder)
         {
@@ -73,8 +78,8 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
         return new(metadata.ToArray(), model.Rows.ToArray(), model.View, feedback, query.Unrecognized, inventory);
     }
 
-    // Gemini 1.30.3 (K9): write to a sibling temporary file and replace atomically so interrupted exports never corrupt an existing CSV.
-    internal void Write(string destination)
+    // Write to a sibling temporary file and replace atomically so interrupted exports never corrupt an existing CSV.
+    internal void Write(string destination, char? separator = null)
     {
         string path = Path.GetFullPath(destination);
         string directory = Path.GetDirectoryName(path) ?? throw new ArgumentException(L.T("Geçerli bir hedef dosya yolu belirtin."));
@@ -86,7 +91,7 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
             {
                 created = true;
                 using var writer = new StreamWriter(file, new UTF8Encoding(true), leaveOpen: true);
-                Write(writer);
+                Write(writer, separator ?? ListSeparator.FromWindows());
                 writer.Flush();
                 file.Flush(flushToDisk: true);
             }
@@ -100,11 +105,11 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
-    internal void Write(TextWriter writer)
+    internal void Write(TextWriter writer, char separator = ListSeparator.Default)
     {
-        foreach (string[] line in Metadata) writer.WriteLine(PresentationText.Csv(line));
-        Inventory?.Write(writer, Items);
-        writer.WriteLine(PresentationText.Csv(View switch
+        foreach (string[] line in Metadata) writer.WriteLine(PresentationText.Csv(separator, line));
+        Inventory?.Write(writer, Items, separator);
+        writer.WriteLine(PresentationText.Csv(separator, View switch
         {
             WorkspaceView.Review when !Unrecognized => ReviewText.CsvHeader,
             WorkspaceView.Files => [L.T("Dosya"), L.T("Tüm veri akışları (bayt)"), L.T("Ayrılan alan (bayt)"), L.T("Ek akış sayısı"), L.T("Ek akış boyutu (bayt)"), L.T("Değiştirilme"), L.T("Konum"), L.T("İpucu"), L.T("Ölçüm durumu")],
@@ -123,7 +128,7 @@ internal sealed record ReportSnapshot(string[][] Metadata, object[] Items, Works
                     f.Measurement == MeasurementState.Unknown ? "" : N(f.OwnStreamBytes), f.Path, RowValues.MeasurementOf(f), f.LastObservedBytes is { } previous ? N(previous) : ""],
                 ScanIssue i => [i.Path, i.Reason], _ => throw new InvalidOperationException(L.T("Bilinmeyen rapor kaydı."))
             };
-            writer.WriteLine(PresentationText.Csv(cells));
+            writer.WriteLine(PresentationText.Csv(separator, cells));
         }
     }
 }

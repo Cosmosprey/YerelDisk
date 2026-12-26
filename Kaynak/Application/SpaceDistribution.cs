@@ -1,11 +1,11 @@
 namespace YerelDisk.Presentation;
 
-internal enum DistributionGroup { Folder, Remaining, FilteredOut, Direct }
+internal enum DistributionGroup { Folder, Remaining, FilteredOut, Direct, Unseen }
 internal sealed record DistributionSegment(string Title, long Bytes, double? Share, string Note,
     DistributionGroup Group, FolderEntry? Folder = null, bool CanEnter = false)
 {
     public string SizeLabel => PresentationText.Size(Bytes);
-    // Gemini 1.30.3: use shared boundary-aware share formatting.
+    // Use shared boundary-aware share formatting.
     public string ShareLabel => Share is not { } share ? L.T("Pay bilinmiyor") : PresentationText.Share(share);
     public double BarValue => (Share ?? 0) * 100;
     public bool HasFolder => Folder != null;
@@ -77,7 +77,7 @@ internal sealed record SpaceDistribution(string Caption, string Notice, IReadOnl
         string notice = L.F("En büyük {0} eşleşen alt klasör ayrı gösterilir. {1:N0} klasörün boyutu bilinmiyor; {2:N0} klasör 0 bayt ölçüldü. Bunlara çubuk çizilmez. ", FolderLimit, unknown, zero)
             + (unknownBytes > 0 ? L.T("Bilinmeyen klasörlerden kalan kısmi gözlemler toplamda bulunabilir; bunlar doğrudan dosyalara atanmaz ve payları çizilmez. ") : "")
             + (filtered ? L.T("Arama yalnız eşleşen klasörleri ayırır; arama dışı toplam ayrı gruptadır. ") : "")
-            + (folder.Measurement != MeasurementState.Measured || scan.Cancelled || scan.Failed || scan.ScopeChanged || scan.NeedsRetry
+            + (folder.Measurement != MeasurementState.Measured || scan.Cancelled || scan.Failed || scan.ScopeChanged || scan.NeedsRetry || scan.VerificationSkipped
                 ? L.T("Kısmi / son gözlemler içerir; güncellik ve eksiksizlik doğrulanmış sayılmaz. ") : "")
             + (folder.ExcludedSubtrees > 0 ? L.F("{0:N0} yol hariç tutuldu; toplamlar ve paylar bunları içermez. ", folder.ExcludedSubtrees) : "")
             + (invalid ? L.T("Toplamlar arasında tutarsızlık var; paylar ve doğrudan veri farkı gösterilmez. ") : "")

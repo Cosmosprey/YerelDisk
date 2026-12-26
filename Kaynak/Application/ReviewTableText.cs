@@ -4,7 +4,7 @@ namespace YerelDisk.Presentation;
 // machine inspection, content reading or path-keyed cache.
 internal static class ReviewTableText
 {
-    // Claude 1.31.0 dil: built per call (a static table would keep the language of its first use).
+    // Built per call (a static table would keep the language of its first use).
     static string RiskLabel(int index)
     {
         var risk = (FileDataRisk)index;

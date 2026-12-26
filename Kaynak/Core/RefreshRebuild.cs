@@ -14,6 +14,11 @@ internal static class RefreshRebuild
         => (16L << 20) + 1024 * directories + 1024 * files
             + Math.Min(files, limit) * (256L + 2L * (maxDirectoryLength + 256));
 
+    // The old pool alone is an unavoidable part of the rebuild. A zero
+    // filename length is a lower bound; it cannot wrongly reject a fitting pool.
+    internal static long MinimumScratch(long files, long directories, int limit, int maxDirectoryLength)
+        => (16L << 20) + 1024L * directories + 192L * files + Math.Min(files, limit) * (256L + 2L * (maxDirectoryLength + 1));
+
     internal static (bool Fits, int MaxPath) CanMeasure(RefreshIndex index, string selected, int limit, long budget, CancellationToken token)
     {
         long files = 0, directories = 0; int maxPath = selected.Length, oldMaxPath = 0;
@@ -24,11 +29,7 @@ internal static class RefreshRebuild
             if (!RefreshPlanner.Below(directory.Data.Path, selected)) continue;
             files += directory.FileCount; directories++; maxPath = Math.Max(maxPath, directory.Data.Path.Length);
         }
-        // The old pool alone is an unavoidable part of the rebuild. A zero
-        // filename length is a lower bound; it cannot wrongly reject a fitting pool.
-        long oldMinimum = (16L << 20) + 1024L * index.DirectoryCount + 192L * index.FileCount
-            + Math.Min(index.FileCount, limit) * (256L + 2L * (oldMaxPath + 1));
-        return (oldMinimum <= budget && NativeScratchEstimate(files, directories, limit, maxPath) <= budget, maxPath);
+        return (MinimumScratch(index.FileCount, index.DirectoryCount, limit, oldMaxPath) <= budget && NativeScratchEstimate(files, directories, limit, maxPath) <= budget, maxPath);
     }
 
     internal static ScanResult Build(ScanResult previous, ScanResult fresh, RefreshPlan plan,
@@ -88,7 +89,7 @@ internal static class RefreshRebuild
         {
             Folders = folders.Count, RetainedFileLimit = fileLimit, Workers = fresh.Workers,
             UnknownAllocation = previous.UnknownAllocation, Timings = fresh.Timings,
-            // Gemini 1.30.3 (K11): carry cumulative verification and refresh counters across incremental refreshes.
+            // Carry cumulative verification and refresh counters across incremental refreshes.
             VerifiedFolders = previous.VerifiedFolders + fresh.VerifiedFolders,
             VerificationRounds = previous.VerificationRounds + fresh.VerificationRounds,
             RetryCount = previous.RetryCount + fresh.RetryCount,
@@ -101,8 +102,9 @@ internal static class RefreshRebuild
         result.Issues.AddRange(previous.Issues.Where(issue => !RefreshPlanner.Below(issue.Path, selected)).Take(ScanResult.IssueLimit));
         result.VerificationHistory.AddRange(previous.VerificationHistory.TakeLast(127));
         result.VerificationHistory.Add(L.T("Seçili alan yeniden ölçüldü; diğer alanların önceki gözlemleri korundu: ") + selected);
+        var copyOf = FileKey.CopyLookup(roots);
         var owners = data.Select(item => new ObservationOwner(folders[item.Data.Path], item.Data.OwnStreams,
-            item.Files, checked((int)(item.Original.FileCount - item.Original.Children.Sum(child => child.FileCount))))).ToArray();
+            item.Files, checked((int)(item.Original.FileCount - item.Original.Children.Sum(child => child.FileCount))), copyOf(item.Data.Path))).ToArray();
         ObservationAggregate.Apply(result, owners, fileLimit, Math.Min(IdentityCapacity.MaxInitialHint, oldIndex.FileCount),
             (_, _) => throw new RefreshPreparationException(L.T("Taşınmış dosya gözlemi; tam ölçüm gerekli.")), token);
         var order = Walk(root).ToArray();
@@ -141,6 +143,7 @@ internal static class RefreshRebuild
         if (result.RefreshIndex?.State == RefreshIndexState.AllocationFailed)
             throw new OutOfMemoryException(L.T("Yeni yenileme indeksi için bellek ayrılamadı; eski sonuç korunmalı."));
         if (result.RefreshIndex is not { Captured: true }) throw new RefreshPreparationException(L.T("Yeni indeks bütçeye sığmadı veya tamamlanamadı."));
+        result.RefreshNeed = RefreshIndex.Measure(parts, roots, plan.Exclusions, token);
         result.PhysicalLinks.Clear(); result.PhysicalLinks.TrimExcess(); result.FileCandidates = null;
         FileHints.Apply(result);
         areas.Add(new(selected, measuredAt)); result.RefreshedAreas = areas.AsReadOnly();

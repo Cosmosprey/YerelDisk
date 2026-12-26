@@ -6,6 +6,7 @@ using Microsoft.Win32.SafeHandles;
 namespace YerelDisk;
 
 internal class ScopeChangedException(string message) : IOException(message);
+internal sealed class LinkedFolderException(string message) : ScopeChangedException(message); // A link or a cloud folder such as OneDrive.
 internal sealed class RootScopeChangedException(string message) : ScopeChangedException(message);
 internal sealed class PathUnavailableException(string message) : IOException(message);
 internal sealed class NativePathException(string message, int nativeError) : IOException(message)
@@ -64,7 +65,7 @@ internal sealed class NativeDirectory : IDisposable
 
     static IOException Error(string operation) => new(operation + ": " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
 
-    // Claude 1.30.1: a SUBST drive (a folder presented as a drive letter) always fails the location checks
+    // A SUBST drive (a folder presented as a drive letter) always fails the location checks
     // below. Name the cause instead of reporting a link/cloud folder or a moved location.
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern uint QueryDosDeviceW(string deviceName, StringBuilder target, uint maximum);
@@ -125,7 +126,7 @@ internal sealed class NativeDirectory : IDisposable
         }
     }
 
-    // Claude 1.2.1: non-root close-out check. Re-open only the last path component, with the same
+    // Non-root close-out check. Re-open only the last path component, with the same
     // no-follow open, relative to the still-open parent, and compare identities. Outcomes match
     // VerifyBinding(strict: false): missing -> PathUnavailableException, other object -> fatal.
     // Each ancestor gets the same check when it closes and the root keeps the strict full-path
@@ -170,8 +171,8 @@ internal sealed class NativeDirectory : IDisposable
         if ((attributes & FileAttributes.Directory) == 0)
             throw new ScopeChangedException(L.T("Beklenen klasör artık bir klasör değil; tarama durduruldu."));
         if ((attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
-            throw new ScopeChangedException(IsSubstitutedDrive(ExpectedPath) ? SubstMessage
-                : L.T("Bağlantı veya bulut klasörü izlenmedi; tarama kapsamı korunamadı."));
+            throw IsSubstitutedDrive(ExpectedPath) ? new ScopeChangedException(SubstMessage)
+                : new LinkedFolderException(L.T("Bağlantı veya bulut klasörü izlenmedi; tarama kapsamı korunamadı."));
         StringBuilder path = new(512);
         uint needed = GetFinalPathNameByHandleW(Handle, path, (uint)path.Capacity, 0);
         if (needed == 0) throw Error(L.T("Klasörün gerçek konumu doğrulanamadı"));
@@ -223,7 +224,7 @@ internal sealed class NativeDirectory : IDisposable
                 file?.Dispose();
                 int error = (int)RtlNtStatusToDosError(status);
                 if (status == unchecked((int)0xC000050B))
-                    throw new ScopeChangedException(L.T("Açılış sırasında bağlantı algılandı; hedef izlenmedi."));
+                    throw new LinkedFolderException(L.T("Açılış sırasında bağlantı algılandı; hedef izlenmedi."));
                 if (error == 5) throw new UnauthorizedAccessException(L.T("Erişim izni yok; taranmadı."));
                 throw new NativePathException(L.T("Dosya / klasör açılamadı: ") + new Win32Exception(error).Message, error);
             }
@@ -242,7 +243,7 @@ internal sealed class NativeDirectory : IDisposable
         SafeFileHandle handle = OpenRelative(name, true, enumerate);
         try
         {
-            if (expectedId.HasValue && expectedId != 0 && NativeMetadata.Identity(handle).Id != expectedId.Value)
+            if (expectedId is { } expected && FileIdentity.IsKnown(expected) && NativeMetadata.Identity(handle).Id != expected)
                 throw new ScopeChangedException(L.T("Klasör kimliği tarama sırasında değişti; yeni hedef izlenmedi."));
             return new NativeDirectory(handle, ExpectedPath + "\\" + name);
         }
@@ -291,7 +292,7 @@ internal sealed class NativeDirectory : IDisposable
         finally { Marshal.FreeHGlobal(buffer); }
     }
     // Some files carry timestamps outside the DateTime range; one bad stamp must not abort a scan.
-    static DateTime SafeFileTime(long value)
+    internal static DateTime SafeFileTime(long value)
     {
         try { return DateTime.FromFileTime(value); }
         catch (ArgumentOutOfRangeException) { return DateTime.MinValue; }
@@ -299,7 +300,7 @@ internal sealed class NativeDirectory : IDisposable
     public void Dispose() => Handle.Dispose();
 }
 
-// Claude 1.3.0: parallel metadata reads pay off on SSD / NVMe but can make a spinning disk seek.
+// Parallel metadata reads pay off on SSD / NVMe but can make a spinning disk seek.
 // Windows is only asked whether the disk under the volume has a seek penalty. The volume is
 // opened with no access rights, so nothing on it can be read; any failure keeps one worker.
 internal static class VolumeInfo
@@ -317,7 +318,7 @@ internal static class VolumeInfo
         out SeekPenaltyDescriptor output, int outputSize, out int returned, IntPtr overlapped);
 
     // Half the logical processors, at most 8: on a 12-thread NVMe machine 6 workers were ~3.9x and
-    // 8 ~4.3x faster than one, 12 no better than 8 (Dogrulama\Claude-1.3.0\sonuclar).
+    // 8 ~4.3x faster than one, 12 no better than 8.
     public static int ScanWorkers(string rootPath)
     {
         int workers = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);

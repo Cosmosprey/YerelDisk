@@ -35,7 +35,7 @@ internal sealed class RefreshExecution : IDisposable
             foreach (string path in scopeRoots)
             {
                 var old = previous.Root.Path == path ? previous.Root : previous.Root.Children.FirstOrDefault(folder => folder.Path == path);
-                if (old?.ObservedId is not > 0 || previous.RootVolumeIds?.TryGetValue(path, out var volume) != true || volume == Guid.Empty)
+                if (old == null || !FileIdentity.IsKnown(old.ObservedId) || previous.RootVolumeIds?.TryGetValue(path, out var volume) != true || volume == Guid.Empty)
                     return lease.Stop(RefreshReason.RootIdentityUnavailable);
                 token.ThrowIfCancellationRequested();
                 if (new DriveInfo(Path.GetPathRoot(path)!).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))
@@ -116,7 +116,7 @@ internal sealed class RefreshExecution : IDisposable
                 token.ThrowIfCancellationRequested();
                 if (completed.RefreshIndex?.State == RefreshIndexState.AllocationFailed)
                     return lease.Stop(RefreshReason.AllocationFailed);
-                if (completed.Failed || completed.Cancelled || completed.ScopeChanged || completed.NeedsRetry)
+                if (completed.Cancelled || completed.VerificationSkipped || !ReplacementRules.Allows(previous, completed))
                     return lease.Stop(RefreshReason.UnsafeEvidence);
                 lease.prepared = completed; lease.Action = RefreshAction.MeasureScope; lease.Reason = reason;
                 completed.Elapsed = watch.Elapsed;

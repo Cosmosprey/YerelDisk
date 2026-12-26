@@ -56,8 +56,6 @@ internal sealed class RefreshPlan
 internal static class RefreshPlanner
 {
     const long MinimumFreshBudget=64*1024, SortReserve=4096;
-    readonly record struct FileId(uint Volume,ulong Id):IComparable<FileId>
-    { public int CompareTo(FileId other){int c=Volume.CompareTo(other.Volume);return c!=0?c:Id.CompareTo(other.Id);} }
 
     internal static RefreshPlan Evaluate(ScanResult previous,FolderEntry selected,IReadOnlyList<RefreshRoot> verifiedRoots,
         RefreshMemoryLimits? limits=null,RefreshIndex? fresh=null,CancellationToken token=default)
@@ -76,8 +74,8 @@ internal static class RefreshPlanner
         {
             if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);
             var known=RootFolder(previous,root);var current=live.Where(r=>r.Path==root).ToArray();
-            if(current.Length!=1 || known?.ObservedId is not >0 || previous.RootVolumeIds?.TryGetValue(root,out var guid)!=true
-                || guid==Guid.Empty || current[0].Id==0 || current[0].VolumeId is null || current[0].VolumeId==Guid.Empty)
+            if(current.Length!=1 || known==null || !FileIdentity.IsKnown(known.ObservedId) || previous.RootVolumeIds?.TryGetValue(root,out var guid)!=true
+                || guid==Guid.Empty || !FileIdentity.IsKnown(current[0].Id) || current[0].VolumeId is null || current[0].VolumeId==Guid.Empty)
                 return Stop(RefreshReason.RootIdentityUnavailable);
             if(current[0].Id!=known.ObservedId || current[0].VolumeId!=guid)return Stop(RefreshReason.RootIdentityChanged);
         }
@@ -89,7 +87,7 @@ internal static class RefreshPlanner
         if(excluded.Any(path=>ScanExclusions.SameOrBelow(selected.Path,path)))return Stop(RefreshReason.Excluded);
         if(ReferenceEquals(previous.Root,selected))return Full(RefreshReason.WholeScope);
         if(limits.IndexBytes==0 || previous.RefreshIndex is not{Captured:true} index)return Full(RefreshReason.MissingIndex);
-        if(previous.Cancelled||previous.Failed||previous.ScopeChanged||previous.NeedsRetry)return Full(RefreshReason.UnsafeEvidence);
+        if(previous.Cancelled||previous.Failed||previous.ScopeChanged||previous.NeedsRetry||previous.VerificationSkipped)return Full(RefreshReason.UnsafeEvidence);
         var indexRoots=index.Roots.ToArray();
         if(indexRoots.Length!=roots.Length || !indexRoots.Select(r=>r.Path).SequenceEqual(roots,StringComparer.Ordinal)
             || !index.Exclusions.SequenceEqual(excluded,StringComparer.Ordinal))return Full(RefreshReason.IndexMismatch);
@@ -101,7 +99,7 @@ internal static class RefreshPlanner
             if(!FindDirectory(index,cached.Path,token,out var data) || !IdentityMatches(data,cached))
                 return token.IsCancellationRequested?Stop(RefreshReason.Cancelled):Full(RefreshReason.IndexMismatch);
         }
-        if(!FindDirectory(index,selected.Path,token,out var target) || target.Id==0 || target.Id!=selected.ObservedId || !previous.CanUsePath(selected.Path))
+        if(!FindDirectory(index,selected.Path,token,out var target) || !FileIdentity.IsKnown(target.Id) || target.Id!=selected.ObservedId || !previous.CanUsePath(selected.Path))
             return token.IsCancellationRequested?Stop(RefreshReason.Cancelled):Full(RefreshReason.SelectedUncertain);
         var rootForTarget=indexRoots.Single(r=>Below(selected.Path,r.Path));
         if(target.OwnStreams.Volume!=rootForTarget.Volume)return Full(RefreshReason.IndexMismatch);
@@ -140,20 +138,23 @@ internal static class RefreshPlanner
         if(idBytes>limits.IdentityBytes || idCount>int.MaxValue)return Full(RefreshReason.IdentityBudget);
         try
         {
-            var ids=idCount==0?Array.Empty<FileId>():new FileId[(int)idCount];int pos=0;
+            // The selected folder has one volume. Files of a copied disk have the same IDs without being shared.
+            var copyOf=FileKey.CopyLookup(indexRoots);uint own=copyOf(selected.Path);
+            var ids=idCount==0?Array.Empty<FileKey>():new FileKey[(int)idCount];int pos=0;
             foreach(var item in Entries(index))
             {
                 if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);
-                if(Below(item.Owner.Data.Path,selected.Path))ids[pos++]=new(item.File.Volume,item.File.Id);
+                if(Below(item.Owner.Data.Path,selected.Path))ids[pos++]=new(item.File.Volume,own,item.File.Id);
             }
             if(fresh!=null)foreach(var file in fresh.Files)
-            {if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);ids[pos++]=new(file.Volume,file.Id);}
+            {if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);ids[pos++]=new(file.Volume,own,file.Id);}
             if(pos!=ids.Length)return Full(RefreshReason.IndexMismatch);
-            Array.Sort(ids);
+            Array.Sort(ids);int folder=-1;uint copy=0;
             foreach(var item in Entries(index))
             {
                 if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);
-                if(!Below(item.Owner.Data.Path,selected.Path)&&Array.BinarySearch(ids,new FileId(item.File.Volume,item.File.Id))>=0)return Full(RefreshReason.SharedOutside);
+                if(item.Owner.Number!=folder){folder=item.Owner.Number;copy=copyOf(item.Owner.Data.Path);}
+                if(!Below(item.Owner.Data.Path,selected.Path)&&Array.BinarySearch(ids,new FileKey(item.File.Volume,copy,item.File.Id))>=0)return Full(RefreshReason.SharedOutside);
             }
             if(token.IsCancellationRequested)return Stop(RefreshReason.Cancelled);
             return Result(fresh==null?RefreshAction.MeasureSelected:RefreshAction.MergeSelected,
@@ -186,18 +187,19 @@ internal static class RefreshPlanner
                     || dir.Data.IssueCount!=0 || !string.IsNullOrEmpty(dir.Data.OwnStreams.StreamError))return false;
                 selectedCount+=dir.FileCount;
             }
-            else if(dir.Data.Measurement is MeasurementState.Unknown or MeasurementState.Previous || !dir.Data.Enumerated)
-            {
-                // A known skipped zero-observation row can stay explicitly
-                // unknown outside the refreshed area; it is never followed.
-                if(dir.FileCount!=0 || dir.Data.FileCount!=0 || dir.Data.LogicalBytes!=0 || dir.Data.AllocatedBytes!=0)return false;
-            }
-            else if(!dir.Data.OwnStreams.StreamsKnown)return false;
+            else if(!IsUsableOutside(dir.Data) || (IsUnseen(dir.Data) && dir.FileCount!=0))return false;
         }
         foreach(var file in index.Files)
-        {if(token.IsCancellationRequested || file.Unverified || file.Id==0 || !file.Allocated.HasValue)return false;}
+        {if(token.IsCancellationRequested || !IsUsable(file))return false;}
         return true;
     }
+    // The two rules that a scan has to meet as a whole. RefreshIndex.Measure counts what breaks them, so that Settings gives the same
+    // reasons as this plan.
+    internal static bool IsUsable(in FileObservation file)=>!file.Unverified && FileIdentity.IsKnown(file.Id) && file.Allocated.HasValue;
+    // A known skipped zero-observation row can stay explicitly unknown outside the refreshed area; it is never followed.
+    internal static bool IsUsableOutside(in RefreshDirectoryData folder)=>IsUnseen(folder)
+        ? folder.FileCount==0 && folder.LogicalBytes==0 && folder.AllocatedBytes==0 : folder.OwnStreams.StreamsKnown;
+    static bool IsUnseen(in RefreshDirectoryData folder)=>folder.Measurement is MeasurementState.Unknown or MeasurementState.Previous || !folder.Enumerated;
     static IEnumerable<(RefreshDirectory Owner,FileObservation File)> Entries(RefreshIndex index)
     {
         using var files=index.Files.GetEnumerator();int position=0;

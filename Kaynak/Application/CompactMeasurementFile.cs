@@ -25,9 +25,9 @@ internal static class CompactMeasurementFile
         return prefix.SequenceEqual(Magic[..prefix.Length]);
     }
 
-    // Claude 1.20.1: the expanded payload has its own limit. Paths are UTF-16, so the
+    // The expanded payload has its own limit. Paths are UTF-16, so the
     // decoded size is about twice the UTF-8 JSON it replaces; one shared 128 MiB cap made
-    // long-path scans that 1.19.1 could save fail here (see FolderMeasurements.ExpandedLimit).
+    // long-path scans fail here that fitted as JSON (see FolderMeasurements.ExpandedLimit).
     internal static FolderMeasurements Read(FileStream file, int maximumBytes, int maximumExpandedBytes)
     {
         Span<byte> header = stackalloc byte[HeaderSize];
@@ -190,7 +190,7 @@ internal static class CompactMeasurementFile
             return count;
         }
 
-        // Claude 1.20.1: GZipStream reports CRC/length/deflate damage with an English
+        // GZipStream reports CRC/length/deflate damage with an English
         // "unsupported compression method" message; show the container's own text instead.
         static int Decode(Func<int> read)
         {

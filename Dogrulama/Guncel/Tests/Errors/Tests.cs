@@ -1,6 +1,5 @@
-// Claude (Opus 5.5) tarafından YerelDisk 1.3.1 için yazılan testler: Codex 1.3.0 incelemesindeki
-// P2 bulgusu (ilk hata sonraki kapsam değişimini gizliyor) ve kısmi sonucun "Failed" işareti.
-// Kullanım: ClaudeTests131.exe <1.3.1 YerelDisk.dll> <sonuç.txt> <örnek klasör kökü>
+// İlk hata sonraki bir kapsam değişimini gizlememeli; kısmi sonuç "Failed" işareti taşımalı.
+// Kullanım: YerelDisk.Native.Errors.dll <YerelDisk.Core.dll> <sonuç.txt> <örnek klasör kökü>
 // Yalnızca <örnek klasör kökü> altına yazar.
 using System.Collections;
 using System.Reflection;
@@ -54,7 +53,7 @@ static class ClaudeTests131
         catch (Exception ex) { failures++; log.Add("FAIL " + name + ": " + Inner(ex)); }
     }
 
-    // Codex's counterexample, generalised: inject stop errors into a running 4-worker ScanRun, in
+    // Injects stop errors into a running 4-worker ScanRun, in
     // a given order, from inside the first progress report (other workers are idle or starting).
     static object RunWithInjected(string fixture, params Exception[] errors)
     {
@@ -111,7 +110,7 @@ static class ClaudeTests131
         FileSystemAccessRule deny = new(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
         acl.AddAccessRule(deny);
         info.SetAccessControl(acl);
-        // SetAccessControl writes only modified sections: remove the rule explicitly (1.3.0 report, 1b).
+        // SetAccessControl writes only modified sections: remove the rule explicitly.
         restore = () => { acl.RemoveAccessRuleSpecific(deny); info.SetAccessControl(acl); };
         return denied;
     }

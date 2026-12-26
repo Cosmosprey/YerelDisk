@@ -9,6 +9,9 @@ internal readonly record struct RefreshDirectoryData(string Path, string? Parent
     bool Enumerated, long LogicalBytes, long AllocatedBytes, long FileCount, int IssueCount);
 internal readonly record struct RefreshDirectory(int Number, RefreshDirectoryData Data, int FileStart, int FileCount);
 
+// What refreshing a single folder of a finished scan would take. Only counted: it keeps no name, no path and no index.
+internal sealed record RefreshNeed(long IndexBytes, long Folders, long Files, int LongestFolderPath, long UnusableFiles, long UnusableFolders);
+
 // Complete capture of OBSERVATIONS, not permission to refresh a subtree. A
 // later planner must still check uncertainty, identities and boundary links.
 // No handles, ScanNodes, FolderEntries, full file paths or disk writes retained.
@@ -74,7 +77,7 @@ internal sealed class RefreshIndex
             foreach (var root in scope)
             {
                 if (token.IsCancellationRequested) return Failed(RefreshIndexState.Cancelled);
-                if (root.Id == 0 || root.VolumeId is null || root.VolumeId == Guid.Empty) return Failed(RefreshIndexState.IdentityUnavailable);
+                if (!FileIdentity.IsKnown(root.Id) || root.VolumeId is null || root.VolumeId == Guid.Empty) return Failed(RefreshIndexState.IdentityUnavailable);
                 if (!b.Budget.Text(root.Path) || !b.Roots.Add(root)) return Failed(RefreshIndexState.BudgetExceeded);
             }
             if (b.Roots.Count == 0) return Failed(RefreshIndexState.MissingMetadata);
@@ -89,7 +92,7 @@ internal sealed class RefreshIndex
                 if (token.IsCancellationRequested) return Failed(RefreshIndexState.Cancelled);
                 if (!expectedRoots.MoveNext() || expectedRoots.Current.Path != source.Root.Path
                     || expectedRoots.Current.Id != source.Root.ObservedId) return Failed(RefreshIndexState.InconsistentMetadata);
-                if (source.Cancelled || source.Failed || source.ScopeChanged || source.NeedsRetry) return Failed(RefreshIndexState.IncompleteScan);
+                if (source.Cancelled || source.Failed || source.ScopeChanged || source.NeedsRetry || source.VerificationSkipped) return Failed(RefreshIndexState.IncompleteScan);
                 if (source.RefreshDirectoryCandidates == null || source.FileCandidates == null) return Failed(RefreshIndexState.MissingMetadata);
                 b.Uncertain |= source.HasUnverified || source.IssueCount != 0 || source.UnknownAllocation != 0;
                 int start = b.Files.Count, directoryStart = b.Directories.Count;
@@ -112,7 +115,7 @@ internal sealed class RefreshIndex
                         if (token.IsCancellationRequested) return Failed(RefreshIndexState.Cancelled);
                         var file = entries.Current.File;
                         if (!CanonicalName(file.Name)) return Failed(RefreshIndexState.InconsistentMetadata);
-                        b.Uncertain |= file.Unverified || !file.Allocated.HasValue || file.Id == 0;
+                        b.Uncertain |= file.Unverified || !file.Allocated.HasValue || !FileIdentity.IsKnown(file.Id);
                         if (!b.Budget.Text(file.Name) || !b.Budget.Text(file.Note) || !b.Files.Add(file)) return Failed(RefreshIndexState.BudgetExceeded);
                         pending = entries.MoveNext();
                     }
@@ -128,6 +131,39 @@ internal sealed class RefreshIndex
         }
         catch (OutOfMemoryException) { return Failed(RefreshIndexState.AllocationFailed); }
     }
+    // Charges exactly what Capture charges, but without a limit and without keeping anything: the size is also known when the index is
+    // off or does not fit. Null: there are no complete observations to count, or no index can be prepared on this disk at all.
+    internal static RefreshNeed? Measure(IEnumerable<ScanResult> sources, IEnumerable<RefreshRoot> scope,
+        IEnumerable<string> omitted, CancellationToken token = default)
+    {
+        long bytes = HeaderCharge, roots = 0, exclusions = 0, folders = 0, files = 0, unusableFolders = 0, unusableFiles = 0; int longest = 0;
+        foreach (var root in scope)
+        {
+            if (!FileIdentity.IsKnown(root.Id) || root.VolumeId is null || root.VolumeId == Guid.Empty) return null;
+            bytes += TextCharge(root.Path); roots++;
+        }
+        foreach (string path in omitted) { bytes += TextCharge(path); exclusions++; }
+        foreach (var source in sources)
+        {
+            if (source.RefreshDirectoryCandidates == null || source.FileCandidates == null) return null;
+            foreach (var (_, folder) in source.RefreshDirectoryCandidates)
+            {
+                if (token.IsCancellationRequested) return null;
+                bytes += TextCharge(folder.Path) + TextCharge(folder.ParentPath) + TextCharge(folder.OwnStreams.StreamError);
+                folders++; longest = Math.Max(longest, folder.Path.Length);
+                if (!RefreshPlanner.IsUsableOutside(folder)) unusableFolders++;
+            }
+            foreach (var (_, file) in source.FileCandidates)
+            {
+                if (token.IsCancellationRequested) return null;
+                bytes += TextCharge(file.Name) + TextCharge(file.Note); files++;
+                if (!RefreshPlanner.IsUsable(file)) unusableFiles++;
+            }
+        }
+        bytes += Pages<RefreshRoot>.Charge(roots) + Pages<string>.Charge(exclusions) + Pages<RefreshDirectory>.Charge(folders) + Pages<FileObservation>.Charge(files);
+        return token.IsCancellationRequested ? null : new(bytes, folders, files, longest, unusableFiles, unusableFolders);
+    }
+    static long TextCharge(string? text) => text == null ? 0 : (26L + 2L * text.Length + 7) & ~7L;
     static bool CanonicalName(string name) => name.Length > 0 && name is not "." and not ".."
         && !name.EndsWith('.') && !name.EndsWith(' ') && name.AsSpan().IndexOfAny('\\', '/', ':') < 0 && !name.Contains('\0');
 
@@ -138,7 +174,7 @@ internal sealed class RefreshIndex
         internal bool Charge(long bytes) { if (bytes > Limit - Used) return false; Used += bytes; return true; }
         // Charge shared strings again: deliberately conservative and no global
         // interning/dedup table that could grow outside the budget.
-        internal bool Text(string? text) => text == null || Charge((26L + 2L * text.Length + 7) & ~7L);
+        internal bool Text(string? text) => Charge(TextCharge(text));
     }
     sealed class Pages<T>(Budget budget)
     {
@@ -148,14 +184,15 @@ internal sealed class RefreshIndex
             internal int Count;
             internal Page? Next;
         }
+        static readonly long PageCharge = 64 + ((32L + (long)Unsafe.SizeOf<T>() * PageLength + 7) & ~7L);
+        internal static long Charge(long items) => (items + PageLength - 1) / PageLength * PageCharge;
         Page? head, tail;
         internal int Count { get; private set; }
         internal bool Add(T item)
         {
             if (tail == null || tail.Count == PageLength)
             {
-                long bytes = 64 + ((32L + (long)Unsafe.SizeOf<T>() * PageLength + 7) & ~7L);
-                if (!budget.Charge(bytes)) return false;
+                if (!budget.Charge(PageCharge)) return false;
                 var next = new Page();
                 if (tail == null) head = next; else tail.Next = next;
                 tail = next;

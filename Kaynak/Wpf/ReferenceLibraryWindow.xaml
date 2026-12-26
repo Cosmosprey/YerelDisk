@@ -24,6 +24,7 @@
     </Border>
     <Grid Grid.Row="2">
       <ListBox x:Name="References" SelectionChanged="ReferenceSelected" AutomationProperties.Name="{local:Loc 'Son referanslar'}">
+        <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="AutomationProperties.Name"><Setter.Value><MultiBinding StringFormat="{}{0}. {1} · {2}"><Binding Path="Name" /><Binding Path="DateText" /><Binding Path="SizeText" /></MultiBinding></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
         <ListBox.ItemTemplate>
           <DataTemplate>
             <StackPanel Margin="3,2" ToolTip="{Binding Path}">

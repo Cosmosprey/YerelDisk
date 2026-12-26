@@ -67,7 +67,7 @@ internal static class InventoryTests
             Check(fakeBackend.Disposals==8&&fakeBackend.Opens==4,"All four source and four entry handles are disposed");
             Check(result.Coverage.Contains("tüm yazılımların eksiksiz listesi değildir")&&!result.Partial,"Completed source collection still disclaims global inventory completeness");
             var limited=await new RegistryInventoryProvider(new FakeBackend(),new(Keys:1)).ReadAsync(default);Check(limited.Sources.Any(s=>s.State==InventoryReadState.Limited)&&limited.Partial,"Key budget exhaustion is partial, not no-registration evidence");
-            // Gemini 1.30.3 (K6): retain collected apps when the first source exhausts the budget; keep 0-app limited unreadable.
+            // Retain collected apps when the first source exhausts the budget; keep 0-app limited unreadable.
             var firstLimited=await new RegistryInventoryProvider(new FakeBackend{EntryCount=10},new(Keys:3)).ReadAsync(default);
             var limitedIndex=InventoryPathIndex.Create(scan,firstLimited,default);
             Check(firstLimited.Applications.Count==3&&firstLimited.Readable&&firstLimited.Partial&&firstLimited.Sources.All(s=>s.State==InventoryReadState.Limited)

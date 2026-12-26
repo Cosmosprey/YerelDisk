@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param([string[]]$Only, [switch]$KeepWork, [ValidateRange(10,600)][int]$TimeoutSeconds=120)
 $ErrorActionPreference='Stop'
-# Claude 1.30.0: Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
+# Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
 $CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }
 . (Join-Path $PSScriptRoot 'Evidence.ps1')
 . (Join-Path $PSScriptRoot '../FixtureCleanup.ps1')
@@ -22,7 +22,7 @@ $work=Join-Path $run 'own-fixtures'
 New-Item -ItemType Directory -Path $work | Out-Null
 $rows=[Collections.Generic.List[object]]::new(); $exitCode=1
 function Get-ProductionHashes {
-@(Get-ChildItem -LiteralPath (Join-Path $disk 'Kaynak') -File -Recurse | Where-Object { $_.FullName -notmatch '\\(obj|bin|Derleme|\.build-home|\.packages)\\' -and $_.Extension -in '.cs','.csproj','.xaml','.manifest','.config' } | ForEach-Object {
+@(Get-ChildItem -LiteralPath (Join-Path $disk 'Kaynak') -File -Recurse | Where-Object { $_.FullName -notmatch '\\(obj|bin|Derleme|\.build-home|\.packages)\\' -and $_.Extension -in '.cs','.csproj','.xaml','.manifest','.config','.json' } | ForEach-Object {
     [pscustomobject]@{Path=$_.FullName.Substring($disk.Length+1);SHA256=(Get-FileHash -LiteralPath $_.FullName).Hash}
 } | Sort-Object Path)
 }

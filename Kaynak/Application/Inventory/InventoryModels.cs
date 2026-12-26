@@ -13,7 +13,7 @@ internal sealed class InventorySnapshot(DateTimeOffset started, DateTimeOffset f
     internal IReadOnlyList<InventoryApplication> Applications { get; } = Array.AsReadOnly(applications.ToArray());
     internal IReadOnlyList<InventorySourceStatus> Sources { get; } = Array.AsReadOnly(sources.ToArray());
     internal bool Partial => Sources.Any(s => s.State is not (InventoryReadState.Complete or InventoryReadState.Missing));
-    // Gemini 1.30.3: retain already collected applications when a source stops at the read budget.
+    // Retain already collected applications when a source stops at the read budget.
     internal bool Readable => Sources.Any(s => s.State is InventoryReadState.Complete or InventoryReadState.Missing or InventoryReadState.Partial)
         || (Applications.Count > 0 && Sources.Any(s => s.State == InventoryReadState.Limited));
     internal string Coverage => L.F("İnceleme: {0:g} – {1:T}. ", Started.ToLocalTime(), Finished.ToLocalTime())

@@ -5,9 +5,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace YerelDisk;
 
-// Claude 1.3.0: one scan of one root, run by one or more worker threads.
+// One scan of one root, run by one or more worker threads.
 //
-// The safety model of 1.2.1 is kept, per worker:
+// The safety model, per worker:
 // - Every lookup below the root is relative to an already open directory handle, never follows a
 //   reparse point and is checked against the enumerated FileId (NativeDirectory.OpenDirectory/OpenFile).
 // - A folder stays open until it and every folder below it are finished (ScanNode.Pending). Its
@@ -38,6 +38,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
     readonly List<ScanNode> nodes = [];
     readonly ConcurrentDictionary<FolderEntry, ScanNode> nodeMap = new();
     readonly HashSet<string> retryFolders = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> foldersWithClosedChildren = new(StringComparer.OrdinalIgnoreCase); // Tried again as well, but no change.
     bool validating;
     int validationPass = 1;
     long validationDone, validationTotal;
@@ -48,8 +49,8 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
     long heapFloor = -1, files, bytes, folders = 1, lastReport = -1000;
     int workerCount = 1;
     bool namedStreams, rootCompleted;
-    // Claude 1.3.1: every error that stopped the scan, from every worker (guarded by fatalLock).
-    // Keeping only the first one let an I/O error hide a later scope change (Codex 1.3.0 review).
+    // Every error that stopped the scan, from every worker (guarded by fatalLock).
+    // Keeping only the first one let an I/O error hide a later scope change.
     readonly List<Exception> fatalErrors = [];
     NativeDirectory anchor = null!;
     BlockingCollection<ScanNode> queue = null!;
@@ -90,7 +91,14 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                 if (policy != null)
                 {
                     foreach (var node in nodes) node.ScanMeasurement = node.Folder.Measurement;
-                    if (!token.IsCancellationRequested && rootCompleted && fatalErrors.Count == 0) VerifyDirectories();
+                    if (!policy.VerifyDirectories)
+                    {
+                        result.VerificationSkipped = true;
+                        // NeedsRetry asks for another round, and this mode has none that could answer it. Whatever could not be
+                        // read already carries its partial state, unverified path and warning.
+                        result.NeedsRetry = false;
+                    }
+                    else if (!token.IsCancellationRequested && rootCompleted && fatalErrors.Count == 0) VerifyDirectories();
                 }
             }
         }
@@ -102,8 +110,8 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
             anchor?.Dispose(); // Also closes a root rejected before its ScanNode was registered.
         }
 
-        // Claude 1.3.1: classify all stop errors, not just the first. A programming error is still
-        // rethrown (as in 1.2.1, so no result with stale paths reaches the UI). Otherwise any scope
+        // Classify all stop errors, not just the first. A programming error is still
+        // rethrown, so no result with stale paths reaches the UI. Otherwise any scope
         // change marks the result, which keeps stale-path actions disabled, and every root-level
         // I/O error is listed and marks the result as stopped by an error.
         Exception? unexpected = fatalErrors.Find(ex => ex is not ScopeChangedException && !DiskScanner.IsFileError(ex));
@@ -122,6 +130,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         {
             PruneNodes();
             RebuildDiagnostics();
+            MarkChangedFolders();
             MarkUnfinished();
             AggregateObservations();
         }
@@ -191,7 +200,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         finally { while (stack.TryPop(out Frame? frame)) frame.Entries.Dispose(); }
     }
 
-    // One unit of work on the folder at the top of this worker's stack (the 1.2.1 loop body).
+    // One unit of work on the folder at the top of this worker's stack.
     void Step(Stack<Frame> stack, ref long localTick)
     {
         stop.Token.ThrowIfCancellationRequested();
@@ -207,7 +216,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         }
         // Location checks are costly. Each worker re-checks its own folder every 200 ms; the root
         // checks and the progress report run on a 200 ms tick shared by all workers. With a single
-        // worker both ticks coincide, which is the 1.2.1 order.
+        // worker both ticks coincide.
         bool tick = Tick(ref localTick);
         if (tick && Report(folder.Path)) VerifyAnchor();
         bool finished = false;
@@ -236,15 +245,15 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
             }
             if (!frame.Entries.MoveNext())
             {
-                finished = true; node.Enumerated = true; node.Fingerprint = frame.Fingerprint;
+                finished = true; node.Enumerated = true; frame.StoreFingerprint(node);
             }
             else
             {
                 var entry = frame.Entries.Current;
                 if (!excluded.SkipsEntry(folder.Path, entry.Name))
                 {
-                    if (policy != null) frame.Fingerprint.Add(entry);
                     Entry(stack, frame, entry, ref localTick);
+                    if (policy != null) frame.Record(entry);
                 }
             }
         }
@@ -333,12 +342,12 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                 try
                 {
                     using SafeFileHandle handle = directory.OpenFile(entry.Name);
-                    var metadata = NativeMetadata.Read(handle, namedStreams);
+                    var metadata = NativeMetadata.Read(handle, namedStreams, out var own);
                     if ((metadata.Attributes & (FileAttributes.ReparsePoint | CloudFlags)) != 0)
                         throw new ScopeChangedException(L.T("Dosya açılış sırasında bağlantı / bulut yer tutucusuna dönüştü."));
-                    if (entry.Id != 0 && metadata.Id != entry.Id)
+                    if (FileIdentity.IsKnown(entry.Id) && metadata.Id != entry.Id)
                         throw new ScopeChangedException(L.T("Dosya kimliği tarama sırasında değişti; yeni dosya izlenmedi."));
-                    size = metadata.Size;
+                    size = metadata.Size; frame.Own = own;
                     volume = metadata.Volume; id = metadata.Id;
                     allocated = metadata.Allocated;
                     extraStreams = metadata.ExtraStreams;
@@ -351,7 +360,12 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                         if (policy != null) { unverified = true; folder.Measurement = MeasurementState.Partial; RememberUnsafe(folder, entryPath); }
                     }
                     hardLinked = metadata.Links > 1;
-                    if (hardLinked && policy == null)
+                    if (FileIdentity.SharingUnknown(hardLinked, metadata.Id))
+                    {
+                        Interlocked.Increment(ref result.UnknownAllocation);
+                        hint += L.T(" Dosya kimliği yok: aynı verinin başka adları ayırt edilemedi; ayrılan alan birden çok kez sayılmış olabilir.");
+                    }
+                    else if (hardLinked && policy == null)
                     {
                         // Physical space of a hard-linked file is counted once, at the first name any
                         // worker reaches; with several workers that folder can differ between scans.
@@ -381,7 +395,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
                     if (policy != null)
                     {
                         unverified = true; folder.Measurement = MeasurementState.Partial; RememberUnsafe(folder, entryPath);
-                        if (ShouldRetry(ex)) RequestRetry(folder);
+                        if (ShouldRetry(ex) && !FailedTheSameWayBefore(frame, entry, ex)) RequestRetry(folder);
                         hint += L.T(" Listeleme boyutu; ek veri akışları ve güncellik doğrulanamadı.");
                     }
                 }
@@ -417,6 +431,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         catch (ScopeChangedException ex) when (policy != null && ex is not RootScopeChangedException)
         {
             UnknownChild(folder, entryPath); Uncertain(folder, entryPath, ex.Message, true);
+            ClosedInEveryAttempt(node, entry.Name, entry.Id, ex, wasOpen: false);
         }
         catch (ScopeChangedException) { throw; }
         catch (Exception ex) when (DiskScanner.IsFileError(ex))
@@ -424,7 +439,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
             Issue(folder, entryPath, DiskScanner.FriendlyError(ex));
             if (policy != null)
             {
-                if ((entry.Attributes & FileAttributes.Directory) != 0) UnknownChild(folder, entryPath);
+                if ((entry.Attributes & FileAttributes.Directory) != 0) { UnknownChild(folder, entryPath); ClosedInEveryAttempt(node, entry.Name, entry.Id, ex, wasOpen: false); }
                 folder.Measurement = MeasurementState.Partial; RememberUnsafe(folder, entryPath);
                 if (ShouldRetry(ex)) RequestRetry(folder);
             }
@@ -448,7 +463,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         {
             if (!node.SkipCloseCheck && !(policy != null && InvalidAncestor(node)))
             {
-                // Root: strict full-path re-resolution. Children: one-component link check (1.2.1).
+                // Root: strict full-path re-resolution. Children: one-component link check.
                 if (node.Parent is null) node.Directory!.VerifyBinding(node.Folder.Path);
                 else node.Directory!.VerifyLink(node.Parent.Directory!, node.Name);
             }
@@ -472,6 +487,33 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
     // Permanent access failures do not justify repeating an entire selected root.
     internal static bool ShouldRetry(Exception error) => error is PathUnavailableException
         or NativePathException { MayBeTransient: true };
+
+    // Windows keeps some files locked for as long as it runs, so every open returns the same error. One failure is worth another
+    // try; the same error for the same file again means that the file cannot be measured, not that its folder keeps changing.
+    // Remembers this failure for the next measurement of the folder and compares it with the previous one.
+    static bool FailedTheSameWayBefore(Frame frame, NativeEntry entry, Exception error)
+    {
+        if (error is not NativePathException open) return false;
+        var failure = (entry.Id, open.NativeError);
+        (frame.Node.OpenErrors ??= new(StringComparer.Ordinal))[entry.Name] = failure;
+        return frame.PreviousOpenErrors != null && frame.PreviousOpenErrors.TryGetValue(entry.Name, out var before) && before == failure;
+    }
+
+    // A folder that another program keeps open for itself fails in the same way in every round. It is tried again each time, because
+    // the lock may end; but if no attempt ever succeeded, the folder is unmeasurable and its parent did not change. A folder that
+    // was open before, or that fails in different ways, did change. Error 0 marks one of these for the rest of the scan.
+    bool ClosedInEveryAttempt(ScanNode parent, string name, ulong id, Exception error, bool wasOpen)
+    {
+        lock (issueLock)
+        {
+            var closed = parent.ClosedFolders ??= new(StringComparer.Ordinal);
+            var failure = (id, Error: error is NativePathException open && !wasOpen ? open.NativeError : 0);
+            bool triedBefore = closed.TryGetValue(name, out var before);
+            if (triedBefore && before != failure) failure.Error = 0;
+            closed[name] = failure;
+            return triedBefore && failure.Error != 0;
+        }
+    }
 
     void MarkUnfinished()
     {
@@ -514,7 +556,7 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         folder.Measurement = MeasurementState.Partial;
         RememberUnsafe(folder, path); Issue(folder, path, L.T("Ölçüm doğrulanamadı: ") + reason);
     }
-    // Gemini 1.30.3: match case-sensitive sibling paths with Ordinal and return the target entry.
+    // Match case-sensitive sibling paths with Ordinal and return the target entry.
     FolderEntry UnknownChild(FolderEntry parent, string path)
     {
         var child = parent.Children.FirstOrDefault(f => f.Path.Equals(path, StringComparison.Ordinal));
@@ -593,11 +635,31 @@ internal sealed partial class ScanRun(string rootPath, IProgress<ScanProgress>? 
         public ScanNode Node { get; } = node;
         public IEnumerator<NativeEntry> Entries { get; } = node.Directory!.Entries().GetEnumerator();
         public bool StreamsMeasured;
-        public DirectoryFingerprint Fingerprint;
+        public Dictionary<string, (ulong Id, int Error)>? PreviousOpenErrors;
+        // The current file's own size and write time, or null when it was not opened.
+        public ListedValues? Own;
+        DirectoryFingerprint fingerprint, asListed;
+
+        // NTFS updates a folder listing when a handle to the file closes, so opening a file for measurement can change its listed
+        // size and date. The next listing is therefore expected to show the values read from the file. The values of the first
+        // listing are kept as the alternative for file systems that leave their listing alone.
+        public void Record(NativeEntry entry)
+        {
+            var one = DirectoryFingerprint.Of(entry);
+            asListed.Add(one);
+            if (Own is { } own && own != new ListedValues(entry.Size, entry.Modified))
+                one = DirectoryFingerprint.Of(entry with { Size = own.Size, Modified = own.Modified });
+            fingerprint.Add(one); Own = null;
+        }
+        public void StoreFingerprint(ScanNode target)
+        {
+            target.Fingerprint = fingerprint;
+            target.FirstListing = asListed == fingerprint ? null : new(asListed);
+        }
     }
 }
 
-// Claude 1.3.0: a folder being scanned. Pending = 1 for its own enumeration plus 1 for each child
+// A folder being scanned. Pending = 1 for its own enumeration plus 1 for each child
 // folder not yet finished; the worker that brings it to zero checks and closes the folder.
 internal sealed class ScanNode(FolderEntry folder, ScanNode? parent, NativeDirectory? directory, string name)
 {
@@ -609,13 +671,20 @@ internal sealed class ScanNode(FolderEntry folder, ScanNode? parent, NativeDirec
     public bool SkipCloseCheck;
     public volatile bool Invalid;
     public bool Enumerated;
+    public bool WasOpen = directory != null; // At least once in this scan.
     public DirectoryFingerprint Fingerprint;
+    public System.Runtime.CompilerServices.StrongBox<DirectoryFingerprint>? FirstListing; // Only when it differs from Fingerprint.
+    public bool SameList(DirectoryFingerprint observed) => observed == Fingerprint || (FirstListing != null && observed == FirstListing.Value);
     public FileMetadata OwnStreams;
     public bool IsRefresh;
     public bool ValidationVisited;
+    // Both describe the current round: the folder's own list differed; the folder was opened with its first identity and read.
+    public bool ListChanged, Confirmed;
     public int ScanIssueCount, ValidationIssueCount;
     public List<ScanNode> Children = [];
     public List<FileObservation> Files = [];
+    public Dictionary<string, (ulong Id, int Error)>? OpenErrors; // Only folders with a file that failed to open.
+    public Dictionary<string, (ulong Id, int Error)>? ClosedFolders; // Only folders with a subfolder that failed to open.
     public MeasurementState ScanMeasurement;
     public List<ScanIssue> ScanIssues = [], ValidationIssues = [];
     public HashSet<string> ScanUnsafe = new(StringComparer.OrdinalIgnoreCase), ValidationUnsafe = new(StringComparer.OrdinalIgnoreCase);

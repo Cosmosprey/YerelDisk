@@ -11,7 +11,7 @@ internal static class IdentityCapacity
         int hint = 0;
         foreach (var node in nodes)
             foreach (var file in node.Files)
-                if (file.Id != 0 && file.Allocated.HasValue && !file.HardLinked
+                if (FileIdentity.IsKnown(file.Id) && file.Allocated.HasValue && !file.HardLinked
                     && ++hint == MaxInitialHint) return hint;
         return hint;
     }

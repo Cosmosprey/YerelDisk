@@ -7,10 +7,18 @@
   <SolidColorBrush x:Key="Line" Color="#E2E7F0" />
   <SolidColorBrush x:Key="Accent" Color="#4263EB" />
   <SolidColorBrush x:Key="Selection" Color="#EAF0FF" />
+  <SolidColorBrush x:Key="PrimaryInk" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="PrimaryOver" Color="#3551D1" />
+  <SolidColorBrush x:Key="PrimaryDown" Color="#2A41B0" />
+  <SolidColorBrush x:Key="PrimaryOff" Color="#DFE5F3" />
+  <SolidColorBrush x:Key="PrimaryOffInk" Color="#55617A" />
   <SolidColorBrush x:Key="Side" Color="#17223B" />
   <SolidColorBrush x:Key="SideMuted" Color="#A4B1CE" />
   <SolidColorBrush x:Key="WarningSurface" Color="#FFF4DE" />
   <SolidColorBrush x:Key="WarningLine" Color="#EBD6AA" />
+  <SolidColorBrush x:Key="ErrorSurface" Color="#FDE8E8" />
+  <SolidColorBrush x:Key="ErrorLine" Color="#C8373B" />
+  <SolidColorBrush x:Key="ErrorInk" Color="#A61B22" />
   <BooleanToVisibilityConverter x:Key="Visible" />
   <local:CellTextConverter x:Key="Cell" />
   <local:MeasurementContextConverter x:Key="MeasurementTime" />
@@ -89,7 +97,19 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{DynamicResource Accent}" /><Setter Property="Foreground" Value="White" /><Setter Property="BorderThickness" Value="0" /></Style>
+  <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{DynamicResource Accent}" /><Setter Property="Foreground" Value="{DynamicResource PrimaryInk}" /><Setter Property="BorderThickness" Value="0" />
+    <!-- A colour for each state. Making the button transparent, as for the others, mixes the text with its background and takes the contrast. -->
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True" />
+      </Border><ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PrimaryOver}" /></Trigger>
+        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PrimaryDown}" /></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Ink}" /><Setter TargetName="Chrome" Property="BorderThickness" Value="2" /></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PrimaryOff}" /><Setter Property="Foreground" Value="{DynamicResource PrimaryOffInk}" /><Setter Property="Cursor" Value="Arrow" /></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style x:Key="Nav" TargetType="RadioButton">
     <Setter Property="Foreground" Value="#C2CCE0" /><Setter Property="Margin" Value="12,3" /><Setter Property="Padding" Value="16,13" /><Setter Property="Cursor" Value="Hand" />
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
@@ -159,13 +179,34 @@
     <Setter Property="ScrollViewer.CanContentScroll" Value="True" /><Setter Property="ScrollViewer.IsDeferredScrollingEnabled" Value="True" />
     <Setter Property="RowBackground" Value="{DynamicResource Surface}" /><Setter Property="AlternatingRowBackground" Value="{DynamicResource Surface}" />
   </Style>
+  <!-- The edge between two columns, where they can be dragged. The theme draws a line there only for headers without colours of their own. -->
+  <Style x:Key="ColumnEdge" TargetType="Thumb"><Setter Property="Width" Value="8" /><Setter Property="Cursor" Value="SizeWE" /><Setter Property="Focusable" Value="False" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="Transparent" /></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="ColumnEdgeWithLine" TargetType="Thumb" BasedOn="{StaticResource ColumnEdge}">
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="Transparent"><Border BorderBrush="{DynamicResource Muted}" BorderThickness="1,0,0,0" Margin="0,9" SnapsToDevicePixels="True" UseLayoutRounding="True" /></Border></ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style TargetType="DataGridColumnHeader">
     <Setter Property="Background" Value="{DynamicResource Soft}" /><Setter Property="Foreground" Value="{DynamicResource Muted}" /><Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Padding" Value="14,0" /><Setter Property="BorderBrush" Value="{DynamicResource Line}" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="HorizontalContentAlignment" Value="Left" />
+    <!-- On the left like the cells; on the right the line between the columns keeps the titles apart. -->
+    <Setter Property="Padding" Value="14,0,4,0" /><Setter Property="BorderBrush" Value="{DynamicResource Line}" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="HorizontalContentAlignment" Value="Left" />
+    <!-- The line belongs to the left grip: WPF hides that one in the first column and where the column before cannot be dragged, so no line is left over, and lying above the header it takes no room. The empty header behind the last column has a grip as well, but ignores the mouse. -->
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridColumnHeader"><Grid>
+      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" RecognizesAccessKey="True" /></Border>
+      <!-- Above the title and not beside it, as in Explorer: a narrow column has no room to share. -->
+      <Path x:Name="SortArrow" Width="8" Height="4" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,4,0,0" Fill="{DynamicResource Accent}" Data="M0,4 L8,4 L4,0 Z" Visibility="Collapsed" IsHitTestVisible="False" />
+      <Thumb x:Name="PART_LeftHeaderGripper" HorizontalAlignment="Left" Style="{StaticResource ColumnEdgeWithLine}" />
+      <Thumb x:Name="PART_RightHeaderGripper" HorizontalAlignment="Right" Style="{StaticResource ColumnEdge}" />
+    </Grid><ControlTemplate.Triggers>
+      <Trigger Property="SortDirection" Value="Ascending"><Setter TargetName="SortArrow" Property="Visibility" Value="Visible" /></Trigger>
+      <Trigger Property="SortDirection" Value="Descending"><Setter TargetName="SortArrow" Property="Visibility" Value="Visible" /><Setter TargetName="SortArrow" Property="Data" Value="M0,0 L8,0 L4,4 Z" /></Trigger>
+      <Trigger Property="IsHitTestVisible" Value="False"><Setter TargetName="PART_LeftHeaderGripper" Property="Visibility" Value="Collapsed" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="DataGridCell"><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="14,0" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center" /></Border></ControlTemplate></Setter.Value></Setter>
     <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource Selection}" /><Setter Property="Foreground" Value="{DynamicResource Ink}" /></Trigger></Style.Triggers>
   </Style>
-  <Style TargetType="DataGridRow"><Setter Property="Foreground" Value="{DynamicResource Ink}" /><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Soft}" /></Trigger></Style.Triggers></Style>
+  <Style TargetType="DataGridRow"><Setter Property="Foreground" Value="{DynamicResource Ink}" /><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Soft}" /></Trigger>
+    <!-- Cells have no focus rectangle; a selected row is visible by its colour, but a row can have the keyboard focus without being selected. No lines at the sides: they would make the row wider than the table. -->
+    <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsKeyboardFocusWithin" Value="True" /><Condition Property="IsSelected" Value="False" /></MultiTrigger.Conditions><Setter Property="BorderBrush" Value="{DynamicResource Accent}" /><Setter Property="BorderThickness" Value="0,1" /></MultiTrigger></Style.Triggers></Style>
 </ResourceDictionary>

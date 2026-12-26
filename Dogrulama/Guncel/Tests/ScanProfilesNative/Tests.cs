@@ -36,7 +36,7 @@ internal static class Tests
             Check(linked.Profiles.Count==0 && linked.LoadWarning!=null,"Preference parent junction is rejected before reading the linked payload");
             linked.Save("Blocked write",[@"C:\"],[]);linked.SetRemember(true);
             Check(linked.Persist()!=null && File.ReadAllBytes(store).SequenceEqual(original),"Preference writes cannot replace a payload reached through a parent junction");
-            // Gemini 1.30.3 (K8): opt-out must never delete through a parent junction, directory/reparse point, or cloud file.
+            // Opt-out must never delete through a parent junction, directory/reparse point, or cloud file.
             linked.SetRemember(false);
             Check(linked.Persist()!=null && File.ReadAllBytes(store).SequenceEqual(original),"Opt-out cannot delete a payload reached through a parent junction");
             var directoryPayload=ScanProfiles.Load(junction);

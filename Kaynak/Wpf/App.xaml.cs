@@ -5,9 +5,13 @@ namespace YerelDisk.Wpf;
 
 public partial class App : Application
 {
+    // Written in the project file and nowhere else.
+    internal static string Version { get; } = typeof(App).Assembly.GetName().Version!.ToString(3);
+
     protected override void OnStartup(StartupEventArgs e)
     {
-        // Claude 1.31.0 (language pilot): the Windows display language picks Turkish or English; one culture
+        UnexpectedError.Attach(this);
+        // The Windows display language picks Turkish or English; one culture
         // pair per language (tr-TR or en-US). The saved choice (language + theme only, nothing else) wins; without one the Windows
         // language decides. Start-up only reads; the file is written when the user changes language or theme.
         var preferences = AppearancePreferences.LoadDefault();

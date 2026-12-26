@@ -1,5 +1,5 @@
 # Dot-source from the developer runner. Never imported by the application.
-# Claude 1.30.0: see Run.ps1; keeps Export-Csv quiet on PowerShell 7 and type-free on 5.1.
+# See Run.ps1; keeps Export-Csv quiet on PowerShell 7 and type-free on 5.1.
 $CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }
 function Get-ValidationFixtureDirectory {
     param([string]$RunDirectory, [string]$Suite)

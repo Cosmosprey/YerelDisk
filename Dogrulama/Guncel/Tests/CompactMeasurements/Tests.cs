@@ -53,7 +53,7 @@ try
     damaged[^8] ^= 1;
     SHA256.HashData(damaged.AsSpan(40), damaged.AsSpan(8, 32));
     RejectMessage(damaged, "bozuk veya eksik", "Gzip CRC damage is rejected even after rehashing the container");
-    // Claude 1.20.1: GZipStream damage reaches the user as the container's Turkish message.
+    // GZipStream damage reaches the user as the container's Turkish message.
     damaged = (byte[])saved.Clone();
     damaged[42] = 7;
     SHA256.HashData(damaged.AsSpan(40), damaged.AsSpan(8, 32));
@@ -87,7 +87,7 @@ try
         writer.Write(0L);
         writer.Write((byte)2);
     }), "Invalid measurement state rejected");
-    // Claude 1.30.x (mutations C22, C24): the reader itself enforces path and size sanity.
+    // The reader itself enforces path and size sanity.
     RejectBytes(Envelope(writer =>
     {
         WritePrefix(writer);
@@ -152,7 +152,7 @@ try
     Check(FolderMeasurements.Read(compact).Folders.SequenceEqual(data.Folders), "Explicit overwrite replaces a compact reference");
     Check((File.GetAttributes(compact) & FileAttributes.Hidden) == 0, "Finished reference is not left hidden");
 
-    // Claude 1.20.1: UTF-16 paths decode to about twice the UTF-8 JSON size. Long paths that
+    // UTF-16 paths decode to about twice the UTF-8 JSON size. Long paths that
     // fit the JSON budget must also fit the compact reader and writer under the same stored limit.
     const int pathCap = 64 * 1024;
     const string longRoot = @"C:\Uzun";

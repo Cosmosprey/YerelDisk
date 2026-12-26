@@ -38,25 +38,27 @@
     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" MaxHeight="70" Margin="0,0,0,8">
       <TextBlock x:Name="Coverage" TextWrapping="Wrap" FontSize="12"/>
     </ScrollViewer>
-    <TabControl Grid.Row="3" x:Name="AnalysisTabs" IsEnabled="False" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" Foreground="{DynamicResource Ink}">
+    <TabControl Grid.Row="3" x:Name="AnalysisTabs" AutomationProperties.Name="{local:Loc 'Dosya yapısı'}" IsEnabled="False" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" Foreground="{DynamicResource Ink}">
       <TabItem Header="{local:Loc 'Uzantılara göre'}">
         <DataGrid x:Name="TypesGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" RowHeight="34" ColumnHeaderHeight="36" SelectionMode="Single" AutomationProperties.Name="{local:Loc 'Dosya adlarına göre uzantı dağılımı'}">
+          <DataGrid.RowStyle><Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name"><Setter.Value><MultiBinding StringFormat="{}{0}. {1} · {2} · {3}"><Binding Path="Extension"/><Binding Path="CountText"/><Binding Path="ShareText"/><Binding Path="SizeText"/></MultiBinding></Setter.Value></Setter></Style></DataGrid.RowStyle>
           <DataGrid.Columns>
             <DataGridTextColumn Header="{local:Loc 'Uzantı / grup'}" Binding="{Binding Extension}" Width="*" MinWidth="175"/>
             <DataGridTextColumn Header="{local:Loc 'Dosya'}" Binding="{Binding CountText}" Width="100"/>
-            <DataGridTextColumn Header="{local:Loc 'Sayı payı'}" Binding="{Binding ShareText}" Width="85"/>
+            <DataGridTextColumn Header="{local:Loc 'Sayı payı'}" Binding="{Binding ShareText}" Width="95"/>
             <DataGridTextColumn Header="{local:Loc 'Boyut'}" Binding="{Binding SizeText}" Width="110"/>
           </DataGrid.Columns>
         </DataGrid>
       </TabItem>
       <TabItem Header="{local:Loc 'Sayıyı artıran alanlar'}">
         <DataGrid x:Name="AreasGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" RowHeight="34" ColumnHeaderHeight="36" SelectionMode="Single" AutomationProperties.Name="{local:Loc 'Alt klasörlere göre dosya sayısı'}">
+          <DataGrid.RowStyle><Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name"><Setter.Value><MultiBinding StringFormat="{}{0}. {1} · {2} · {3}"><Binding Path="Name"/><Binding Path="CountText"/><Binding Path="ShareText"/><Binding Path="SizeText"/></MultiBinding></Setter.Value></Setter></Style></DataGrid.RowStyle>
           <DataGrid.Columns>
             <DataGridTextColumn Header="{local:Loc 'Alan'}" Binding="{Binding Name}" Width="*" MinWidth="175">
               <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="ToolTip" Value="{Binding Path}"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="6,0"/></Style></DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
             <DataGridTextColumn Header="{local:Loc 'Analiz edilen'}" Binding="{Binding CountText}" Width="140"/>
-            <DataGridTextColumn Header="{local:Loc 'Sayı payı'}" Binding="{Binding ShareText}" Width="85"/>
+            <DataGridTextColumn Header="{local:Loc 'Sayı payı'}" Binding="{Binding ShareText}" Width="95"/>
             <DataGridTextColumn Header="{local:Loc 'Boyut'}" Binding="{Binding SizeText}" Width="110"/>
           </DataGrid.Columns>
         </DataGrid>

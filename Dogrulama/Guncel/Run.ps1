@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param([switch]$Native, [switch]$All, [switch]$List, [switch]$KeepFixtures, [string]$PublishedProductDirectory)
 $ErrorActionPreference = 'Stop'
-# Claude 1.30.0: Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
+# Windows PowerShell 5.1 needs -NoTypeInformation; PowerShell 7 marks it obsolete and warns.
 $CsvOptions = if ($PSVersionTable.PSVersion.Major -lt 6) { @{ NoTypeInformation = $true } } else { @{} }
 $catalog = @((Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Suites.psd1')).Suites | ForEach-Object { [pscustomobject]$_ })
 if ($Native -and $All) { throw '-Native ve -All birlikte kullanılmaz.' }

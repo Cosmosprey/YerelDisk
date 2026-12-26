@@ -69,10 +69,36 @@ static class Tests
             log.Add($"MEASURE 100k synthetic capture: {timer.ElapsedMilliseconds} ms, allocated={allocated}, charged={large.MetadataBytes}; metadata only, no disk I/O");
             var residue=DiscardedPayload();Collect();long before=GC.GetTotalMemory(true);var discarded=DiscardedPayload();Collect();long after=GC.GetTotalMemory(true);
             Check(discarded.State==RefreshIndexState.BudgetExceeded&&after-before<1024*1024,"Failed budget capture retains no megabyte-scale partial payload after collection");GC.KeepAlive(residue);GC.KeepAlive(discarded);
+            Need();
             await Task.CompletedTask;log.Add($"ALL CHECKS PASSED ({log.Count(s=>s.StartsWith("PASS "))})");return 0;
         }
         catch(Exception ex){log.Add("FAIL "+ex);return 1;}
         finally{File.WriteAllLines(Path.Combine(args[0],"results.txt"),log);foreach(string line in log)Console.WriteLine(line);}
+    }
+    // The numbers behind the note in Settings: they have to be those of the index that Capture would build and of the rule that the planner applies.
+    static void Need()
+    {
+        static RefreshNeed? Count(ScanResult s,CancellationToken token=default)=>YerelDisk.RefreshIndex.Measure([s],[Root(s)],s.ExcludedPaths,token);
+        foreach(int files in new[]{0,1,64,65,130})
+            Check(Count(Source(files))is{} need&&need.IndexBytes==Cache(Source(files)).MetadataBytes&&need.Files==files&&need.Folders==2,"The counted size is the size of the real index: "+files+" files");
+        var one=Source(200,@"C:\one");var two=Source(3,@"D:\second\deeper");two.RefreshDirectoryCandidates=two.RefreshDirectoryCandidates!.Select(p=>(p.Owner,p.Data with{OwnStreams=p.Data.OwnStreams with{StreamError="unreadable"}})).ToArray();
+        string[] excluded=[@"C:\one\skip",@"D:\second\deeper\skip"];RefreshRoot[] roots=[Root(one),Root(two)];
+        var both=YerelDisk.RefreshIndex.Measure([one,two],roots,excluded)!;
+        Check(both.IndexBytes==YerelDisk.RefreshIndex.Capture([one,two],roots,excluded,1024*1024)!.MetadataBytes&&both.Files==203&&both.Folders==4,"The counted size includes several roots, exclusions and error texts");
+        Check(both.LongestFolderPath==@"D:\second\deeper\child".Length,"The longest folder path is kept for the estimate of the working memory");
+        var source=Source(500000);long before=GC.GetAllocatedBytesForCurrentThread();foreach(var _ in source.FileCandidates!){}long reading=GC.GetAllocatedBytesForCurrentThread()-before;
+        before=GC.GetAllocatedBytesForCurrentThread();var large=Count(source)!;long counting=GC.GetAllocatedBytesForCurrentThread()-before;
+        Check(Cache(Source(500000),8L*1024*1024).State==RefreshIndexState.BudgetExceeded&&large.IndexBytes>8L*1024*1024&&counting<=reading+64*1024,"The size is also known when the index does not fit, and counting it keeps nothing");
+        source=Source(6);var child=source.Root.Children[0];source.FileCandidates=[(child,Obs(0)),(child,Obs(1)with{Id=0}),(child,Obs(2)with{Id=ulong.MaxValue}),(child,Obs(3)with{Allocated=null}),(child,Obs(4)with{Unverified=true}),(child,Obs(5))];
+        Check(Count(source)is{UnusableFiles:4,UnusableFolders:0},"Files without a verified measurement, an allocated size or an ID are counted, because each of them rules out a fast refresh");
+        ScanResult Folder(Func<RefreshDirectoryData,RefreshDirectoryData> change){var s=Source(0);s.RefreshDirectoryCandidates=s.RefreshDirectoryCandidates!.Select(p=>p.Owner.Parent==null?p:(p.Owner,change(p.Data))).ToArray();return s;}
+        Check(Count(Folder(d=>d with{Measurement=MeasurementState.Unknown,Enumerated=false,OwnStreams=d.OwnStreams with{StreamsKnown=false}}))is{UnusableFolders:0},"A folder that could not be opened at all does not rule out a fast refresh of the others");
+        Check(Count(Folder(d=>d with{Measurement=MeasurementState.Previous,LogicalBytes=5}))is{UnusableFolders:1}&&Count(Folder(d=>d with{OwnStreams=d.OwnStreams with{StreamsKnown=false}}))is{UnusableFolders:1},"A folder with an unverified size or unknown streams is counted");
+        source=Source(2);source.FileCandidates=null;Check(Count(source)==null,"Without complete observations there is no number instead of a wrong one");
+        source=Source(2);source.RefreshDirectoryCandidates=null;Check(Count(source)==null,"The same without folder observations");
+        source=Source(2);Check(YerelDisk.RefreshIndex.Measure([source],[Root(source)with{VolumeId=null}],[])==null,"The same when the disk has no usable identity, because no index can be prepared there");
+        using var stop=new CancellationTokenSource();stop.Cancel();Check(Count(Source(2),stop.Token)==null,"A stopped scan has no number either");
+        source=Source(2);source.NeedsRetry=true;Check(Count(source)is{Files:2},"A scan with a changing folder still tells the size of its index");
     }
     static void Collect(){GC.Collect();GC.WaitForPendingFinalizers();GC.Collect();}
     [MethodImpl(MethodImplOptions.NoInlining)]static RefreshIndex DiscardedPayload()=>Cache(Source(500000),8L*1024*1024);

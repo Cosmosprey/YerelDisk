@@ -31,7 +31,7 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
     };
 
     internal static bool CanCapture(ScanResult scan)
-        => !scan.Cancelled && !scan.HasMixedMeasurementTimes
+        => !scan.Cancelled && !scan.HasMixedMeasurementTimes && !scan.VerificationSkipped
             && scan.Root.Measurement is not (MeasurementState.Unknown or MeasurementState.Previous)
             && scan.RootPaths.Any(scan.CanUsePath);
 
@@ -39,6 +39,8 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
     {
         if (scan.HasMixedMeasurementTimes)
             throw new InvalidDataException(L.T("Bu sonuç farklı zamanlarda ölçülen alanlar içeriyor. Referans kaydetmeden önce kapsamın tamamını yeniden ölçün."));
+        if (scan.VerificationSkipped)
+            throw new InvalidDataException(L.T("Bu tarama tek geçişli (doğrulamasız) yapıldı. Referans kaydetmeden önce doğrulamalı tarama ile ölçün."));
         if (!CanCapture(scan))
             throw new InvalidDataException(L.T("Bu tarama yarıda kaldı. Karşılaştırma için yeni bir tarama yapın."));
         if (scan.RootPaths.Count > MaxScopePaths || scan.ExcludedPaths.Count > MaxScopePaths)
@@ -65,12 +67,12 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
         return new(CurrentFormat, measuredAt, scan.RootPaths.ToArray(), scan.ExcludedPaths.ToArray(), folders.ToArray(), volumes);
     }
 
-    // Claude 1.20.1: the compact payload stores paths as UTF-16 (2 bytes per character) while
+    // The compact payload stores paths as UTF-16 (2 bytes per character) while
     // the JSON it replaces stores ASCII paths in about one byte. A record costs ~2L+10 decoded
     // bytes against ~L+45 in JSON, so sharing the 128 MiB budget cut capacity once the average
     // path passed ~40 characters (700,001 folders of ~100 characters: JSON 107 MiB, decoded
     // compact 143 MiB). Twice the stored budget keeps every path length at least as capable as
-    // 1.19.1; decoded UTF-16 is also roughly the string memory the reader allocates.
+    // JSON; decoded UTF-16 is also roughly the string memory the reader allocates.
     internal static int ExpandedLimit(int maximumBytes) => (int)Math.Min(int.MaxValue, 2L * maximumBytes);
 
     internal static FolderMeasurements Read(string filename, int maximumBytes = MaxBytes, int? maximumExpandedBytes = null)
@@ -106,7 +108,7 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
             using (var file = new FileStream(temporary, FileMode.CreateNew, compressed ? FileAccess.ReadWrite : FileAccess.Write, FileShare.None))
             {
                 created = true;
-                // Claude 1.20.1: a write interrupted by a crash or power loss leaves this file
+                // A write interrupted by a crash or power loss leaves this file
                 // behind; keep it hidden and make the finished reference visible again.
                 File.SetAttributes(file.SafeFileHandle, FileAttributes.Hidden);
                 if (compressed)
@@ -131,8 +133,16 @@ internal sealed record FolderMeasurements(int Format, DateTimeOffset MeasuredAt,
     {
         string path = Path.GetFullPath(filename);
         if (!IsLocalPath(path)) throw new InvalidDataException(L.T("Ölçüm için yerel bir dosya seçin."));
-        DiskScanner.ValidateRoot(Path.GetDirectoryName(path)!);
+        LocalFolder(Path.GetDirectoryName(path)!);
         return path;
+    }
+
+    // The same check as for a scan, whose message would talk about the scan. Documents and the desktop are in OneDrive on many computers.
+    internal static string LocalFolder(string folder)
+    {
+        try { return DiskScanner.ValidateRoot(folder); }
+        catch (ArgumentException ex) when (ex.InnerException is LinkedFolderException)
+        { throw new ArgumentException(L.T("Bu klasör OneDrive gibi bir bulut klasörü veya bir bağlantı. Referans dosyaları için yerel bir klasör seçin, örneğin İndirilenler."), ex.InnerException); }
     }
 
     internal static InvalidDataException TooLarge() => new(L.T("Ölçüm dosyası 128 MiB sınırını aşıyor. Daha dar bir alanı tarayın."));

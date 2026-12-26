@@ -49,53 +49,79 @@ internal sealed class ScanResult(FolderEntry root)
     public bool ScopeChanged;
     public TimeSpan Elapsed;
     internal ScanTimings? Timings;
-    public int Workers = 1; // Claude 1.3.0: worker threads used by the scan.
+    public int Workers = 1; // Worker threads used by the scan.
     public int RetainedFileLimit = FileLimit;
-    // Claude 1.3.1: stopped early by a root-level error (root not readable, root check failed,
+    // Stopped early by a root-level error (root not readable, root check failed,
     // or a selected root that could not be scanned): the result is partial.
     public bool Failed;
     public List<string> RootPaths { get; } = [root.Path];
     internal IReadOnlyDictionary<string, Guid>? RootVolumeIds { get; set; }
     public IReadOnlyList<string> ExcludedPaths { get; internal set; } = Array.Empty<string>();
     public HashSet<string> UnverifiedPaths { get; } = new(StringComparer.OrdinalIgnoreCase);
+    // Folders whose own list still differed in the last round while some of their subfolders were confirmed in that same round. The
+    // folder's own files stay unverified; of what lies below it, only the confirmed subfolders can be used. A changed folder without
+    // a confirmed subfolder is in UnverifiedPaths instead.
+    internal HashSet<string> ChangedFolders { get; } = new(StringComparer.OrdinalIgnoreCase);
+    internal HashSet<string> ConfirmedFolders { get; } = new(StringComparer.OrdinalIgnoreCase);
+    // Every folder that still changed in the last round. NeedsRetry with an empty set means that the place of the change is unknown.
+    internal HashSet<string> ChangingFolders { get; } = new(StringComparer.OrdinalIgnoreCase);
+    // Roots without any observation: not connected or not readable from the start. RootLost: a root was open and then failed or
+    // turned into another folder.
+    internal HashSet<string> UnmeasuredRoots { get; } = new(StringComparer.OrdinalIgnoreCase);
+    internal bool RootLost;
     public List<string> VerificationHistory { get; } = [];
     public int RetryCount;
     public long RefreshedFolders, VerifiedFolders;
     public int VerificationRounds;
+    // True when the user chose single-pass fast scan (directory re-verification skipped).
+    public bool VerificationSkipped;
     internal bool NeedsRetry;
-    internal Dictionary<(uint Volume, ulong Id), LinkAllocation> PhysicalLinks { get; } = [];
+    internal Dictionary<FileKey, LinkAllocation> PhysicalLinks { get; } = [];
     internal IEnumerable<(FolderEntry Owner, FileObservation File)>? FileCandidates;
     internal ObservedFileEvidence? ObservedEvidence;
     internal RefreshIndex? RefreshIndex;
+    internal RefreshNeed? RefreshNeed;
     internal IReadOnlyList<RefreshAreaMeasurement> RefreshedAreas { get; set; } = Array.Empty<RefreshAreaMeasurement>();
     internal bool HasMixedMeasurementTimes => RefreshedAreas.Count > 0;
     internal IEnumerable<(FolderEntry Owner, RefreshDirectoryData Data)>? RefreshDirectoryCandidates;
     public bool HasUnverified => UnverifiedPaths.Count > 0 || Root.Measurement != MeasurementState.Measured;
+    internal bool ChangesLocated => NeedsRetry && ChangingFolders.Count != 0 && Root.Measurement is MeasurementState.Measured or MeasurementState.Partial;
     public bool CanUsePath(string? path)
     {
         if (path == null || (ScopeChanged && UnverifiedPaths.Count == 0)) return false;
         for (int i = 0; i < ExcludedPaths.Count; i++)
             if (ScanExclusions.SameOrBelow(path, ExcludedPaths[i])) return false;
-        if (UnverifiedPaths.Count == 0) return true;
+        if (UnverifiedPaths.Count == 0 && ChangedFolders.Count == 0) return true;
         for (string? current = path; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current.TrimEnd('\\')))
+        {
             if (UnverifiedPaths.Contains(current) || UnverifiedPaths.Contains(current.TrimEnd('\\')) || UnverifiedPaths.Contains(current.TrimEnd('\\') + "\\")) return false;
+            if (ChangedFolders.Count != 0 && Path.GetDirectoryName(current.TrimEnd('\\')) is { } parent && ChangedFolders.Contains(parent)
+                && !ConfirmedFolders.Contains(current.TrimEnd('\\'))) return false;
+        }
         return true;
     }
     public const int FileLimit = 100_000;
     public const int IssueLimit = 10_000;
 }
 
-// Claude 1.9.1: Size and Linked (Links > 1 when observed) tell a real hard link from a stale
+// Size and Linked (Links > 1 when observed) tell a real hard link from a stale
 // observation of a file that was moved: one name each time means the earlier name is gone.
 internal sealed record LinkAllocation(FolderEntry Owner, long Bytes, string? Name = null, long Size = 0, bool Linked = true, bool AllocationKnown = true);
-internal sealed record ScanPolicy((uint Volume, ulong Id) RootIdentity);
+internal sealed record ScanPolicy((uint Volume, ulong Id) RootIdentity, bool VerifyDirectories = true);
 
 internal static class DiskScanner
 {
     internal static string NormalizeRootPath(string input)
     {
         if (string.IsNullOrWhiteSpace(input)) throw new ArgumentException(L.T("Bir sürücü veya klasör seçin."));
-        string path = System.IO.Path.GetFullPath(input.Trim().Trim('"'));
+        string typed = input.Trim().Trim('"');
+        // For Windows "C:" and "C:folder" start at the current folder of that drive, which nobody who types them has in mind.
+        if (typed.Length >= 2 && typed[1] == ':' && char.IsAsciiLetter(typed[0]) && (typed.Length == 2 || typed[2] is not ('\\' or '/')))
+        {
+            if (typed.Length > 2) throw new ArgumentException(L.F("{0} tam bir yol değil. Sürücü harfinden sonra ters bölü yazın: {1}", typed, typed.Insert(2, "\\")));
+            typed += "\\";
+        }
+        string path = System.IO.Path.GetFullPath(typed);
         if (path.StartsWith(@"\\", StringComparison.Ordinal))
             throw new ArgumentException(L.T("Yalnızca yerel sürücüler destekleniyor. Ağ ve aygıt yolları kabul edilmez."));
         string root = System.IO.Path.GetPathRoot(path) ?? throw new ArgumentException(L.T("Geçersiz yol."));
@@ -116,7 +142,7 @@ internal static class DiskScanner
         int fileLimit = ScanResult.FileLimit)
         => ScanCore(input, progress, token, fileLimit, []);
 
-    // Claude 1.3.0: the traversal moved to ScanRun, which runs it on one or more worker threads.
+    // The traversal is in ScanRun, which runs it on one or more worker threads.
     // workers: 0 = automatic (VolumeInfo.ScanWorkers); tests pass an explicit count.
     internal static ScanResult ScanCore(string input, IProgress<ScanProgress>? progress, CancellationToken token,
         int fileLimit, HashSet<(uint Volume, ulong Id)> seenLinks, int workers = 0)
@@ -146,6 +172,7 @@ internal static class DiskScanner
 
 internal readonly record struct FileMetadata(long Size, long Allocated, uint Links, uint Volume, ulong Id,
     FileAttributes Attributes, int ExtraStreams, long ExtraStreamBytes, bool StreamsKnown, string StreamError);
+internal readonly record struct ListedValues(long Size, DateTime Modified);
 internal static class NativeMetadata
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -190,9 +217,14 @@ internal static class NativeMetadata
         var info = ReadIdentity(handle);
         return (info.Volume, ((ulong)info.IndexHigh << 32) | info.IndexLow);
     }
-    public static FileMetadata Read(SafeFileHandle handle, bool namedStreams)
+    public static FileMetadata Read(SafeFileHandle handle, bool namedStreams) => Read(handle, namedStreams, out _);
+    // listed: the two values that a folder listing also shows, read from the file itself. The size is that of the main stream only,
+    // while FileMetadata.Size includes the extra streams.
+    public static FileMetadata Read(SafeFileHandle handle, bool namedStreams, out ListedValues listed)
     {
         var identity = ReadIdentity(handle);
+        listed = new(Math.Max(0, ((long)identity.SizeHigh << 32) | identity.SizeLow),
+            NativeDirectory.SafeFileTime(((long)identity.Write.High << 32) | identity.Write.Low));
         var attributes = (FileAttributes)identity.Attributes;
         if ((attributes & (FileAttributes.ReparsePoint | NativeDirectory.CloudFlags)) != 0)
             throw new ScopeChangedException(L.T("Dosya bağlantı / bulut yer tutucusuna dönüştü; içerik izlenmedi."));
@@ -205,7 +237,7 @@ internal static class NativeMetadata
         bool streamsKnown = true;
         string streamError = "";
         bool hasBaseTotals = directory;
-        // Gemini 1.30.3: query FileStandardInfo only when named streams are disabled or FileStreamInfo cannot supply totals.
+        // Query FileStandardInfo only when named streams are disabled or FileStreamInfo cannot supply totals.
         void ReadStandard()
         {
             if (hasBaseTotals) return;

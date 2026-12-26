@@ -18,6 +18,7 @@ public partial class PopulationWindow : Window
         InitializeComponent();
         Location.Text = target.Path;
         Limits.Text = FilePopulationAnalysis.Limits;
+        WindowPlacement.Attach(this);
         Loaded += async (_, _) => await PrepareAsync();
         Closed += (_, _) =>
         {

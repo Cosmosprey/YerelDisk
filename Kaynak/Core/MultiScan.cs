@@ -14,7 +14,7 @@ internal static class MultiScan
         string[] roots = input.Select(path =>
         {
             try { return normalize(path); }
-            // Claude 1.2.1: with several roots, name the one that was rejected.
+            // With several roots, name the one that was rejected.
             catch (Exception ex) when (input.Length > 1 && ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
             { throw new ArgumentException($"{path}: {ex.Message}", ex); }
         }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -40,7 +40,7 @@ internal static class MultiScan
         combined.RootPaths.Clear(); combined.RootPaths.AddRange(roots);
         HashSet<(uint Volume, ulong Id)> seenLinks = [];
         Stopwatch watch = Stopwatch.StartNew();
-        // Claude 1.2.1: roots left unscanned after a stop or scope change are listed as warnings,
+        // Roots left unscanned after a stop or scope change are listed as warnings,
         // so the result (and the CSV, which lists every selected root) does not look complete.
         void NotScanned(int from, string reason)
         {
@@ -64,7 +64,7 @@ internal static class MultiScan
             {
                 combined.IssueCount++; combined.Root.IssueCount++;
                 if (combined.Issues.Count < ScanResult.IssueLimit) combined.Issues.Add(new(roots[index], L.T("Seçilen klasör taranamadı: ") + ex.Message));
-                combined.Failed = true; // Claude 1.3.1: a selected root is missing from the result
+                combined.Failed = true; // A selected root is missing from the result
                 continue;
             }
             // Only link completed in-memory results. During the actual scan every real root
@@ -79,8 +79,8 @@ internal static class MultiScan
             combined.IssueCount += part.IssueCount;
             combined.UnknownAllocation += part.UnknownAllocation;
             combined.HardLinkAliases += part.HardLinkAliases;
-            combined.Workers = Math.Max(combined.Workers, part.Workers); // Claude 1.3.0
-            combined.Failed |= part.Failed; // Claude 1.3.1: other roots are independent and still scanned
+            combined.Workers = Math.Max(combined.Workers, part.Workers);
+            combined.Failed |= part.Failed; // Other roots are independent and still scanned
             combined.Issues.AddRange(part.Issues.Take(ScanResult.IssueLimit - combined.Issues.Count));
             combined.Files = combined.Files.Concat(part.Files).OrderByDescending(f => f.Size)
                 .ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Take(fileLimit).ToList();

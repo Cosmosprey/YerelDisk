@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using YerelDisk;
 using YerelDisk.Presentation;
 
-// Claude 1.31.0 (language pilot): parity between the Turkish source text, the code that asks for it and the
+// Parity between the Turkish source text, the code that asks for it and the
 // embedded English catalog. Turkish stays the default and must read exactly as before.
 internal static class LocalizationTests
 {

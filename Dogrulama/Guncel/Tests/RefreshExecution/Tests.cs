@@ -32,7 +32,7 @@ static class Tests
             Check(second.IsIncremental && twice.Root.LogicalBytes == 700, "A second selected refresh can replay the newly rebuilt index");
             Check(twice.RefreshedAreas.Count == 1 && twice.RefreshedAreas[0].MeasuredAt >= next.RefreshedAreas[0].MeasuredAt, "Same-area provenance is replaced without unbounded growth");
             Check(Digest(old) == digest && next.Root.LogicalBytes == 600, "Repeated refresh never mutates either earlier generation");
-            // Gemini 1.30.3 (K11): incremental refreshes carry cumulative verification and round counters.
+            // Incremental refreshes carry cumulative verification and round counters.
             Check(old.VerifiedFolders == 3 && next.VerifiedFolders == 4 && next.VerificationRounds == 2
                 && twice.VerifiedFolders == 5 && twice.VerificationRounds == 3,
                 "Incremental refreshes accumulate verification folder and round counters");
@@ -132,7 +132,7 @@ static class Tests
                 })))
                 Check(expanded && bounded.Action == RefreshAction.MeasureScope && bounded.Reason == RefreshReason.MetadataBudget
                     && bounded.ValidateForCommit().Root.FileCount == 203, "Unexpected selected growth cancels the fast scan at a progress boundary and falls back to full scope");
-            // Gemini 1.30.3 (K11): prior retry and refreshed-folder counts survive incremental merges.
+            // Prior retry and refreshed-folder counts survive incremental merges.
             var counters = Tree(output, "counters"); var prior = Scan([counters.Root]); prior.RetryCount = 2; prior.RefreshedFolders = 3;
             using (var carry = RefreshExecution.Prepare(prior, Find(prior, counters.A), 1, 1, Limits))
             {
@@ -141,6 +141,20 @@ static class Tests
                     && merged.VerifiedFolders >= prior.VerifiedFolders + 1,
                     "Incremental refresh preserves prior retry and refreshed-folder counters");
             }
+            // The full fallback follows the same acceptance rule as "Remeasure all".
+            RefreshExecution WhileChanging(ScanResult previous, FolderEntry target, string root, string folder)
+            {
+                int round = 0;
+                return RefreshExecution.Prepare(previous, target, 10, 1, Limits, progress: new Forward(p =>
+                { if (p.Current == "Doğrulama: " + root) File.WriteAllBytes(Path.Combine(folder, "log-" + ++round), new byte[round]); }));
+            }
+            var moving = Tree(output, "changing"); var calm = Scan([moving.Root], 10, budget: 0);
+            using (var full = WhileChanging(calm, Find(calm, moving.B), moving.Root, moving.A))
+                Check(full.Action == RefreshAction.MeasureScope && full.ValidateForCommit() is { NeedsRetry: true, RefreshIndex.Captured: false } partial && Find(partial, moving.B).Measurement == MeasurementState.Measured,
+                    "Full fallback publishes a partial result when it knows which folder kept changing, still without an index");
+            string flat = Path.Combine(output, "own-fixtures", "changing-flat"); Directory.CreateDirectory(flat); File.WriteAllBytes(Path.Combine(flat, "a.bin"), new byte[10]); var settled = Scan([flat], 10);
+            using (var refused = WhileChanging(settled, settled.Root, flat, flat))
+                Check(refused.PreparedResult == null && refused.Reason == RefreshReason.UnsafeEvidence, "Full fallback keeps a verified root instead of one where nothing could be verified");
             Check(Throws<ArgumentOutOfRangeException>(() => RefreshExecution.Prepare(old, selected, 0, 1)), "Invalid retained-file limit is rejected");
             Check(Throws<ArgumentOutOfRangeException>(() => RefreshExecution.Prepare(old, selected, 1, 17)), "Invalid worker limit is rejected");
             Check(Throws<ArgumentOutOfRangeException>(() => RefreshExecution.Prepare(old, selected, 1, 1, scratchBudgetBytes: -1)), "Invalid scratch budget is rejected");

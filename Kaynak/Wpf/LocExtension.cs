@@ -4,7 +4,7 @@ using System.Windows.Markup;
 
 namespace YerelDisk.Wpf;
 
-// Claude 1.31.0 (language pilot): {local:Loc 'Türkçe metin'} resolves the text when the XAML is loaded.
+// {local:Loc 'Türkçe metin'} resolves the text when the XAML is loaded.
 // The Turkish text is the catalog key; with Turkish selected the value is returned unchanged.
 // A template or a style setter runs the extension only once and every later instance would keep that first language, so
 // there the extension returns a one-way binding to a small source object that is read again for each instance.

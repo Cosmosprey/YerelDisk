@@ -42,6 +42,12 @@ Removing a recent entry does not delete its reference file. There is no automati
 expiry or reference-folder sweep. Copies in saved references, exports, backups
 and the clipboard remain separate. Managed memory has no guaranteed secure erasure.
 
+## Unexpected errors
+
+If something fails that the app did not expect, it shows the error text and closes. It
+writes no log and sends nothing, because the text can contain folder paths. The text
+leaves the app only if you press *Copy error text* (*Hata metnini kopyala*).
+
 ## Interface language and theme
 
 The app remembers two things automatically: the interface language (Turkish or English)

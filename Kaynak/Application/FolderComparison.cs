@@ -2,14 +2,16 @@ using System.IO;
 
 namespace YerelDisk;
 
-internal sealed record FolderChange(string Path, long? Before, long? After, bool CanEnter)
+internal sealed record FolderChange(string Path, long? Before, long? After, bool CanEnter, bool AbsenceUnproven = false)
 {
     public long? Difference => After - Before;
-    public string BeforeText => Before is long before ? PresentationText.Size(before) : "—";
-    public string AfterText => After is long after ? PresentationText.Size(after) : "—";
+    public string BeforeText => Before is long before ? PresentationText.Size(before) : MissingText;
+    public string AfterText => After is long after ? PresentationText.Size(after) : MissingText;
+    string MissingText => AbsenceUnproven ? L.T("Görülmedi") : "—";
     public string DifferenceText => Difference is long delta
         ? (delta > 0 ? "+" : delta < 0 ? "−" : "") + PresentationText.Size(Math.Abs(delta))
-        : L.T("Karşılaştırılamadı");
+        : AbsenceUnproven ? L.T("Yokluğu doğrulanamadı") : L.T("Karşılaştırılamadı");
+    public string SpokenText => L.F("{0}. Önceki: {1}. Son ölçüm: {2}. Fark: {3}", Path, BeforeText, AfterText, DifferenceText);
 }
 
 internal sealed class FolderComparison
@@ -21,16 +23,19 @@ internal sealed class FolderComparison
     internal int UncomparableCount { get; }
     internal bool HasUnverifiedVolumeIdentity { get; }
     internal IReadOnlyList<FolderChange> Largest { get; }
+    internal OneSidedFolders NewlySeen { get; }
+    internal OneSidedFolders NoLongerSeen { get; }
 
     internal FolderComparison(FolderMeasurements reference, FolderMeasurements current)
     {
         Reference = reference;
         Current = current;
+        // Before the index, which walks up from every path: a small file can hold thousands of paths so deep that this takes minutes.
+        // The names of the roots count with their case. Missing lists are left to the index, which rejects them.
+        if (!SameScope(reference.Roots, current.Roots, StringComparer.Ordinal) || !SameScope(reference.Exclusions, current.Exclusions, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidDataException(L.T("Tarama kapsamları farklı. İki ölçüm için aynı kökleri (harf büyüklüğü dahil) ve hariç tutulan yolları kullanın."));
         before = new(reference);
         after = new(current);
-        // Gemini 1.30.3: clarify that root comparison is case-sensitive.
-        if (!before.Roots.SetEquals(after.Roots) || !before.Exclusions.SetEquals(after.Exclusions))
-            throw new InvalidDataException(L.T("Tarama kapsamları farklı. İki ölçüm için aynı kökleri (harf büyüklüğü dahil) ve hariç tutulan yolları kullanın."));
         foreach (string root in before.Roots)
         {
             if (!before.Volumes.TryGetValue(root, out var priorVolume) || !after.Volumes.TryGetValue(root, out var currentVolume))
@@ -45,6 +50,7 @@ internal sealed class FolderComparison
             int magnitude = Math.Abs(a.Difference!.Value).CompareTo(Math.Abs(b.Difference!.Value));
             return magnitude != 0 ? magnitude : StringComparer.Ordinal.Compare(b.Path, a.Path);
         }));
+        List<FolderChange> newlySeen = [], noLongerSeen = [];
         var pending = new Stack<IEnumerator<Pair>>();
         pending.Push(Roots().GetEnumerator());
         while (pending.TryPeek(out var branch))
@@ -52,6 +58,8 @@ internal sealed class FolderComparison
             if (!branch.MoveNext()) { pending.Pop().Dispose(); continue; }
             var pair = branch.Current;
             if (HasChildren(pair.Path)) pending.Push(ChildPairs(pair).GetEnumerator());
+            if (pair.Unproven && (pair.After ?? pair.Before) >= OneSidedFolders.MinimumBytes)
+                (pair.After.HasValue ? newlySeen : noLongerSeen).Add(Row(pair) with { AbsenceUnproven = true });
             if (pair.Difference is not long delta) { UncomparableCount++; continue; }
             if (delta == 0) continue;
             if (ranking.Count == largestLimit) ranking.EnqueueDequeue(pair, pair);
@@ -60,13 +68,17 @@ internal sealed class FolderComparison
         var largest = new FolderChange[ranking.Count];
         for (int i = largest.Length - 1; i >= 0; i--) largest[i] = Row(ranking.Dequeue());
         Largest = largest;
+        NewlySeen = OneSidedFolders.From(newlySeen, inLatest: true);
+        NoLongerSeen = OneSidedFolders.From(noLongerSeen, inLatest: false);
     }
 
     internal IReadOnlyList<FolderChange> At(string? parent)
     {
         var pairs = parent == null ? Roots() : ChildPairs(new(parent, before.SizeAt(parent), after.SizeAt(parent)));
+        // Without a difference the size that one side knows decides: below a newly seen folder no difference is known at all.
         return pairs.Select(Row)
             .OrderByDescending(row => row.Difference is long delta ? Math.Abs(delta) : -1)
+            .ThenByDescending(row => row.Difference.HasValue ? 0 : row.After ?? row.Before ?? -1)
             .ThenBy(row => row.Path, StringComparer.Ordinal).ToArray();
     }
 
@@ -79,21 +91,35 @@ internal sealed class FolderComparison
         var later = after.Children[parent.Path];
         HashSet<string>? earlierNames = null, laterNames = null;
         bool earlierHasChildren = before.Children.Contains(parent.Path), laterHasChildren = after.Children.Contains(parent.Path);
+        bool earlierMayMiss = MayMissChildren(before, parent), laterMayMiss = MayMissChildren(after, parent);
         // A verified parent proves absence only when the other scan also lacks any
         // spelling variant. A missing parent's evidence is carried down its subtree.
         foreach (string path in earlier)
         {
-            long? afterSize = after.Folders.TryGetValue(path, out var match) ? MeasuredSize(match)
-                : MissingSize(path, parent.After, later, laterHasChildren, ref laterNames);
-            yield return new(path, MeasuredSize(before.Folders[path]), afterSize);
+            bool missing = !after.Folders.TryGetValue(path, out var match);
+            long? afterSize = missing ? MissingSize(path, parent.After, later, laterHasChildren, ref laterNames) : MeasuredSize(match!);
+            yield return new(path, MeasuredSize(before.Folders[path]), afterSize,
+                missing && laterMayMiss && !HasVariant(path, later, laterHasChildren, ref laterNames));
         }
         foreach (string path in later)
         {
             if (before.Folders.ContainsKey(path)) continue;
             long? beforeSize = MissingSize(path, parent.Before, earlier, earlierHasChildren, ref earlierNames);
-            yield return new(path, beforeSize, MeasuredSize(after.Folders[path]));
+            yield return new(path, beforeSize, MeasuredSize(after.Folders[path]),
+                earlierMayMiss && !HasVariant(path, earlier, earlierHasChildren, ref earlierNames));
         }
     }
+
+    // A missing subfolder can only be called "not seen" where that measurement read the parent, but not completely. It says nothing
+    // about a folder that it could not read at all. Below a folder that is missing itself, only the subfolders of one without a
+    // reliable size are of interest: a measured folder already stands for everything in it.
+    static bool MayMissChildren(Index side, Pair parent)
+        => side.Folders.TryGetValue(parent.Path, out var folder)
+            ? !folder.Reliable && (folder.Bytes > 0 || side.Children.Contains(parent.Path))
+            : parent is { Unproven: true, Before: null, After: null };
+
+    static bool HasVariant(string path, IEnumerable<string> siblings, bool hasSiblings, ref HashSet<string>? names)
+        => hasSiblings && (names ??= siblings.ToHashSet(StringComparer.OrdinalIgnoreCase)).Contains(path);
 
     static long? MissingSize(string path, long? parent, IEnumerable<string> siblings, bool hasSiblings, ref HashSet<string>? names)
     {
@@ -103,11 +129,13 @@ internal sealed class FolderComparison
         return names.Contains(path) ? null : 0;
     }
 
+    static bool SameScope(string[]? one, string[]? other, StringComparer names) => one == null || other == null || one.ToHashSet(names).SetEquals(other);
     static long? MeasuredSize(FolderMeasurement folder) => folder.Reliable ? folder.Bytes : null;
     bool HasChildren(string path) => before.Children.Contains(path) || after.Children.Contains(path);
     FolderChange Row(Pair pair) => new(pair.Path, pair.Before, pair.After, HasChildren(pair.Path));
 
-    readonly record struct Pair(string Path, long? Before, long? After)
+    // Unproven: only one side has the folder, and the other one may have missed it.
+    readonly record struct Pair(string Path, long? Before, long? After, bool Unproven = false)
     {
         internal long? Difference => After - Before;
     }

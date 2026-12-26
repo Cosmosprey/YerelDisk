@@ -23,7 +23,7 @@ try
     var current = FolderMeasurements.Capture(second, timestamp.AddHours(1));
     var comparison = new FolderComparison(reference, current);
     Check(comparison.Largest is [{ Path: safe, Difference: 120 }], "Verified child ranks under a partial ancestor");
-    // Claude 1.30.x (mutation C07): the sign shown next to a change must match its direction.
+    // The sign shown next to a change must match its direction.
     var growth = comparison.Largest[0].DifferenceText;
     var shrinking = new FolderComparison(current, reference);
     var shrinkText = shrinking.Largest[0].DifferenceText;
@@ -50,7 +50,7 @@ try
     Reject(()=>new FolderComparison(overlapping,overlapping),"Case-insensitive nested roots are rejected");
     var duplicateRoot=current with {Exclusions=[],Roots=[root,root.ToLowerInvariant()],Folders=[new(root,10,true),new(root.ToLowerInvariant(),10,true)]};
     Reject(()=>new FolderComparison(duplicateRoot,duplicateRoot),"Case-insensitive duplicate roots are rejected");
-    // Gemini 1.30.3 (K4): root casing mismatch message explains that root comparison is case-sensitive.
+    // Root casing mismatch message explains that root comparison is case-sensitive.
     string? rootCaseError = null;
     try { _ = new FolderComparison(reference with { Exclusions = [], Folders = [new(root, 10, true)] }, current with { Exclusions = [], Roots = [root.ToLowerInvariant()], Folders = [new(root.ToLowerInvariant(), 10, true)] }); }
     catch (InvalidDataException ex) { rootCaseError = ex.Message; }
@@ -64,6 +64,24 @@ try
     Reject(() => new FolderComparison(reference, current with { Folders = [.. current.Folders, current.Folders[0]] }), "Duplicate path rejected");
     Reject(() => new FolderComparison(reference, current with { Folders = [.. current.Folders, new(root + @"\Missing\Orphan", 1, true)] }), "Orphan row rejected");
     Reject(() => new FolderComparison(reference, current with { Folders = [.. current.Folders, new(root + @"\Hariç", 1, true)] }), "Excluded row rejected");
+    // Checking a path that is thousands of folders deep takes long, and a small file can hold thousands of such paths. A file with
+    // another scope cannot be compared anyway, so it is refused before anything else in it is looked at.
+    string Refusal(FolderMeasurements file) { try { _ = new FolderComparison(file, current); return "accepted"; } catch (InvalidDataException ex) { return ex.Message; } }
+    string farDown = root + string.Concat(Enumerable.Repeat(@"\a", 16_000)); var hostile = reference with { Exclusions = [excluded, .. Enumerable.Range(0, 32).Select(i => farDown + i)] };
+    var hostileWatch = Stopwatch.StartNew(); string hostileError = Refusal(hostile); hostileWatch.Stop(); log.Add($"MEASURE hostile exclusions: {hostileWatch.ElapsedMilliseconds} ms");
+    Check(hostileError.Contains("Tarama kapsamları farklı") && hostileWatch.Elapsed < TimeSpan.FromSeconds(3), "A reference with another scope is refused before its deep paths are checked");
+    Check(Refusal(reference with { Roots = [other], Folders = [new(root, -1, true)] }).Contains("Tarama kapsamları farklı") && Refusal(reference with { Folders = [new(root, -1, true)] }).Contains("geçersiz")
+        && new FolderMeasurements[] { reference with { Roots = null! }, reference with { Exclusions = null! }, reference with { Roots = [null!] }, reference with { Exclusions = [excluded, excluded] } }.All(file => Refusal(file) != "accepted"), "With the same scope the rest of the file is still checked");
+    // New installations of Windows move Documents and the desktop to OneDrive, so this is the first folder that many people try. The
+    // attribute stands for a cloud folder here; a junction is refused at another place.
+    string cloud = Directory.CreateDirectory(Path.Combine(output, "cloud")).FullName, link = Path.Combine(output, "link"), kept = Path.Combine(cloud, "kept.yereldisk"); reference.Write(kept, compressed: true);
+    using (var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{cloud}\"") { UseShellExecute = false, CreateNoWindow = true })!) { process.WaitForExit(); if (process.ExitCode != 0) throw new Exception("Fixture could not make the junction"); }
+    string Told(Action action) { try { action(); return "accepted"; } catch (ArgumentException ex) { return PresentationText.FileError(ex); } }
+    string[] Answers(string folder) => [Told(() => reference.Write(Path.Combine(folder, "new.yereldisk"), compressed: true)), Told(() => FolderMeasurements.Read(Path.Combine(folder, "kept.yereldisk"))), Told(() => ReferenceLibrary.Load(null).SetDefaultFolder(folder))];
+    string[] viaLink = Answers(link), scanned = [Told(() => DiskScanner.ValidateRoot(link))]; Directory.Delete(link);
+    File.SetAttributes(cloud, FileAttributes.Directory | FileAttributes.Offline); string[] inCloud; try { inCloud = Answers(cloud); scanned = [.. scanned, Told(() => DiskScanner.ValidateRoot(cloud))]; } finally { File.SetAttributes(cloud, FileAttributes.Directory); }
+    Check(viaLink.Concat(inCloud).All(text => text.Contains("OneDrive") && text.Contains("yerel") && !text.Contains("tarama")) && !File.Exists(Path.Combine(cloud, "new.yereldisk")), "A reference cannot be kept in a cloud folder or behind a link, and the message says what to do (" + string.Join(" | ", viaLink.Concat(inCloud).Distinct()) + ")");
+    Check(scanned.All(text => !text.Contains("OneDrive") && text != "accepted") && Told(() => reference.Write(kept, compressed: true)) == "accepted", "The scan scope keeps its own message, and an ordinary folder is accepted");
     var multi = current with { Roots = [root, other], Folders = [.. current.Folders, new(other, 0, true)] };
     Check(new FolderComparison(multi, multi with { Roots = [other, root], Exclusions = [excluded.ToUpperInvariant()] }).At(null).Count == 2,
         "Root selection order and exclusion casing do not change scope");
@@ -180,7 +198,7 @@ try
     reopened.SetDefaultFolder(oldFolder);
     Directory.Delete(oldFolder);
     Check(reopened.PickerDirectory() == "", "Unavailable default falls back to the regular file picker");
-    // Claude 1.21.1: one file with different letter case is one history entry.
+    // One file with different letter case is one history entry.
     string historyUpper = Path.Combine(fixtures, "HARF.yereldisk"), historyLower = Path.Combine(fixtures, "harf.yereldisk");
     reopened.Record(historyUpper, timestamp, 1);
     reopened.Record(historyLower, timestamp, 2);
@@ -189,7 +207,7 @@ try
     reopened.Remove(historyUpper);
     Check(reopened.Recent.All(item => !string.Equals(item.Path, historyLower, StringComparison.OrdinalIgnoreCase)),
         "Removing with different letter case removes the entry");
-    // Claude 1.21.1: two open instances keep each other's references instead of last-writer-wins.
+    // Two open instances keep each other's references instead of last-writer-wins.
     string sharedPath = Path.Combine(fixtures, "ortak-referanslar.json");
     var opener = ReferenceLibrary.Load(sharedPath);
     opener.SetRemember(true);
@@ -205,7 +223,7 @@ try
     Check(merged.Recent.Any(item => item.Path.EndsWith("birinci.yereldisk")) && merged.Recent.Any(item => item.Path.EndsWith("ikinci.yereldisk"))
         && merged.Recent.All(item => !item.Path.EndsWith("ilk.yereldisk")) && merged.Recent[0].Path.EndsWith("ikinci.yereldisk"),
         "Concurrent instances merge new entries and respect removals");
-    // Claude 1.30.x (mutation C27): a removal applies to the persist that carries it. An entry another
+    // A removal applies to the persist that carries it. An entry another
     // instance re-adds afterwards must survive this session's next persist.
     string revivedPath = Path.Combine(fixtures, "geri-gelen.yereldisk");
     var sessionC = ReferenceLibrary.Load(sharedPath);
@@ -220,6 +238,21 @@ try
     sessionD.Record(Path.Combine(fixtures, "sonraki.yereldisk"), timestamp, 1);
     Check(sessionD.Persist() == null && ReferenceLibrary.Load(sharedPath).Recent.Any(item => item.Path.EndsWith("geri-gelen.yereldisk")),
         "A later persist keeps an entry re-added after the removal was already saved");
+    // Switching remembering on must not cost what another window has saved meanwhile, or what could not be read for a moment.
+    string joinPath = Path.Combine(fixtures, "hatirla.json"), otherFolder = Directory.CreateDirectory(Path.Combine(fixtures, "other-default")).FullName; RecentReference Entry(string name) => new(Path.Combine(fixtures, name + ".yereldisk"), timestamp, 1);
+    void Add(ReferenceLibrary target, params string[] names) { foreach (string name in names) target.Record(Entry(name).Path, timestamp, 1); }
+    var late = ReferenceLibrary.Load(joinPath); var early = ReferenceLibrary.Load(joinPath); early.SetRemember(true); early.SetDefaultFolder(fixtures); Add(early, "e1", "e2", "e3"); Check(early.Persist() == null, "One window remembers three references");
+    Add(late, "l1"); late.SetRemember(true); Check(late.Persist() == null && ReferenceLibrary.Load(joinPath).Recent.Select(item => item.Name).SequenceEqual(["l1.yereldisk", "e3.yereldisk", "e2.yereldisk", "e1.yereldisk"]), "A second window that switches remembering on adds its reference to them");
+    Check(late.DefaultFolder == fixtures && ReferenceLibrary.Load(joinPath).DefaultFolder == fixtures, "It takes over the default folder as well, because it has not chosen one");
+    Add(early, "e4"); Check(early.Persist() == null && early.Remember && ReferenceLibrary.Load(joinPath).Recent.Count == 5, "The first window goes on remembering");
+    early.SetDefaultFolder(otherFolder); Check(early.Persist() == null, "The first window changes the default folder"); Add(late, "l2"); Check(late.Persist() == null && ReferenceLibrary.Load(joinPath).DefaultFolder == otherFolder && late.DefaultFolder == otherFolder, "A window that only saves a reference does not undo that");
+    late.SetDefaultFolder(null); Check(late.Persist() == null && ReferenceLibrary.Load(joinPath).DefaultFolder == null, "Clearing the default folder is a choice of its own and is saved");
+    ReferenceLibrary locked; using (new FileStream(joinPath, FileMode.Open, FileAccess.Read, FileShare.None)) locked = ReferenceLibrary.Load(joinPath);
+    Check(locked.LoadWarning != null && locked.Recent.Count == 0, "A file that another program holds open cannot be read at the start"); locked.SetRemember(true); Check(locked.Persist() == null && locked.Recent.Count == 6 && ReferenceLibrary.Load(joinPath).Recent.Count == 6, "Once it is free again, switching remembering on keeps its entries");
+    late.Remove(Entry("e1").Path); Check(late.Persist() == null && ReferenceLibrary.Load(joinPath).Recent.All(item => item.Name != "e1.yereldisk"), "A removed entry stays removed");
+    byte[] damaged = "{broken"u8.ToArray(); File.WriteAllBytes(joinPath, damaged); var blind = ReferenceLibrary.Load(joinPath); Add(blind, "b1"); blind.SetRemember(true); string? refused = blind.Persist();
+    Check(refused != null && refused.Contains("üzerine yazılmadı") && File.ReadAllBytes(joinPath).SequenceEqual(damaged) && blind.Recent.Count == 1, "A file that cannot be read is not replaced, and the message says so");
+    blind.SetRemember(false); Check(blind.Persist() == null && !File.Exists(joinPath), "Switching remembering off still removes it"); blind.SetRemember(true); Check(blind.Persist() == null && ReferenceLibrary.Load(joinPath).Recent.Count == 1, "Afterwards remembering works again");
     File.WriteAllText(historyPath, "{broken");
     var malformedLibrary = ReferenceLibrary.Load(historyPath);
     Check(malformedLibrary.LoadWarning != null && !malformedLibrary.Remember && malformedLibrary.Recent.Count == 0,
@@ -258,6 +291,7 @@ try
     Check(deepChildren.Count == 2000 && deepChildren.All(row => row.Difference == -1)
         && allocated < 32 * 1024 * 1024, "Deep missing branch comparison and drill-down reuse absence evidence");
     log.Add($"1000 derinlik, 2000 yaprak: {watch.Elapsed.TotalMilliseconds:N0} ms, {allocated / 1048576.0:N2} MiB toplam tahsis.");
+    OneSidedTests.Run(Check, log.Add, fixtures);
     log.Add($"ALL CHECKS PASSED ({log.Count(line => line.StartsWith("PASS "))})");
     return 0;
 

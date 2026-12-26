@@ -10,7 +10,8 @@ internal sealed class ScanRequest
     internal int Workers { get; }
     internal int FileLimit { get; }
     internal long RefreshIndexBudgetBytes { get; }
-    internal ScanRequest(IEnumerable<string> paths, int workers, int fileLimit, IEnumerable<string>? excludedPaths = null, long refreshIndexBudgetBytes = 0)
+    internal bool VerifyDirectories { get; }
+    internal ScanRequest(IEnumerable<string> paths, int workers, int fileLimit, IEnumerable<string>? excludedPaths = null, long refreshIndexBudgetBytes = 0, bool verifyDirectories = true)
     {
         RefreshIndex.ValidateBudget(refreshIndexBudgetBytes);
         roots = paths.ToArray();
@@ -20,6 +21,7 @@ internal sealed class ScanRequest
         if (fileLimit < 1) throw new ArgumentOutOfRangeException(nameof(fileLimit));
         Workers = workers; FileLimit = fileLimit;
         RefreshIndexBudgetBytes = refreshIndexBudgetBytes;
+        VerifyDirectories = verifyDirectories;
     }
 }
 
@@ -42,7 +44,7 @@ internal sealed class NativeScanService : IScanService
         => Task.Run(() =>
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var result = VerifiedScan.Scan(request.Roots, progress, token, request.FileLimit, request.Workers, request.Exclusions, request.RefreshIndexBudgetBytes);
+            var result = VerifiedScan.Scan(request.Roots, progress, token, request.FileLimit, request.Workers, request.Exclusions, request.RefreshIndexBudgetBytes, verifyDirectories: request.VerifyDirectories);
             var candidates = ReviewRules.ForCurrentUser().Analyze(result);
             result.Elapsed = watch.Elapsed;
             return new ScanOutcome(result, candidates);

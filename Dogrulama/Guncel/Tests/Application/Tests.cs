@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 using YerelDisk;
 using YerelDisk.Presentation;
 
@@ -19,11 +20,13 @@ internal static class ApplicationTests
         try
         {
             Boundaries();
+            DriveLetters(output);
             await Workflow();
             await UserFlow();
             await Lifetime();
+            await Separators(output);
             await Native(output);
-            // Claude 1.30.2 (CA5392): native libraries are loaded from System32 only.
+            // Native libraries are loaded from System32 only (CA5392).
             Check(typeof(DiskScanner).Assembly.GetCustomAttribute<System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute>()?.Paths == System.Runtime.InteropServices.DllImportSearchPath.System32
                 && typeof(WorkspaceViewModel).Assembly.GetCustomAttribute<System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute>()?.Paths == System.Runtime.InteropServices.DllImportSearchPath.System32,
                 "Core and Application load native libraries from System32 only");
@@ -49,7 +52,7 @@ internal static class ApplicationTests
         Throws<ArgumentOutOfRangeException>(() => new ScanRequest([@"C:\x"], 17, 1), "Worker count rejects invalid requests");
         Throws<ArgumentOutOfRangeException>(() => new ScanRequest([@"C:\x"], 1, 0), "File limit rejects invalid requests");
         Throws<ArgumentException>(() => new ScanRequest([], 1, 1), "Empty root request rejected");
-        // Gemini 1.30.3 (K7): binary unit promotion prevents 1.024,00 KiB / MiB rounding artifacts.
+        // Binary unit promotion prevents 1.024,00 KiB / MiB rounding artifacts.
         Check(PresentationText.Size(1_048_570) == "1.023,99 KiB" && PresentationText.Size(1_048_571) == "1,00 MiB"
             && PresentationText.Size(1_048_575) == "1,00 MiB" && PresentationText.Size(1_073_741_823) == "1,00 GiB"
             && PresentationText.Size(1023) == "1.023 B", "Size formatting promotes rounding boundaries to the next binary unit");
@@ -139,6 +142,7 @@ internal static class ApplicationTests
         await model.EnterAsync((FolderEntry)savedFolder!);
         Check(model.Search == "" && model.CanGoUp && model.FolderPath.EndsWith("reports"), "Entering a folder clears the parent-name filter");
         await model.GoUpAsync(); Check(model.Search == "" && model.RowCount == 1, "Going up restores unfiltered children");
+        Check(model.SelectedRow is FolderEntry { Name: "reports" }, "Going up selects the folder that was left");
         string previousPath = model.FolderPath;
         await model.EnterAsync(new FolderEntry(@"C:\outside", null));
         Check(model.FolderPath == previousPath, "An unrelated folder cannot be entered through stale input");
@@ -184,12 +188,83 @@ internal static class ApplicationTests
         fake.Handler = (_, _) => late.Task;
         Task closing = model.ScanAsync(); bool activeBeforeDispose = !model.IsDisposed; model.Dispose(); late.SetResult(Example()); await closing;
         Check(model.Scan == null && !model.CanScan && !model.CanSearch, "Disposed session ignores a late scan completion");
-        // Gemini 1.30.3 (K1): IsDisposed tracks session disposal state.
+        // IsDisposed tracks session disposal state.
         Check(activeBeforeDispose && model.IsDisposed, "IsDisposed reflects session disposal state");
         Throws<ObjectDisposedException>(() => model.ScanAsync(), "Disposed session cannot start another scan");
         var failing = new FakeService { Handler = (_, _) => Task.FromException<ScanOutcome>(new IOException("örnek hata")) };
         using var failed = new WorkspaceViewModel(failing); failed.Roots.Add(@"C:\demo"); await failed.ScanAsync();
         Check(failed.HasError && failed.Error.Contains("örnek hata") && failed.Scan == null && !failed.CanExport && !failed.IsBusy, "Service errors release busy state without false successful results");
+    }
+    // Excel splits a CSV file at the list separator of the reader's Windows, which can be another one than the writer's. Read the way Excel 16
+    // reads it: quotes count only at the start of a cell, and what follows the closing quote still belongs to the cell.
+    static List<string> Cells(string text, char separator)
+    {
+        var cells = new List<string>(); var cell = new StringBuilder(); bool quoted = false, start = true;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (quoted) { if (c != '"') cell.Append(c); else if (i + 1 < text.Length && text[i + 1] == '"') { cell.Append(c); i++; } else quoted = false; }
+            else if (c == '"' && start) { quoted = true; start = false; }
+            else if (c == separator || c is '\r' or '\n') { cells.Add(cell.ToString()); cell.Clear(); start = true; }
+            else { cell.Append(c); start = false; }
+        }
+        cells.Add(cell.ToString()); return cells;
+    }
+    // For Windows "C:" is the current folder of that drive, which is the folder of the application after a start from Explorer. No drive is
+    // opened here: only the text of the path is looked at.
+    static void DriveLetters(string output)
+    {
+        string before = Environment.CurrentDirectory, drive = Path.GetPathRoot(output)![..2]; Environment.CurrentDirectory = output;
+        try
+        {
+            foreach (string typed in new[] { drive, " " + drive + " ", "\"" + drive + "\"", drive + "\\", drive + "/" })
+                if (DiskScanner.NormalizeRootPath(typed) is var path && path != drive + "\\") throw new Exception($"{typed} means {path}");
+            Check(DiskScanner.NormalizeRootPath(drive.ToLowerInvariant()).Equals(drive + "\\", StringComparison.OrdinalIgnoreCase) && MultiScan.NormalizeRootPaths([drive, output]).SequenceEqual([drive + "\\"]), "A drive letter alone is the whole drive, wherever the application was started");
+            string message = ""; try { DiskScanner.NormalizeRootPath(drive + "folder"); } catch (ArgumentException ex) { message = ex.Message; }
+            Check(message.Contains(drive + "folder") && message.Contains(drive + "\\folder"), "A folder behind a drive letter without a backslash is refused with the right spelling");
+            Check(DiskScanner.NormalizeRootPath(output) == output, "A full path stays as it is");
+        }
+        finally { Environment.CurrentDirectory = before; }
+    }
+    static async Task Separators(string output)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(output, "own-fixtures", "csv")).FullName;
+        string[] names = ["a;=1+1;b.txt", "a,=1+1,b.txt", "a;+1+1;b.txt", "a,-1+1,b.txt", "a;@SUM(1);b.txt", "a;=1+1,=2+2;b.txt", "=1+1.txt"];
+        string[] ordinary = ["Rapor; son.txt", "Rapor, -taslak.txt", "2024-25;v2.txt", "a=b.txt", "x-,y.txt"];
+        var outcome = Example(); outcome.Scan.Files.AddRange(names.Concat(ordinary).Select(name => new FileEntry(@"C:\demo\" + name, 5, 4096, DateTime.MinValue, false, "Örnek")));
+        using var model = new WorkspaceViewModel(new FakeService { Handler = (_, _) => Task.FromResult(outcome) }); model.Roots.Add(@"C:\demo"); await model.ScanAsync(); await model.SetViewAsync(WorkspaceView.Files);
+        var report = ReportSnapshot.Capture(model); string path = Path.Combine(folder, "rapor.csv");
+        string Saved(char? separator) { report.Write(path, separator); return File.ReadAllText(path); }
+        foreach (char written in new[] { ';', ',' })
+        {
+            string text = Saved(written);
+            Check(Cells(text, written).Contains("big.bin") && Cells(text, written).Contains(@"C:\demo\small.bin") && text.Contains($"\"big.bin\"{written}\"100\"{written}"), "The report is written with the separator " + written);
+            foreach (char read in new[] { ';', ',', '\t' })
+                Check(!Cells(text, read).Any(cell => cell.Length > 1 && "=+-@".Contains(cell[0])), $"No name turns into a formula, written with {written} and opened with {(read == '\t' ? "a tab" : read)}");
+            Check(ordinary.All(name => Cells(text, written).Contains(name) && Cells(text, written).Contains(@"C:\demo\" + name)), "Ordinary names stay as they are, also with a space after the separator: " + written);
+        }
+        Check(Cells(Saved(';'), ';').Contains("a;'=1+1;b.txt"), "The mark is an apostrophe in front of the sign");
+        char windows = ListSeparator.FromWindows();
+        using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\International"))
+        { string? setting = key?.GetValue("sList") as string; Check(setting == null || windows == ListSeparator.Choose(setting), "The separator is the one of the Windows region settings"); }
+        Check(Cells(Saved(null), windows).Contains("big.bin") && Saved(null).Contains($"\"big.bin\"{windows}"), "A report is saved with it unless told otherwise");
+        try { L.Use("en"); Check(ListSeparator.FromWindows() == windows && Saved(null).Contains($"\"big.bin\"{windows}"), "The language of the application does not change it"); }
+        finally { L.Use("tr"); }
+        Check(ListSeparator.Choose(",") == ',' && ListSeparator.Choose(";") == ';' && ListSeparator.Choose("|") == '|' && ListSeparator.Choose("\t") == '\t', "Any usual separator is taken over");
+        Check(new[] { null, "", ", ", "||", "\"", "=", "-", "a", "1", " ", "\n" }.All(odd => ListSeparator.Choose(odd) == ';'), "A setting that cannot separate cells is replaced by a semicolon");
+        // A quotation mark cannot be part of a file name, but of an application record, a search or a message. For the other separator the two
+        // marks that stand for it are an empty text in quotes, and what follows is calculated.
+        static string? Formula(string line) => new[] { ';', ',', '\t' }.SelectMany(read => Cells(line, read)).FirstOrDefault(cell => cell.Length > 1 && "=+-@".Contains(cell[0]));
+        foreach (char written in new[] { ';', ',' })
+        {
+            foreach (string cell in new[] { "a,\"=1+1,b", "a;\"=1+1;b", "a,\"\"=1+1,b", "a;\"-1+1\";b", "\"=1+1" })
+                if (Formula(PresentationText.Csv(written, ["ad", cell, "son"])) is { } formula) throw new Exception($"The cell {cell}, written with {written}, turns into the formula {formula}");
+            var random = new Random(20261225); const string signs = ";,\t\"\"'=+-@ a1\n";
+            string Cell() { var text = new char[random.Next(12)]; for (int i = 0; i < text.Length; i++) text[i] = signs[random.Next(signs.Length)]; return new(text); }
+            for (int i = 0; i < 200_000; i++) { string[] cells = [Cell(), Cell(), Cell()]; string line = PresentationText.Csv(written, cells); if (Formula(line) is { } formula) throw new Exception($"Line {i}, written with {written}, contains the formula {formula}: {line}"); }
+            Check(true, "No quotation mark and none of 200,000 random lines lets a formula through, written with " + written);
+        }
+        foreach (char separator in new[] { '|', '#' }) Check(!Cells(PresentationText.Csv(separator, ["x", $"a{separator}=1+1{separator}b"]), separator).Any(cell => cell.StartsWith('=')) && PresentationText.Csv(separator, [$"a{separator}=1"]).Contains($"{separator}'="), "The mark also follows an unusual separator " + separator);
     }
     static async Task Native(string output)
     {
@@ -200,7 +275,7 @@ internal static class ApplicationTests
         using var token = new CancellationTokenSource(); token.Cancel();
         var cancelled = await native.ScanAsync(new([root], 1, 10), null, token.Token);
         Check(cancelled.Scan.Cancelled && !cancelled.Scan.ScopeChanged, "Native service preserves partial result for pre-cancelled requests");
-        // Gemini 1.30.3 (K9): atomic CSV replacement preserves existing file on mid-write failure or lock and cleans temp files.
+        // Atomic CSV replacement preserves existing file on mid-write failure or lock and cleans temp files.
         using var exportModel = new WorkspaceViewModel(new FakeService { Handler = (_, _) => Task.FromResult(Example()) });
         exportModel.Roots.Add(@"C:\demo"); await exportModel.ScanAsync();
         string csvPath = Path.Combine(root, "report.csv");
@@ -220,6 +295,40 @@ internal static class ApplicationTests
         }
         Check(lockRejected && File.ReadAllBytes(csvPath).SequenceEqual(originalCsv) && !Directory.EnumerateFiles(root, ".yereldisk-rapor-*.tmp").Any(),
             "Atomic CSV write preserves locked target and removes temp file");
+        // Single-pass fast scan skips directory verification, stays session-only, and labels every output honestly.
+        var spService = new FakeService { Handler = (req, _) => { var ex = Example(); ex.Scan.VerificationSkipped = !req.VerifyDirectories; ex.Scan.Timings = new(TimeSpan.FromSeconds(1), TimeSpan.Zero, TimeSpan.Zero); return Task.FromResult(ex); } };
+        using var spModel = new WorkspaceViewModel(spService);
+        spModel.Roots.Add(@"C:\demo");
+        Check(!spModel.SinglePass, "SinglePass defaults to false (verified scan)");
+        await spModel.ScanAsync();
+        Check(spService.Request?.VerifyDirectories == true && !spModel.Scan!.VerificationSkipped && spModel.CanCompareMeasurements, "Default scan requests directory verification and allows comparison");
+        spModel.SinglePass = true;
+        await spModel.ScanAsync();
+        Check(spService.Request?.VerifyDirectories == false && spModel.Scan!.VerificationSkipped && spModel.ShowScopeNotice
+            && spModel.ScopeNotice.Contains("Tek geçişli tarama") && spModel.CompactScopeNotice.Contains("Tek geçişli")
+            && spModel.Summary!.Timing.Contains("Doğrulama atlandı (tek geçişli)"),
+            "Single-pass scan propagates VerifyDirectories=false and labels notices and summary honestly");
+        Check(!spModel.CanCompareMeasurements && spModel.ComparisonHint.Contains("tek geçişli")
+            && ReportSnapshot.Capture(spModel).Metadata.Any(r => r[0] == "Tarama kipi" && r[1].Contains("Tek geçişli")),
+            "Single-pass scan disables reference comparison and records Scan mode in CSV metadata");
+        Throws<InvalidDataException>(() => FolderMeasurements.Capture(spModel.Scan!, DateTimeOffset.UtcNow), "FolderMeasurements.Capture rejects single-pass unverified scan");
+        // On a system drive a few places can never be read, so the usual single-pass result also has unverified areas.
+        spModel.Scan!.UnverifiedPaths.Add(@"C:\demo\locked.bin"); string spStatus = WorkspaceViewModel.ResultStatus(spModel.Scan);
+        Check(spStatus.Contains("Tek geçişli · doğrulama atlandı") && spStatus.Contains("doğrulanamayan alanlar var") && spStatus.Contains("kısmi sonuç") && spModel.ScopeText.StartsWith(spStatus),
+            "Status and F6 name the skipped verification even when some areas could not be read");
+        // The yellow notice explains the skipped verification once; the status in it must not say so again.
+        foreach (var (state, change) in new (string, Action<ScanResult>)[] { ("nothing else", _ => { }), ("excluded areas", s => s.ExcludedPaths = [@"C:\demo\skip"]), ("warnings", s => s.IssueCount = 1), ("unverified areas", s => s.UnverifiedPaths.Add(@"C:\demo\locked.bin")) })
+        {
+            var spExample = Example(); spExample.Scan.VerificationSkipped = true; change(spExample.Scan); using var notice = new WorkspaceViewModel(new FakeService { Handler = (_, _) => Task.FromResult(spExample) }); notice.Roots.Add(@"C:\demo"); await notice.ScanAsync();
+            int Times(string text, string word) => text.Split(word, StringSplitOptions.None).Length - 1;
+            string turkish = notice.ScopeNotice, english; L.Use("en"); try { english = notice.ScopeNotice; } finally { L.Use("tr"); }
+            Check(Times(turkish, "atlandı") == 1 && Times(turkish, "Tek geçişli") == 1 && Times(english, "verification") == 1 && Times(english, "ingle-pass") == 1 && turkish.Contains("Tamamlandı"), $"The notice names the skipped verification once: {state}{(Times(turkish, "atlandı") == 1 ? "" : " (" + turkish + ")")}");
+        }
+        string spRoot = Path.Combine(output, "native-fixture-sp-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(spRoot); File.WriteAllBytes(Path.Combine(spRoot, "six.bin"), new byte[6]);
+        var spNative = await native.ScanAsync(new(native.NormalizeRoots([spRoot]), 1, 10, refreshIndexBudgetBytes: 1 << 20, verifyDirectories: false), null, CancellationToken.None);
+        Check(spNative.Scan.VerificationSkipped && spNative.Scan.VerificationRounds == 0 && spNative.Scan.VerifiedFolders == 0
+            && spNative.Scan.RefreshIndex == null && spNative.Scan.Root.FileCount == 1 && spNative.Scan.Root.LogicalBytes == 6,
+            "Native single-pass scan skips verification and refresh index capture while preserving file totals");
     }
     sealed class FakeService : IScanService
     {

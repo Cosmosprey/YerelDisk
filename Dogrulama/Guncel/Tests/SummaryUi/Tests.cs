@@ -57,7 +57,7 @@ internal static class UiTests
                             && window.ResultsGrid.ActualHeight >= window.ResultsGrid.ColumnHeaderHeight + 3 * window.ResultsGrid.RowHeight,
                             $"Usable table: {label} (table {window.ResultsGrid.ActualHeight:N0}, window {window.ActualHeight:N0}, metrics {window.Metrics.ActualHeight:N0}, warning {window.ScopeNoticeCard.ActualHeight:N0}, visible {window.ResultsGrid.IsVisible})");
                         Check(window.ScopeNoticeCard.IsVisible, "Scope warnings stay visible: " + label);
-                        // Claude 1.30.2: the version card yields below 790 DIP instead of being cut off by the bottom panel.
+                        // The version card yields below 790 DIP instead of being cut off by the bottom panel.
                         Check(window.VersionCard.Visibility == (window.ActualHeight < 790 ? Visibility.Collapsed : Visibility.Visible),
                             "Sidebar version card is shown only when it fits: " + label + $" (height {window.ActualHeight:N0})");
                         Check(window.Metrics.IsVisible, "Existing metrics stay visible: " + label);
@@ -86,9 +86,9 @@ internal static class UiTests
                 for (int i = 0; i < 4; i++)
                     window.ResultsGrid.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -30) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                // Claude 1.21.1: the step follows Windows' lines-per-notch setting; 1.30.1: 12 px per line (3 lines = 36 px).
+                // The step follows Windows' lines-per-notch setting: 12 px per line (3 lines = 36 px).
                 double notch = SystemParameters.WheelScrollLines < 0 ? viewer.ViewportHeight : 12d * SystemParameters.WheelScrollLines;
-                // Claude 1.30.2: the offset is applied by a Background-priority callback and a layout pass; under load a single
+                // The offset is applied by a Background-priority callback and a layout pass; under load a single
                 // idle yield was occasionally too early (one flaky failure). Wait a bounded time for the expected offset.
                 for (int attempt = 0; attempt < 40 && Math.Abs(viewer.VerticalOffset - Math.Min(notch, viewer.ScrollableHeight)) >= 1; attempt++)
                 { await Task.Delay(25); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); }
@@ -102,12 +102,12 @@ internal static class UiTests
                 Check(window.ScopeNoticeCard.IsVisible, "Warning remains available in issues");
                 fake.Outcome.Scan.Cancelled = true; await model.ScanAsync(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(window.ScopeNoticeText.Text.Contains("Durduruldu"), "Cancelled status reaches the scope warning");
-                // Gemini 1.30.3 (K3): CSV tooltip discloses filter-independent header paths.
+                // CSV tooltip discloses filter-independent header paths.
                 var csvButton = Descendants<Button>(window).Single(b => Equals(b.Content, "CSV kaydet"));
                 string csvTip = csvButton.ToolTip?.ToString() ?? "";
                 Check(csvTip.Contains("tarama kökleri") && csvTip.Contains("hariç") && csvTip.Contains("doğrulanamayan") && csvTip.Contains("filtreden bağımsız"),
                     "CSV button tooltip discloses filter-independent header paths");
-                // Gemini 1.30.3 (K1): closing a window while StartScan/Remeasure awaits NavigateAsync from Settings must not throw ObjectDisposedException.
+                // Closing a window while StartScan/Remeasure awaits NavigateAsync from Settings must not throw ObjectDisposedException.
                 foreach (bool remeasure in new[] { false, true })
                 {
                     var closeFake = new FakeService();
@@ -118,22 +118,25 @@ internal static class UiTests
                     await closeModel.ScanAsync();
                     await closeWindow.NavigateAsync(WorkspaceView.Settings);
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                    Exception? unhandled = null;
+                    Exception? unhandled = null; int callsBeforeClose = 0;
                     DispatcherUnhandledExceptionEventHandler handler = (_, args) => { unhandled = args.Exception; args.Handled = true; };
                     app.DispatcherUnhandledException += handler;
                     try
                     {
                         (remeasure ? closeWindow.RemeasureButton : closeWindow.ScanButton).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        callsBeforeClose = closeFake.Calls;
                         closeWindow.Close();
                         await Task.Delay(50);
                         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                     }
                     finally { app.DispatcherUnhandledException -= handler; }
-                    Check(unhandled == null && closeFake.Calls == 1,
+                    // On a busy computer the navigation can be over at once, and the scan rightly starts before the window closes. Only a
+                    // window that was closed first must not start one.
+                    Check(unhandled == null && (callsBeforeClose > 1 || closeFake.Calls == 1),
                         remeasure ? "Closing during Remeasure navigation from Settings does not throw ObjectDisposedException"
                             : "Closing during StartScan navigation from Settings does not throw ObjectDisposedException");
                 }
-                // Gemini 1.30.3: RefreshSelected on a closed/disposed window must not throw unhandled ObjectDisposedException.
+                // RefreshSelected on a closed/disposed window must not throw unhandled ObjectDisposedException.
                 {
                     var closedFake = new FakeService();
                     using var closedModel = new WorkspaceViewModel(closedFake);
@@ -153,6 +156,25 @@ internal static class UiTests
                     }
                     finally { app.DispatcherUnhandledException -= handler; }
                     Check(refreshUnhandled == null, "RefreshSelected on a closed window does not throw ObjectDisposedException");
+                }
+                // SinglePass checkbox in Settings toggles model state, disables Comparison on single-pass results, and resets with Restore defaults.
+                {
+                    var spService = new FakeService();
+                    using var spModel = new WorkspaceViewModel(spService);
+                    spModel.Roots.Add(@"C:\example");
+                    var spWindow = new MainWindow(spModel) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -24000, Top = 0, ShowInTaskbar = false, ShowActivated = false };
+                    spWindow.Show();
+                    await spWindow.NavigateAsync(WorkspaceView.Settings); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    spWindow.SinglePassCheck.IsChecked = true; await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Check(spModel.SinglePass && spModel.SinglePassHint.Contains("Doğrulama adımı atlanır"), "SinglePassCheck binds to Model.SinglePass and updates hint");
+                    await spModel.ScanAsync(); await spWindow.NavigateAsync(WorkspaceView.Folders); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Check(spModel.Scan!.VerificationSkipped && !spWindow.ComparisonButton.IsEnabled && spWindow.ScopeNoticeCard.IsVisible,
+                        "Single-pass result disables Comparison button and shows ScopeNoticeCard");
+                    typeof(MainWindow).GetMethod("ResetSettings", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                        .Invoke(spWindow, [spWindow, new RoutedEventArgs()]);
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Check(!spModel.SinglePass && spWindow.SinglePassCheck.IsChecked == false, "Restore defaults resets SinglePass to false");
+                    spWindow.Close();
                 }
                 PresentationTraceSources.DataBindingSource.Flush(); Check(errors.ToString().Length == 0, "No WPF binding errors");
                 log.Add($"ALL CHECKS PASSED ({log.Count})"); Console.WriteLine(log[^1]); File.WriteAllLines(Path.Combine(output, "results.txt"), log); app.Shutdown(0);
@@ -185,6 +207,15 @@ internal static class UiTests
             return new(new(root) { Folders = 3, Elapsed = TimeSpan.FromSeconds(10), Timings = new(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(2)), IssueCount = 1, UnknownAllocation = 1 }, []);
         }
         public string[] NormalizeRoots(IEnumerable<string> paths) => paths.ToArray();
-        public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token) { Calls++; return Task.FromResult(Outcome); }
+        public Task<ScanOutcome> ScanAsync(ScanRequest request, IProgress<ScanProgress>? progress, CancellationToken token)
+        {
+            Calls++;
+            if (request.VerifyDirectories) return Task.FromResult(Outcome);
+            var singlePass = Example();
+            singlePass.Scan.VerificationSkipped = true;
+            singlePass.Scan.IssueCount = 0; singlePass.Scan.UnknownAllocation = 0;
+            singlePass.Scan.Root.Children.Clear();
+            return Task.FromResult(singlePass);
+        }
     }
 }

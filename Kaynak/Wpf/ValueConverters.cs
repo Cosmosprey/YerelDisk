@@ -16,6 +16,18 @@ internal sealed class MeasurementCellConverter(WorkspaceViewModel model) : IValu
     }
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+// The first value is the row; the others only ask for the text again.
+internal sealed class SpokenTextConverter(WorkspaceViewModel model) : IMultiValueConverter
+{
+    internal const string Row = "Row";
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) => (string)parameter switch
+    {
+        Row => SpokenText.Row(model, values[0]),
+        "Measurement" => MeasurementCellConverter.Format(model, values[0], full: false),
+        var key => SpokenText.Cell(values[0], key)
+    };
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
 public sealed class MeasurementContextConverter : IMultiValueConverter
 {
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
