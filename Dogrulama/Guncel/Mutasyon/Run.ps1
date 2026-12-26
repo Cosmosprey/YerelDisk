@@ -22,7 +22,7 @@ $work=Join-Path $run 'own-fixtures'
 New-Item -ItemType Directory -Path $work | Out-Null
 $rows=[Collections.Generic.List[object]]::new(); $exitCode=1
 function Get-ProductionHashes {
-@(Get-ChildItem -LiteralPath (Join-Path $disk 'Kaynak') -File -Recurse | Where-Object { $_.FullName -notmatch '\\(obj|bin|Derleme|\.build-home|\.packages)\\' -and $_.Extension -in '.cs','.csproj','.xaml','.manifest','.config' } | ForEach-Object {
+@(Get-ChildItem -LiteralPath (Join-Path $disk 'Kaynak') -File -Recurse | Where-Object { $_.FullName -notmatch '\\(obj|bin|Derleme|\.build-home|\.packages)\\' -and $_.Extension -in '.cs','.csproj','.xaml','.manifest','.config','.json' } | ForEach-Object {
     [pscustomobject]@{Path=$_.FullName.Substring($disk.Length+1);SHA256=(Get-FileHash -LiteralPath $_.FullName).Hash}
 } | Sort-Object Path)
 }

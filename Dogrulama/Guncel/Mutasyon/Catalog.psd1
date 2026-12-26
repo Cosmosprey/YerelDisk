@@ -25,7 +25,7 @@
             From='refreshLease?.ValidateForCommit(source.Token);'; To='source.Token.ThrowIfCancellationRequested(); // Mutation: missing lease validation.'
             Suite='SelectedRefresh'; Expected='Selected lease is validated once after preparation and disposed exactly once'; Wpf=$false }
         @{ Id='M07'; Description='Use editable future paths instead of the old result scope'; File='Application/WorkspaceRemeasure.cs'; Count=1
-            From='new ScanRequest(previous.RootPaths, workers, fileLimit, previous.ExcludedPaths, RefreshIndexBudget)'; To='new ScanRequest(Roots.ToArray(), workers, fileLimit, Exclusions.ToArray(), RefreshIndexBudget)'
+            From='new ScanRequest(previous.RootPaths, workers, fileLimit, previous.ExcludedPaths, RefreshIndexBudget, verifyDirectories: !singlePass)'; To='new ScanRequest(Roots.ToArray(), workers, fileLimit, Exclusions.ToArray(), RefreshIndexBudget, verifyDirectories: !singlePass)'
             Suite='SelectedRefresh'; Expected='Selected request freezes result scope and current metadata preference'; Wpf=$false }
         @{ Id='M08'; Description='Turn a current allocation failure into a larger full scan'; File='Core/RefreshPlanner.cs'; Count=1
             From='if(fresh?.State==RefreshIndexState.AllocationFailed)return Stop(RefreshReason.AllocationFailed);'; To='if(fresh?.State==RefreshIndexState.AllocationFailed)return Full(RefreshReason.MissingIndex);'
