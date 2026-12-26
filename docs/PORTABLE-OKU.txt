@@ -36,7 +36,9 @@ does not delete its reference file. No automatic reference-file deletion occurs.
 
 To remove the app, turn off any Remember options if you want to clear those
 preferences, close the app, and delete the extracted folder. References, CSV,
-clipboard copies and operating-system records remain separate.
+clipboard copies and operating-system records remain separate. Restore defaults
+in Settings deletes YerelDisk-ayarlar.json, which holds only the language and
+the theme.
 
 Source and measurement limits: https://github.com/Cosmosprey/YerelDisk
 Keep LICENSE-YerelDisk.txt and the Lisanslar folder containing .NET licenses
